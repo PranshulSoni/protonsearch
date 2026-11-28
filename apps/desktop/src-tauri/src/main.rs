@@ -133,7 +133,8 @@ struct AppState {
     /// Optional Python agent sidecar. Created only when a workflow is started;
     /// never touched by search, startup or settings.
     /// Pi CLI agent (default runtime). Spawned only when a workflow starts.
-    pi_agent: Mutex<Option<PiAgentClient>>,
+    /// One Pi client per running agent (each run is its own Pi process).
+    pi_agent: Mutex<Vec<PiAgentClient>>,
     /// Persisted runtime-agnostic agent task history/state (Agents card).
     agent_tasks: Arc<ps_agent::AgentTaskService>,
 }
@@ -1129,7 +1130,7 @@ fn quit_app(app: AppHandle, state: tauri::State<'_, AppState>) {
     let _ = state.engine.index_command(IndexCommand::Shutdown);
     let _ = state.agent_tasks.stop_all("app quit");
     if let Ok(mut slot) = state.pi_agent.lock() {
-        if let Some(client) = slot.take() {
+        for client in slot.drain(..) {
             client.shutdown();
         }
     }
@@ -1139,6 +1140,8 @@ fn quit_app(app: AppHandle, state: tauri::State<'_, AppState>) {
 
 /// Startup fallbacks when the saved shortcut is owned by another app (e.g. PowerToys owns Alt+Space).
 const HOTKEY_FALLBACKS: [&str; 2] = ["Ctrl+Alt+Space", "Ctrl+Shift+Space"];
+/// Concurrent Pi agents. Each is a Node process (~100+ MB), so this also caps RAM.
+const MAX_PI_RUNS: usize = 3;
 /// Opens the small P.AI voice island. Not registered when it is the launcher hotkey.
 const PAI_HOTKEY: &str = "Alt+Shift+Space";
 
@@ -1190,7 +1193,7 @@ fn set_hotkey(app: AppHandle, state: tauri::State<'_, AppState>, hotkey: String)
 fn probe_agent_status(state: &AppState) -> AgentStatus {
     let settings = state.engine.settings();
     let running = state.pi_agent.lock().ok()
-        .and_then(|slot| slot.as_ref().map(|client| client.is_running())).unwrap_or(false);
+        .map(|slot| slot.iter().any(|client| client.is_running())).unwrap_or(false);
     let status = ps_agent::pi::status::status(&state.data_dir,
         settings.agent.pi_path.as_deref().map(Path::new), settings.agent.provider.as_deref(), running);
     AgentStatus {
@@ -1214,7 +1217,7 @@ async fn pi_install_status(app: AppHandle, refresh: Option<bool>) -> Result<ps_a
             ps_agent::clear_probe_cache();
         }
         let settings = state.engine.settings();
-        let running = state.pi_agent.lock().ok().and_then(|slot| slot.as_ref().map(|client| client.is_running())).unwrap_or(false);
+        let running = state.pi_agent.lock().ok().map(|slot| slot.iter().any(|client| client.is_running())).unwrap_or(false);
         ps_agent::pi::status::status(&state.data_dir, settings.agent.pi_path.as_deref().map(Path::new), settings.agent.provider.as_deref(), running)
     }).await
 }
@@ -1231,7 +1234,7 @@ async fn pi_install(app: AppHandle, version: String, confirmed: bool) -> Result<
         let state = app.state::<AppState>();
         ps_agent::pi::install::install(&state.data_dir, &version, confirmed, || {
             let slot = state.pi_agent.lock().map_err(|_| ps_agent::AgentError::Busy)?;
-            if slot.as_ref().is_some_and(|client| client.is_running()) {
+            if slot.iter().any(|client| client.is_running()) {
                 return Err(ps_agent::AgentError::Busy);
             }
             Ok(())
@@ -1326,7 +1329,7 @@ fn thread_prompt(tasks: &[ps_agent::AgentTask], root: &str, skip: &str, message:
 #[tauri::command]
 fn agent_delete(state: tauri::State<'_, AppState>, task_id: String) -> Result<(), String> {
     if let Ok(slot) = state.pi_agent.lock() {
-        if let Some(client) = slot.as_ref() {
+        for client in slot.iter() {
             let running = client.run_id();
             let in_thread = running.as_deref() == Some(task_id.as_str())
                 || running
@@ -1370,8 +1373,16 @@ fn agent_start_blocking(
     config.allow_writes = true;
     let mut slot = state.pi_agent.lock().map_err(|e| e.to_string())?;
     if ps_agent::pi::install::is_installing() { return Err("Wait for Pi installation to finish.".into()); }
-    if slot.as_ref().is_some_and(|client| client.is_running()) {
-        return Err("A Pi workflow is already running.".into());
+    // Finished runs release their client; up to MAX_PI_RUNS agents work at once.
+    for client in std::mem::take(&mut *slot) {
+        if client.is_running() {
+            slot.push(client);
+        } else {
+            client.shutdown();
+        }
+    }
+    if slot.len() >= MAX_PI_RUNS {
+        return Err(format!("{MAX_PI_RUNS} agents are already working. Wait for one to finish."));
     }
     let task = state
         .agent_tasks
@@ -1389,8 +1400,7 @@ fn agent_start_blocking(
     if let Some(root) = parent_id.as_deref() {
         run_request.prompt = thread_prompt(&state.agent_tasks.tasks(200), root, &task.id, &request.prompt);
     }
-    if let Some(previous) = slot.take() { previous.shutdown(); }
-    if slot.is_none() {
+    {
         let handle = app.clone();
         let tasks = Arc::clone(&state.agent_tasks);
         let task_id = task.id.clone();
@@ -1402,10 +1412,10 @@ fn agent_start_blocking(
             state.agent_tasks.mark_launch_failed(&task.id, "spawn_failed", "The Pi CLI agent could not be started.");
             "The Pi CLI agent could not be started.".to_string()
         })?;
-        *slot = Some(client);
+        slot.push(client);
     }
     return slot
-        .as_ref()
+        .last()
         .ok_or_else(|| "The Pi CLI agent is unavailable.".to_string())?
         .send_run(&run_request)
         .map_err(|err| {
@@ -1421,10 +1431,15 @@ fn agent_start_blocking(
 #[tauri::command]
 fn agent_cancel(state: tauri::State<'_, AppState>, run_id: Option<String>) -> Result<(), String> {
     let slot = state.pi_agent.lock().map_err(|error| error.to_string())?;
-    if let Some(client) = slot.as_ref() {
-        if run_id.as_ref().is_some_and(|id| client.run_id().as_ref() != Some(id)) {
-            return Err("That Pi workflow is no longer running.".into());
-        }
+    // No id cancels every run; an id cancels that run only.
+    let targets: Vec<&PiAgentClient> = slot
+        .iter()
+        .filter(|client| run_id.is_none() || client.run_id() == run_id)
+        .collect();
+    if run_id.is_some() && targets.is_empty() {
+        return Err("That Pi workflow is no longer running.".into());
+    }
+    for client in targets {
         client.cancel().map_err(|error| error.to_string())?;
     }
     Ok(())
@@ -1438,7 +1453,7 @@ fn agent_approve(_state: tauri::State<'_, AppState>, _response: AgentApprovalRes
 #[tauri::command]
 fn agent_stop(state: tauri::State<'_, AppState>) {
     if let Ok(mut slot) = state.pi_agent.lock() {
-        if let Some(client) = slot.take() {
+        for client in slot.drain(..) {
             client.shutdown();
         }
     }
@@ -1934,7 +1949,7 @@ fn agent_permissions(
 fn agent_stop_all(state: tauri::State<'_, AppState>) -> Vec<ps_agent::AgentTask> {
     let tasks = state.agent_tasks.stop_all("user stopped all");
     if let Ok(mut slot) = state.pi_agent.lock() {
-        if let Some(client) = slot.take() {
+        for client in slot.drain(..) {
             client.shutdown();
         }
     }
@@ -2068,7 +2083,7 @@ dispatch_window_action(app, show_primary_launcher);
             app.manage(AppState {
                 engine: engine.clone(),
                 data_dir,
-                pi_agent: Mutex::new(None),
+                pi_agent: Mutex::new(Vec::new()),
                 agent_tasks,
             });
             if perf_hooks_enabled() {
@@ -2209,7 +2224,7 @@ dispatch_window_action(app, show_primary_launcher);
             if matches!(event, tauri::RunEvent::Exit) {
                 if let Some(state) = app_handle.try_state::<AppState>() {
                     if let Ok(mut slot) = state.pi_agent.lock() {
-                        if let Some(client) = slot.take() {
+                        for client in slot.drain(..) {
                             client.shutdown();
                         }
                     }
