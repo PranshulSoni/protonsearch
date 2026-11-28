@@ -245,7 +245,7 @@ function SiriWave({ bands, mode, onClick }: { bands: RefObject<Bands>; mode: Wav
       aria-label="Talk to P.AI"
       className="block w-full cursor-pointer rounded-[16px] outline-none focus-visible:ring-2 focus-visible:ring-hi"
     >
-      <canvas ref={canvasRef} aria-hidden="true" className="h-20 w-full" />
+      <canvas ref={canvasRef} aria-hidden="true" className="pai-wave h-20 w-full" />
     </button>
   );
 }
@@ -481,7 +481,7 @@ export function ProtonCard({ onWidth }: { onWidth?: (width: number) => void }) {
           <p className="text-[14px] font-medium text-fg-3">{hint}</p>
         )}
       </div>
-      {error ? (
+      {error && !(denied && /microphone/i.test(error)) ? (
         <p role="alert" className="line-clamp-2 text-center text-[12px] text-danger">
           {error}
         </p>

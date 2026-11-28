@@ -858,10 +858,14 @@ html[data-window="island"] #root {
   --island-raised: rgba(255, 255, 255, 0.07);
   background:
     linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.02) 42%, rgba(255, 255, 255, 0.06)),
-    rgba(10, 12, 16, calc(0.08 + var(--glass, 0.6) * 0.52)); /* --glass: 0 clear .. 1 frosted */
+    /* Frost: the window has no desktop backdrop to blur, so frosting is a milky haze plus
+       fine grain that both thicken with the amount. --glass: 0 clear .. 1 frosted. */
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    linear-gradient(rgba(255, 255, 255, calc(var(--glass, 0.6) * 0.08)), rgba(255, 255, 255, calc(var(--glass, 0.6) * 0.08))),
+    rgba(10, 12, 16, calc(0.04 + var(--glass, 0.6) * 0.88));
   border-color: rgba(255, 255, 255, 0.22);
   border-top-color: rgba(255, 255, 255, 0.34);
-  backdrop-filter: blur(18px) saturate(170%);
+  /* No backdrop-filter: the window is transparent, so it had nothing to blur and only cost GPU memory and frame time. */
   box-shadow:
     inset 1px 1px 0 rgba(255, 255, 255, 0.5),
     inset -1px -1px 0 rgba(255, 255, 255, 0.12),
@@ -897,7 +901,9 @@ html[data-window="island"] #root {
   --ps-hover: rgba(20, 28, 36, 0.08);
   --ps-active: rgba(20, 28, 36, 0.12);
   --ps-line: rgba(20, 28, 36, 0.12);
-  background: rgba(255, 255, 255, calc(0.06 + var(--glass, 0.6) * 0.4));
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 45%),
+    rgba(246, 248, 250, calc(0.05 + var(--glass, 0.6) * 0.88));
   border-color: rgba(20, 28, 36, 0.16);
   border-top-color: rgba(20, 28, 36, 0.22);
   box-shadow:
@@ -938,17 +944,21 @@ html[data-window="island"] #root {
       0 0 12px rgba(0, 0, 0, 0.15) !important;
   }
   .island-surface--light .ps-radio-pill {
-    background: rgba(255, 255, 255, 0.8) !important;
+    background: rgba(255, 255, 255, 0.85) !important;
     box-shadow:
       0 0 6px rgba(0, 0, 0, 0.03),
       0 2px 6px rgba(0, 0, 0, 0.08),
-      inset 3px 3px 0.5px -3px rgba(0, 0, 0, 0.9),
-      inset -3px -3px 0.5px -3px rgba(0, 0, 0, 0.85),
-      inset 1px 1px 1px -0.5px rgba(0, 0, 0, 0.6),
-      inset -1px -1px 1px -0.5px rgba(0, 0, 0, 0.6),
-      inset 0 0 6px 6px rgba(0, 0, 0, 0.12),
-      inset 0 0 2px 2px rgba(0, 0, 0, 0.06),
+      inset 3px 3px 0.5px -3px rgba(0, 0, 0, 0.22),
+      inset -3px -3px 0.5px -3px rgba(0, 0, 0, 0.2),
+      inset 1px 1px 1px -0.5px rgba(0, 0, 0, 0.14),
+      inset -1px -1px 1px -0.5px rgba(0, 0, 0, 0.14),
+      inset 0 0 6px 6px rgba(255, 255, 255, 0.5),
       0 0 12px rgba(255, 255, 255, 0.15) !important;
+  }
+
+  /* P.AI wave on a light surface: deepen the colours so the glow reads on white. */
+  .island-surface--light .pai-wave {
+    filter: saturate(1.8) brightness(0.8) contrast(1.15);
   }
 
   /* Option tabs: the 21st.dev liquid glass tab bar. A frosted rounded track with a bright

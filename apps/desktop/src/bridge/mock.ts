@@ -76,8 +76,14 @@ let settings: Settings = {
         { id: "browser", enabled: true },
         { id: "git", enabled: true },
         { id: "bell", enabled: true },
+        // ?allcards=1 adds the newer cards for visual QA (tests expect the eight above).
+        ...(params.get("allcards") === "1"
+          ? [{ id: "weather" as const, enabled: true }, { id: "proton" as const, enabled: true }]
+          : []),
       ],
       defaultCard: "search",
+      liquidGlass: params.get("glass") === "1",
+      liquidGlassLevel: Number(params.get("frost") ?? 60),
       showDots: true,
       hideOnFocusLoss: true,
       skipDisabled: true,
