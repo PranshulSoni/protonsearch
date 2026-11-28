@@ -73,6 +73,7 @@ fn request(run_id: &str, prompt: &str) -> AgentRunRequest {
         context_paths: Vec::new(),
         model: None,
         max_steps: Some(8),
+        thinking: None,
     }
 }
 
@@ -172,10 +173,10 @@ fn pi_run_lifecycle_persists_and_survives_restart() {
     assert!(activity[0].detail.contains("pi · completed · read-only"));
     assert!(activity[0].search_text.contains("completed"));
 
-    // Persisted file: no prompt secret, no assistant output, no tool payload.
+    // Persisted file: no prompt secret, no tool payload; the answer is kept for chat history.
     let raw = ps_agent::task::persisted_text(&data_dir);
     assert!(!raw.contains(secret), "prompt secret persisted");
-    assert!(!raw.contains("Fake answer for"), "assistant output persisted");
+    assert!(raw.contains("Fake answer for"), "answer not persisted");
     assert!(!raw.contains("tool read completed"), "tool payload persisted");
     assert!(raw.contains("[redacted]"), "redaction marker missing");
 
@@ -328,7 +329,6 @@ fn error_and_output_redaction_is_applied_to_persisted_state() {
     }
     let raw = ps_agent::task::persisted_text(&data_dir);
     assert!(!raw.contains(secret), "secret persisted in tasks file");
-    assert!(!raw.contains("the answer contains"), "output persisted");
     let _ = fs::remove_dir_all(root);
 }
 

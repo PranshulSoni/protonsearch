@@ -24,6 +24,8 @@ const NOMINAL_WIDTH: Record<IslandCardId, number> = {
   browser: 500,
   git: 505,
   bell: 500,
+  weather: 500,
+  proton: 520,
 };
 
 /** The page-dots footer under every expanded card (--island-dots-h in island.css). */
@@ -39,6 +41,8 @@ const HEIGHTS: Record<IslandCardView, number> = {
   browser: 460,
   git: 355,
   bell: 460,
+  weather: 258,
+  proton: 290,
 };
 
 export const SEARCH_EXPANDED_WIDTH = 550;
@@ -115,6 +119,8 @@ export const ISLAND_CARD_LABEL: Record<IslandCardId, string> = {
   browser: "Browser",
   git: "Git",
   bell: "To-do",
+  weather: "Weather",
+  proton: "P.AI",
 };
 
 export function islandCardLabel(card: IslandCardId): string {

@@ -143,8 +143,30 @@ impl PiEventMapper {
                     .get("toolName")
                     .and_then(Value::as_str)
                     .unwrap_or("unknown");
+                // "tool: name · detail" lets the chat show the command, file and +/- lines.
+                let args = object.get("args");
+                let text = |key: &str| args.and_then(|a| a.get(key)).and_then(Value::as_str);
+                let lines = |s: &str| if s.is_empty() { 0 } else { s.lines().count() };
+                let detail = match name {
+                    "powershell" | "bash" => text("command").map(|c| c.split_whitespace().collect::<Vec<_>>().join(" ")),
+                    "write" => text("path").map(|p| format!("{p} · +{} -0", lines(text("content").unwrap_or("")))),
+                    "edit" => text("path").map(|p| {
+                        let edits = args.and_then(|a| a.get("edits")).and_then(Value::as_array);
+                        let (mut add, mut del) = (0, 0);
+                        for edit in edits.into_iter().flatten() {
+                            add += lines(edit.get("newText").and_then(Value::as_str).unwrap_or(""));
+                            del += lines(edit.get("oldText").and_then(Value::as_str).unwrap_or(""));
+                        }
+                        format!("{p} · +{add} -{del}")
+                    }),
+                    "read" | "ls" | "find" | "grep" => text("path").or(text("pattern")).map(str::to_string),
+                    _ => None,
+                };
                 vec![AgentEvent::Progress {
-                    message: format!("tool: {name}"),
+                    message: match detail {
+                        Some(detail) => format!("tool: {name} · {detail}"),
+                        None => format!("tool: {name}"),
+                    },
                     fraction: None,
                 }]
             }
@@ -537,7 +559,7 @@ mod tests {
             .any(|event| matches!(event, AgentEvent::Progress { message, .. } if message == "Hello ")));
         assert!(events
             .iter()
-            .any(|event| matches!(event, AgentEvent::Progress { message, .. } if message == "tool: read")));
+            .any(|event| matches!(event, AgentEvent::Progress { message, .. } if message == "tool: read · a.txt")));
         assert!(events.iter().any(|event| matches!(
             event,
             AgentEvent::ToolResult { tool, ok: true, .. } if tool == "read"

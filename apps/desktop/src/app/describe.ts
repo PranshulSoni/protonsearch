@@ -53,10 +53,7 @@ export function indexHealth(status: EngineStatus | null): IndexHealth {
       return {
         tone: "busy",
         label: "Indexing",
-        detail:
-          "Background indexing is running. Search results keep working while it continues (" +
-          formatNumber(status.filenameEntries) +
-          " names so far).",
+        detail: indexPhaseText(status) + ". Search keeps working meanwhile.",
       };
     case "paused":
       return {
@@ -87,6 +84,26 @@ export function indexHealth(status: EngineStatus | null): IndexHealth {
         detail: "The engine reported an unrecognised index state.",
       };
   }
+}
+
+const PHASE_TEXT: Record<string, string> = {
+  starting: "Getting ready",
+  preparing: "Getting ready",
+  sources: "Reading apps and history",
+  "scanning files": "Scanning your folders",
+  "updating OCR metadata": "Updating image details",
+  // Unchanged documents are skipped in milliseconds; only changed ones are read.
+  "indexing content": "Checking documents",
+  "indexing screenshots": "Reading images",
+};
+
+/** What the running pass is doing, e.g. "Reading images · 1,204 left". */
+export function indexPhaseText(status: EngineStatus): string {
+  const text = PHASE_TEXT[status.phase ?? ""] ?? "Indexing";
+  const pending = status.ocrPending ?? 0;
+  return status.phase === "indexing screenshots" && pending > 0
+    ? text + " · " + formatNumber(pending) + " left"
+    : text;
 }
 
 function reindexHealth(status: EngineStatus): IndexHealth {

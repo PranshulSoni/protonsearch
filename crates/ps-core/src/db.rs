@@ -290,7 +290,8 @@ impl EngineDb {
         let Ok(conn) = self.lock() else {
             return 0;
         };
-        conn.query_row("SELECT COUNT(*) FROM ocr_documents", [], |row| {
+        // Empty rows only mark images already read that hold no text.
+        conn.query_row("SELECT COUNT(*) FROM ocr_documents WHERE text <> ''", [], |row| {
             row.get::<_, i64>(0)
         })
         .unwrap_or(0) as u64
@@ -408,7 +409,7 @@ params![path, hash, text, lang, width, height, i64::try_from(file_size).unwrap_o
     pub fn ocr_text_for_path(&self, path: &str) -> Option<String> {
         let conn = self.lock().ok()?;
         conn.query_row(
-            "SELECT text FROM ocr_documents WHERE path = ?1 LIMIT 1",
+            "SELECT text FROM ocr_documents WHERE path = ?1 AND text <> '' LIMIT 1",
             params![path],
             |row| row.get::<_, String>(0),
         )
@@ -422,7 +423,7 @@ params![path, hash, text, lang, width, height, i64::try_from(file_size).unwrap_o
     pub fn ocr_recent(&self, limit: usize) -> anyhow::Result<Vec<OcrHit>> {
         let conn = self.lock()?;
         let mut stmt = conn.prepare(
-            "SELECT path, text FROM ocr_documents ORDER BY indexed_at DESC, id DESC LIMIT ?1",
+            "SELECT path, text FROM ocr_documents WHERE text <> '' ORDER BY indexed_at DESC, id DESC LIMIT ?1",
         )?;
         let rows = stmt.query_map(params![limit as i64], |row| {
             Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))

@@ -72,6 +72,31 @@ export function useIslandBootstrap(): IslandBootstrap & { refresh: () => void } 
     };
   }, []);
 
+  // Agent runs finish in the background; the shell emits each changed task.
+  useEffect(() => {
+    let disposed = false;
+    let off: (() => void) | undefined;
+    void import("@tauri-apps/api/event")
+      .then(({ listen }) =>
+        listen<AgentTask>("agent:task", ({ payload }) =>
+          setAgentTasks((tasks) =>
+            tasks.some((task) => task.id === payload.id)
+              ? tasks.map((task) => (task.id === payload.id ? payload : task))
+              : [payload, ...tasks],
+          ),
+        ),
+      )
+      .then((unlisten) => {
+        if (disposed) unlisten();
+        else off = unlisten;
+      })
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+      off?.();
+    };
+  }, []);
+
   // Do not refresh the entire bootstrap on every island focus: that fired six
   // IPC calls + React commits during the open path and showed up as a 30-54 ms
   // ui-stall. Explicit card actions still refresh via the returned callback.
@@ -90,6 +115,8 @@ export function useIslandBootstrap(): IslandBootstrap & { refresh: () => void } 
 }
 
 export interface ScopedSearchState {
+  /** The query these results answer. */
+  query?: string;
   results: SearchResult[];
   total: number;
   pending: boolean;

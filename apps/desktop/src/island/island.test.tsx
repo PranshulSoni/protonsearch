@@ -331,7 +331,8 @@ describe("V9 island surface", () => {
 
     // Another swipe whose inertia is still streaming...
     await act(async () => {
-      await stream([30, 50, 40, ...inertia, ...Array(14).fill(1)]);
+      // The tail outlasts the 600 ms cooldown, so the next swipe lands on top of it.
+      await stream([30, 50, 40, ...inertia, ...Array(40).fill(1)]);
     });
     expect(active()).toBe("Go to Clipboard card");
     // ...when the next swipe starts on top of it: the deltas jump back up.

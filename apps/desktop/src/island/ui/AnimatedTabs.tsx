@@ -11,7 +11,8 @@ const GLIDE: Transition = { type: "spring", stiffness: 520, damping: 42 };
 
 /**
  * Tab strip with one shared pill under the active tab. The pill glides between
- * tabs instead of jumping. Look comes from the caller (`className`, `itemClassName`).
+ * tabs instead of jumping. The pill is the 21st.dev liquid radio (island.css .ps-radio-pill);
+ * the rest of the look comes from the caller (`className`, `itemClassName`).
  */
 export function AnimatedTabs<T extends string>({
   tabs,
@@ -20,6 +21,7 @@ export function AnimatedTabs<T extends string>({
   label,
   className,
   itemClassName,
+  look = "bar",
 }: {
   tabs: ReadonlyArray<AnimatedTab<T>>;
   value: T;
@@ -27,11 +29,13 @@ export function AnimatedTabs<T extends string>({
   label: string;
   className?: string;
   itemClassName?: string;
+  /** "radio": the 21st.dev liquid radio (filters). "bar": the liquid glass tab bar (options). */
+  look?: "radio" | "bar";
 }) {
   const pillId = useId();
   const reduce = useReducedMotion();
   return (
-    <div role="radiogroup" aria-label={label} className={className}>
+    <div role="radiogroup" aria-label={label} className={cn(className, look === "bar" ? "ps-tab-bar" : "ps-liquid-radio")}>
       {tabs.map((tab) => {
         const active = tab.id === value;
         return (
@@ -49,7 +53,7 @@ export function AnimatedTabs<T extends string>({
               <motion.span
                 layoutId={pillId}
                 aria-hidden="true"
-                className="ps-glass-pill absolute inset-0 rounded-[6px] bg-active"
+                className={cn("absolute inset-0 bg-active", look === "bar" ? "ps-tab-lens rounded-full" : "ps-radio-pill rounded-[6px]")}
                 transition={reduce ? { duration: 0 } : GLIDE}
               />
             ) : null}

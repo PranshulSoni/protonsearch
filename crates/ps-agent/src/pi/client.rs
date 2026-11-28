@@ -23,7 +23,7 @@ use ps_ipc::{AgentEvent, AgentRunRequest};
 use crate::error::AgentError;
 use crate::EventCallback;
 
-use super::args::{build_pi_run_args, pi_safety_preamble, PiRunArgsSpec};
+use super::args::{build_pi_run_args, pi_safety_preamble, PiRunArgsSpec, THINKING_LEVELS};
 use super::env::apply_minimal_child_environment;
 use super::events::{PiEventMapper, PiKillReason};
 use super::probe::PiInfo;
@@ -238,7 +238,26 @@ impl PiAgentClient {
         let support_dir = config.support_dir();
         std::fs::create_dir_all(&support_dir).map_err(AgentError::Io)?;
         let system_prompt_path = support_dir.join("pi-system-prompt.txt");
-        std::fs::write(&system_prompt_path, pi_safety_preamble(config.allow_writes))
+        // Global memory: facts about the user that every run reads and may extend.
+        let memory_path = support_dir.join("memory.md");
+        let memory: String = std::fs::read_to_string(&memory_path).unwrap_or_default().chars().take(8_000).collect();
+        let memory_rule = if config.allow_writes {
+            "Only personal, lasting facts about the user belong there: their name, people they mention, where they live or work, their projects, interests, routines and how they like answers. Do not store task details, search results, file contents, one-off requests or anything about yourself. Never store secrets. When you learn such a fact, use the edit tool on that file to add one short line, or to change a line that is now wrong; keep it under 40 lines with no duplicates."
+        } else {
+            "You cannot edit it in this run."
+        };
+        let preamble = format!(
+            "{}
+
+Memory file: {}
+{memory_rule}
+What you remember about the user:
+{}",
+            pi_safety_preamble(config.allow_writes),
+            memory_path.display(),
+            if memory.trim().is_empty() { "(nothing yet)" } else { memory.trim() },
+        );
+        std::fs::write(&system_prompt_path, preamble)
             .map_err(AgentError::Io)?;
 
         let per_run = request.model.as_deref().map(str::trim).filter(|value| !value.is_empty());
@@ -250,7 +269,11 @@ impl PiAgentClient {
             allow_writes: config.allow_writes,
             model: model.as_deref(),
             provider,
-            thinking: config.thinking.as_deref(),
+            thinking: request
+                .thinking
+                .as_deref()
+                .filter(|level| THINKING_LEVELS.contains(level))
+                .or(config.thinking.as_deref()),
             system_prompt_file: Some(&system_prompt_path),
         })?;
 
@@ -571,6 +594,7 @@ mod tests {
             context_paths: paths.into_iter().map(str::to_string).collect(),
             model: None,
             max_steps: None,
+            thinking: None,
         }
     }
 

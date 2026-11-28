@@ -364,3 +364,25 @@
     width: auto;
   }
 }
+
+/* Workflows page reuses the settings rows. */
+.prefs-rows + .prefs-rows {
+  border-top: 0;
+}
+
+.prefs-row-control .input {
+  width: 280px;
+}
+
+.prefs-row-desc {
+  overflow-wrap: anywhere;
+}
+
+.prefs-rows + .agent-safety,
+.pi-plan {
+  margin-top: var(--space-4);
+}
+
+.prefs-select {
+  width: 280px;
+}

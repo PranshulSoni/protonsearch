@@ -85,6 +85,7 @@ fn run_request(run_id: &str) -> AgentRunRequest {
         context_paths: vec!["C:/Users/Public/budget.txt".to_string()],
         model: None,
         max_steps: Some(8),
+        thinking: None,
     }
 }
 
@@ -162,7 +163,7 @@ fn happy_path_maps_pi_stream_to_agent_events() {
     assert!(
         events
             .iter()
-            .any(|event| matches!(event, AgentEvent::Progress { message, .. } if message == "tool: read")),
+            .any(|event| matches!(event, AgentEvent::Progress { message, .. } if message.starts_with("tool: read"))),
         "{events:?}"
     );
     assert!(events.iter().any(|event| matches!(

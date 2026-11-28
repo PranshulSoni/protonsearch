@@ -13,7 +13,8 @@ import TodoView from "./views/TodoView";
 import PreferencesView from "./views/PreferencesView";
 import { SECTION_TITLES, type Section } from "./sections";
 import { takeOnboardingCrossfade } from "./transition";
-import { Icon, type IconName } from "./ui";
+import { onPai, PAI_NAVIGATE_EVENT } from "./paiActions";
+import { Icon, IndexProgress, isIndexBusy, type IconName } from "./ui";
 import "./desktop.css";
 
 interface NavItem {
@@ -31,7 +32,7 @@ const NAV: NavItem[] = [
 ];
 
 export default function DesktopApp() {
-  const { settings } = useApp();
+  const { settings, status } = useApp();
   const [section, setSection] = useState<Section>("home");
   const [pendingSource, setPendingSource] = useState<string | null>(null);
   const [navFocus, setNavFocus] = useState(0);
@@ -77,6 +78,9 @@ export default function DesktopApp() {
     setPendingSource(sourceId ?? null);
     setSection(next);
   };
+
+  // P.AI can open any page of the app.
+  useEffect(() => onPai<Section>(PAI_NAVIGATE_EVENT, (page) => navigate(page)), []);
 
   const onNavKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
     let next: number | null = null;
@@ -146,6 +150,8 @@ export default function DesktopApp() {
           </ul>
         </nav>
         <div className="sidebar-foot">
+          {/* Visible on every page, so a change that starts indexing shows at once. */}
+          {status && isIndexBusy(status) ? <IndexProgress status={status} compact /> : null}
           <div className="userfoot">
             <span className="avatar" aria-hidden="true">
               {initial ?? <Icon name="person" size={16} />}

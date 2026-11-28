@@ -92,13 +92,13 @@ describe("TodoCard", () => {
     expect(el.textContent).toContain("Write notes");
   });
 
-  it("deletes the highlighted task from the keyboard after confirming", async () => {
+  it("deletes the highlighted task from the keyboard without a browser prompt", async () => {
     seed([{ id: "a", title: "Write notes", completed: false, createdAt: 1 }]);
     const el = await mount(<TodoCard />);
     const list = el.querySelector<HTMLElement>('[aria-label="Task list"]')!;
     await act(async () => list.dispatchEvent(new KeyboardEvent("keydown", { key: "Delete", bubbles: true })));
     await flush();
-    expect(window.confirm).toHaveBeenCalled();
+    expect(window.confirm).not.toHaveBeenCalled();
     expect(getStoredTodos()).toEqual([]);
   });
 

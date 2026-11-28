@@ -80,6 +80,15 @@ use std::sync::Mutex;
 static CACHED_PPOCR: Mutex<Option<(PathBuf, OnnxOcr)>> = Mutex::new(None);
 static CACHED_INDRA: Mutex<Option<(PathBuf, OnnxOcr)>> = Mutex::new(None);
 
+/// Drops the cached pipelines and their memory pools; the next recognition reloads them.
+pub fn release_models() {
+    for cache in [&CACHED_PPOCR, &CACHED_INDRA] {
+        if let Ok(mut guard) = cache.lock() {
+            *guard = None;
+        }
+    }
+}
+
 /// Recognizes text using a cached PP-OCRv6 tiny pipeline.
 pub fn recognize_ppocrv6(model_dir: &Path, image: DynamicImage) -> anyhow::Result<String> {
     let mut guard = CACHED_PPOCR.lock().map_err(|e| anyhow::anyhow!("mutex poisoned: {e}"))?;

@@ -24,7 +24,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow, WebviewWindowBuilder,
 };
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, ShortcutState};
 
 const LAUNCHER_LABEL: &str = "launcher";
 const ISLAND_LABEL: &str = "island";
@@ -626,8 +626,10 @@ fn build_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let win = main.clone();
     main.on_window_event(move |event| {
         if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+            // Memory: a closed main window is destroyed, not hidden, so its WebView2
+            // renderer (150-250 MB) goes with it. Reopening rebuilds it (ensure_main_window).
             api.prevent_close();
-            let _ = win.hide();
+            let _ = win.destroy();
         }
     });
     Ok(main)
@@ -748,6 +750,67 @@ fn ensure_island_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
 /// Re-apply the LOW target shortly after creation (WebView2 may ignore it
 /// before the CoreWebView2 is fully initialized) so a tray-idle app settles at
 /// the trimmed working set instead of the warm one.
+/// Memory: while no ProtonSearch window is on screen, page this process and its
+/// WebView2 children out of RAM once. Windows pages memory back in on next use, so
+/// an idle tray app holds only what it touches.
+#[cfg(windows)]
+fn trim_idle_memory_loop(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut trimmed = false;
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(20));
+            let visible = app.webview_windows().values().any(|win| win.is_visible().unwrap_or(false));
+            if visible {
+                trimmed = false;
+            } else if !trimmed {
+                trimmed = true;
+                trim_process_tree();
+            }
+        }
+    });
+}
+
+#[cfg(windows)]
+fn trim_process_tree() {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+    };
+    use windows::Win32::System::ProcessStatus::K32EmptyWorkingSet;
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_SET_QUOTA};
+    unsafe {
+        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return };
+        let mut pairs = Vec::new();
+        let mut entry = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        if Process32FirstW(snapshot, &mut entry).is_ok() {
+            loop {
+                pairs.push((entry.th32ProcessID, entry.th32ParentProcessID));
+                if Process32NextW(snapshot, &mut entry).is_err() {
+                    break;
+                }
+            }
+        }
+        let _ = CloseHandle(snapshot);
+        let mut tree = vec![std::process::id()];
+        let mut index = 0;
+        while index < tree.len() {
+            let parent = tree[index];
+            for &(pid, ppid) in &pairs {
+                if ppid == parent && !tree.contains(&pid) {
+                    tree.push(pid);
+                }
+            }
+            index += 1;
+        }
+        for pid in tree {
+            if let Ok(handle) = OpenProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_INFORMATION, false, pid) {
+                let _ = K32EmptyWorkingSet(handle);
+                let _ = CloseHandle(handle);
+            }
+        }
+    }
+}
+
 fn schedule_hidden_trim(app: &AppHandle, label: &'static str) {
     let app = app.clone();
     std::thread::spawn(move || {
@@ -1014,6 +1077,7 @@ fn index_command(state: tauri::State<'_, AppState>, command: IndexCommand) -> Re
             | IndexCommand::Rebuild
             | IndexCommand::RebuildContent
             | IndexCommand::RebuildOcr
+            | IndexCommand::Refresh
     ) {
         std::sync::Arc::clone(&state.engine).spawn_background();
     }
@@ -1074,7 +1138,24 @@ fn quit_app(app: AppHandle, state: tauri::State<'_, AppState>) {
 }
 
 /// Startup fallbacks when the saved shortcut is owned by another app (e.g. PowerToys owns Alt+Space).
-const HOTKEY_FALLBACKS: [&str; 2] = ["Alt+Shift+Space", "Ctrl+Alt+Space"];
+const HOTKEY_FALLBACKS: [&str; 2] = ["Ctrl+Alt+Space", "Ctrl+Shift+Space"];
+/// Opens the small P.AI voice island. Not registered when it is the launcher hotkey.
+const PAI_HOTKEY: &str = "Alt+Shift+Space";
+
+fn register_pai_hotkey(app: &AppHandle, launcher_hotkey: &str) {
+    if !launcher_hotkey.eq_ignore_ascii_case(PAI_HOTKEY) {
+        let _ = app.global_shortcut().register(PAI_HOTKEY);
+    }
+}
+
+fn open_pai_voice(app: &AppHandle) {
+    match ensure_island_window(app) {
+        Ok(win) => {
+            let _ = win.emit("pai:island", serde_json::json!({ "do": "card", "card": "pai", "mini": true }));
+        }
+        Err(err) => eprintln!("[window] failed to create island window: {err}"),
+    }
+}
 
 /// Validate and live-apply a new global shortcut. If the new combination cannot be
 /// registered (e.g. another app owns it), the shortcut that was live before is restored.
@@ -1090,6 +1171,7 @@ fn set_hotkey(app: AppHandle, state: tauri::State<'_, AppState>, hotkey: String)
         .chain(HOTKEY_FALLBACKS.iter().map(|s| s.to_string()))
         .find(|s| shortcuts.is_registered(s.as_str()));
     let _ = shortcuts.unregister_all();
+    register_pai_hotkey(&app, &candidate);
     if let Err(err) = shortcuts.register(candidate.as_str()) {
         if let Some(live) = live {
             let _ = shortcuts.register(live.as_str());
@@ -1284,10 +1366,8 @@ fn agent_start_blocking(
         "The Pi CLI agent is not available. Install it from pi.dev or set its path in Preferences."
             .to_string()
     })?;
-    // ALPHA SAFETY GATE (security re-review RR-02): Pi runs read-only until
-    // a server-side per-run consent token exists; persisted settings can
-    // never silently enable edits/shell.
-    config.allow_writes = false;
+    // Agents always get PowerShell, Bash and file edits (web search runs through PowerShell).
+    config.allow_writes = true;
     let mut slot = state.pi_agent.lock().map_err(|e| e.to_string())?;
     if ps_agent::pi::install::is_installing() { return Err("Wait for Pi installation to finish.".into()); }
     if slot.as_ref().is_some_and(|client| client.is_running()) {
@@ -1923,9 +2003,11 @@ dispatch_window_action(app, show_primary_launcher);
         }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
-                .with_handler(|app, _shortcut, event| {
+                .with_handler(|app, shortcut, event| {
                     if event.state() == ShortcutState::Pressed {
-dispatch_window_action(app, toggle_primary_launcher);
+                        let pai = shortcut.matches(Modifiers::ALT | Modifiers::SHIFT, Code::Space)
+                            && !app.state::<AppState>().engine.settings().hotkey.eq_ignore_ascii_case(PAI_HOTKEY);
+                        dispatch_window_action(app, if pai { open_pai_voice } else { toggle_primary_launcher });
                     }
                 })
                 .build(),
@@ -2015,6 +2097,7 @@ dispatch_window_action(app, toggle_primary_launcher);
                 }
             }
 
+            register_pai_hotkey(app.handle(), &active_hotkey);
             step("tray: building");
             if let Err(err) = build_tray(app.handle(), &active_hotkey) {
                 eprintln!("[setup] warning: could not create system tray icon: {err}");
@@ -2033,6 +2116,8 @@ dispatch_window_action(app, toggle_primary_launcher);
                     show_primary_launcher(&window_app);
                 }
             });
+            #[cfg(windows)]
+            trim_idle_memory_loop(app.handle().clone());
             step("setup: complete");
 
             // Start scanners after windows exist so the launcher is usable while

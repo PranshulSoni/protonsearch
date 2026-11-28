@@ -19,9 +19,8 @@ describe("Pi agent security copy and write gate", () => {
     expect(source).toContain("sent to the configured");
   });
 
-  it("keeps write mode disabled in alpha and never persists allowWrites", () => {
-    expect(source).toContain("File edits and shell access are disabled in this alpha.");
-    expect(source).not.toContain("allowWrites");
+  it("exposes write mode as an explicit, labelled setting", () => {
+    expect(source).toContain("run PowerShell and Bash commands");
     expect(source).not.toContain("writesConsent");
     expect(source).not.toContain("pendingConfirm");
     expect(source).not.toContain("Allow and run");

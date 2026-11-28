@@ -1,24 +1,85 @@
-// Pi on the Workflows page: its setup, the default model the island Agents card
-// runs, and the providers Pi can use. Keys go to Pi's own config and are never
-// shown again.
+// Agents on the Workflows page: on/off, install state, the default model the
+// island Agents card runs, and the AI providers. Keys go to Pi's own config and
+// are never shown again.
 
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useApp } from "../../App";
 import { api } from "../../bridge/api";
 import type { AgentModel, AgentSettings, PiProvider } from "../../bridge/types";
+import { Select } from "@/components/ui/select";
 import { Panel, Switch } from "../ui";
 import { PiSetup } from "./PiSetup";
+import { PrefRow } from "./PrefRow";
+import { DEFAULT_AGENT_MODEL } from "../agentRun";
 
-/** The add form's choice for an OpenAI-compatible endpoint. */
+/** The add choice for an OpenAI-compatible endpoint. */
 const ENDPOINT = "endpoint";
 
-function Providers({ onChanged }: { onChanged: () => void }) {
-  const [providers, setProviders] = useState<PiProvider[]>([]);
-  const [choice, setChoice] = useState("");
+/** A provider picked from the list, waiting for its key. */
+function PendingProvider({
+  choice,
+  name: providerName,
+  busy,
+  onSave,
+  onCancel,
+}: {
+  choice: string;
+  name: string;
+  busy: boolean;
+  onSave: (fields: { name: string; baseUrl: string; modelIds: string[]; apiKey: string }) => void;
+  onCancel: () => void;
+}) {
   const [name, setName] = useState("");
   const [baseUrl, setBaseUrl] = useState("");
   const [modelIds, setModelIds] = useState("");
   const [apiKey, setApiKey] = useState("");
+  const endpoint = choice === ENDPOINT;
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSave({ name, baseUrl, modelIds: modelIds.split(/[\s,]+/).filter(Boolean), apiKey });
+      }}
+    >
+      {endpoint ? (
+        <>
+          <PrefRow title="Name">
+            <input aria-label="Name" className="input" value={name} onChange={(event) => setName(event.target.value)} placeholder="LM Studio" />
+          </PrefRow>
+          <PrefRow title="Address">
+            <input aria-label="Base URL" className="input" value={baseUrl} onChange={(event) => setBaseUrl(event.target.value)} placeholder="http://localhost:1234/v1" />
+          </PrefRow>
+          <PrefRow title="Models" description="Separate with commas.">
+            <input aria-label="Model ids" className="input" value={modelIds} onChange={(event) => setModelIds(event.target.value)} />
+          </PrefRow>
+        </>
+      ) : null}
+      <PrefRow title={endpoint ? "API key" : providerName} description={endpoint ? "Optional." : "Paste your API key."}>
+        <input
+          aria-label="API key"
+          className="input"
+          type="password"
+          autoComplete="off"
+          spellCheck={false}
+          autoFocus
+          value={apiKey}
+          onChange={(event) => setApiKey(event.target.value)}
+          placeholder="API key"
+        />
+        <button type="submit" className="btn" disabled={busy || (!endpoint && !apiKey.trim())}>
+          Save
+        </button>
+        <button type="button" className="btn" onClick={onCancel}>
+          Cancel
+        </button>
+      </PrefRow>
+    </form>
+  );
+}
+
+function Providers({ onChanged }: { onChanged: () => void }) {
+  const [providers, setProviders] = useState<PiProvider[]>([]);
+  const [choice, setChoice] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -41,120 +102,64 @@ function Providers({ onChanged }: { onChanged: () => void }) {
     }
   };
 
-  const add = async (event: FormEvent) => {
-    event.preventDefault();
-    const saved = await apply(() =>
-      choice === ENDPOINT
-        ? api.piEndpointSave(name, baseUrl, apiKey, modelIds.split(/[\s,]+/).filter(Boolean))
-        : api.piProviderSave(choice, apiKey),
-    );
-    if (saved) {
-      setChoice("");
-      setName("");
-      setBaseUrl("");
-      setModelIds("");
-      setApiKey("");
-    }
-  };
-
   const listed = providers.filter((provider) => provider.saved || provider.fromEnv);
+  const addable = providers.filter((provider) => !provider.custom && !provider.saved && !provider.fromEnv);
+  const choiceName = choice === ENDPOINT ? "Custom endpoint" : providers.find((provider) => provider.id === choice)?.name ?? choice;
   return (
-    <Panel id="workflows-providers" title="Providers" hint="Models from these providers appear in the Agents card.">
-      {listed.length > 0 ? (
-        <ul className="agent-list">
-          {listed.map((provider) => (
-            <li key={provider.id} className="agent-row">
-              <div className="agent-row-head">
-                <span className="agent-row-name">{provider.name}</span>
-                <span className="agent-row-state">
-                  {provider.custom
-                    ? `${provider.baseUrl ?? ""} · ${provider.models.join(", ")}`
-                    : provider.saved
-                      ? "API key ••••••••"
-                      : "Key set in the environment"}
-                </span>
-                {provider.saved ? (
-                  <button
-                    type="button"
-                    className="btn"
-                    aria-label={`Remove ${provider.name}`}
-                    disabled={busy}
-                    onClick={() => void apply(() => api.piProviderRemove(provider.id))}
-                  >
-                    Remove
-                  </button>
-                ) : (
-                  <span />
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="muted">No providers yet.</p>
-      )}
-      <form className="agent-config" onSubmit={(event) => void add(event)}>
-        <label className="agent-field">
-          <span>Add a provider</span>
-          <select className="input" value={choice} onChange={(event) => setChoice(event.target.value)}>
-            <option value="">Choose a provider</option>
-            {providers
-              .filter((provider) => !provider.custom)
-              .map((provider) => (
-                <option key={provider.id} value={provider.id}>
-                  {provider.name}
-                </option>
-              ))}
-            <option value={ENDPOINT}>OpenAI-compatible endpoint</option>
-          </select>
-        </label>
-        {choice === ENDPOINT ? (
-          <>
-            <label className="agent-field">
-              <span>Name</span>
-              <input className="input" value={name} onChange={(event) => setName(event.target.value)} placeholder="LM Studio" />
-            </label>
-            <label className="agent-field">
-              <span>Base URL</span>
-              <input
-                className="input"
-                value={baseUrl}
-                onChange={(event) => setBaseUrl(event.target.value)}
-                placeholder="http://localhost:1234/v1"
-              />
-            </label>
-            <label className="agent-field">
-              <span>Model ids</span>
-              <input
-                className="input"
-                value={modelIds}
-                onChange={(event) => setModelIds(event.target.value)}
-                placeholder="Separate with commas"
-              />
-            </label>
-          </>
-        ) : null}
-        {choice ? (
-          <>
-            <label className="agent-field">
-              <span>{choice === ENDPOINT ? "API key (optional)" : "API key"}</span>
-              <input
-                className="input"
-                type="password"
-                autoComplete="off"
-                spellCheck={false}
-                value={apiKey}
-                onChange={(event) => setApiKey(event.target.value)}
-              />
-            </label>
-            <div className="config-actions">
-              <button type="submit" className="btn" disabled={busy}>
-                Save provider
+    <Panel id="workflows-providers" title="AI providers">
+      <div className="prefs-rows">
+        {listed.map((provider) => (
+          <PrefRow
+            key={provider.id}
+            title={provider.name}
+            description={provider.custom ? provider.baseUrl ?? undefined : "Connected"}
+          >
+            {provider.saved ? (
+              <button
+                type="button"
+                className="btn"
+                aria-label={`Remove ${provider.name}`}
+                disabled={busy}
+                onClick={() => void apply(() => api.piProviderRemove(provider.id))}
+              >
+                Remove
               </button>
-            </div>
-          </>
-        ) : null}
-      </form>
+            ) : null}
+          </PrefRow>
+        ))}
+        {choice ? (
+          <PendingProvider
+            key={choice}
+            choice={choice}
+            name={choiceName}
+            busy={busy}
+            onCancel={() => setChoice("")}
+            onSave={(fields) =>
+              void apply(() =>
+                choice === ENDPOINT
+                  ? api.piEndpointSave(fields.name, fields.baseUrl, fields.apiKey, fields.modelIds)
+                  : api.piProviderSave(choice, fields.apiKey),
+              ).then((saved) => {
+                if (saved) setChoice("");
+              })
+            }
+          />
+        ) : (
+          <PrefRow title="Add a provider">
+            <Select
+              label="Add a provider"
+              value=""
+              placeholder="Choose…"
+              options={[
+                ...addable.map((provider) => ({ value: provider.id, label: provider.name })),
+                { value: ENDPOINT, label: "Custom endpoint" },
+              ]}
+              onChange={setChoice}
+              className="prefs-select"
+            />
+          </PrefRow>
+        )}
+      </div>
       {error ? (
         <p role="alert" className="agent-notice">
           {error}
@@ -183,15 +188,15 @@ export default function AgentsSection() {
     }
   };
 
-  const model = settings.agent.model ?? null;
+  const model = settings.agent.model ?? DEFAULT_AGENT_MODEL;
   const options = models.map((item) => `${item.provider}/${item.id}`);
-  if (model && !options.includes(model)) options.unshift(model);
+  if (!options.includes(model)) options.unshift(model);
 
   return (
     <>
       <Panel
         id="workflows-agents"
-        title="Pi agent"
+        title="Agents"
         actions={
           <div className="privacy-control">
             <span>Agent runs</span>
@@ -204,41 +209,23 @@ export default function AgentsSection() {
         }
       >
         <PiSetup onChanged={loadModels} />
-        <label className="agent-field">
-          <span>Default model</span>
-          {models.length > 0 ? (
-            <select
-              className="input"
-              value={model ?? ""}
-              onChange={(event) => void save({ ...settings.agent, model: event.target.value || null })}
-            >
-              <option value="">Pi default</option>
-              {options.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <input
-              key={model ?? ""}
-              className="input"
-              defaultValue={model ?? ""}
-              placeholder="Pi default"
-              onBlur={(event) => {
-                const value = event.target.value.trim() || null;
-                if (value !== model) void save({ ...settings.agent, model: value });
-              }}
+        <div className="prefs-rows">
+          <PrefRow title="Default model" description="Used when you start an agent.">
+            <Select
+              label="Default model"
+              value={model}
+              options={options.map((option) => ({ value: option, label: option }))}
+              onChange={(value) => void save({ ...settings.agent, model: value || null })}
+              className="prefs-select"
             />
-          )}
-        </label>
+          </PrefRow>
+        </div>
         <div className="agent-safety">
           <p>
-            Pi runs with your Windows permissions. Read tools can open any file you can read; the workspace is the default
-            working folder, not a sandbox.
+            Pi runs with your Windows permissions. Read tools can open any file you can read; the workspace is
+            not a sandbox. It can edit files and run PowerShell and Bash commands. There is no per-tool approval. Your prompt and the files it reads are sent to the configured
+            provider.
           </p>
-          <p>There is no per-tool approval. File edits and shell access are disabled in this alpha.</p>
-          <p>When a run starts, your prompt, context and tool output are sent to the configured provider.</p>
         </div>
         {notice ? (
           <p role="alert" className="agent-notice">

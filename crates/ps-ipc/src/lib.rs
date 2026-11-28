@@ -462,6 +462,14 @@ pub struct EngineStatus {
     /// Images still queued in the running OCR pass; 0 when idle.
     #[serde(default)]
     pub ocr_pending: u64,
+    /// What the running pass is doing ("scanning files", "indexing screenshots", ...).
+    #[serde(default)]
+    pub phase: String,
+    /// Items done and total in the current phase; total is 0 when it can't be known yet.
+    #[serde(default)]
+    pub phase_done: u64,
+    #[serde(default)]
+    pub phase_total: u64,
     #[serde(default)]
     pub roots: Vec<RootStatus>,
     #[serde(default)]
@@ -660,7 +668,7 @@ impl Default for AgentSettings {
         Self {
             enabled: false,
             pi_path: None,
-            allow_writes: false,
+            allow_writes: true,
             workspace: None,
             thinking: None,
             provider: None,
@@ -746,6 +754,8 @@ pub enum IslandCardId {
     Browser,
     Git,
     Bell,
+    Weather,
+    Proton,
 }
 
 impl IslandCardId {
@@ -759,6 +769,8 @@ impl IslandCardId {
             IslandCardId::Browser => "Browser",
             IslandCardId::Git => "Git",
             IslandCardId::Bell => "Notifications",
+            IslandCardId::Weather => "Weather",
+            IslandCardId::Proton => "P.AI",
         }
     }
 }
@@ -824,6 +836,17 @@ impl Default for IslandPlacement {
     }
 }
 
+/// Saved card lists predate cards added later; those are appended, enabled.
+fn cards_with_new_ones<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Vec<IslandCardConfig>, D::Error> {
+    let mut cards = Vec::<IslandCardConfig>::deserialize(de)?;
+    for card in default_island_cards() {
+        if !cards.iter().any(|saved| saved.id == card.id) {
+            cards.push(card);
+        }
+    }
+    Ok(cards)
+}
+
 fn default_island_cards() -> Vec<IslandCardConfig> {
     [
         IslandCardId::Search,
@@ -834,6 +857,8 @@ fn default_island_cards() -> Vec<IslandCardConfig> {
         IslandCardId::Browser,
         IslandCardId::Git,
         IslandCardId::Bell,
+        IslandCardId::Weather,
+        IslandCardId::Proton,
     ]
     .into_iter()
     .map(|id| IslandCardConfig { id, enabled: true })
@@ -847,7 +872,7 @@ pub struct IslandSettings {
     pub enabled: bool,
     #[serde(default)]
     pub placement: IslandPlacement,
-    #[serde(default = "default_island_cards")]
+    #[serde(default = "default_island_cards", deserialize_with = "cards_with_new_ones")]
     pub cards: Vec<IslandCardConfig>,
     #[serde(default)]
     pub default_card: IslandCardId,
@@ -1477,6 +1502,8 @@ pub enum IndexCommand {
     Rebuild,
     RebuildContent,
     RebuildOcr,
+    /// Look for changes in every folder now, keeping what is already indexed.
+    Refresh,
     Shutdown,
 }
 
@@ -1502,6 +1529,9 @@ pub struct AgentRunRequest {
     pub model: Option<String>,
     #[serde(default)]
     pub max_steps: Option<u32>,
+    /// Per-run Pi thinking level; None -> settings value.
+    #[serde(default)]
+    pub thinking: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1582,7 +1612,7 @@ mod tests {
         let settings: Settings = serde_json::from_str(legacy).unwrap();
         assert_eq!(settings.launcher.primary_mode, LauncherMode::Normal);
         assert!(settings.launcher.island.enabled);
-        assert_eq!(settings.launcher.island.cards.len(), 8);
+        assert_eq!(settings.launcher.island.cards.len(), 10);
         assert_eq!(settings.launcher.island.default_card, IslandCardId::Search);
         assert!(settings.clipboard.capture_images);
         assert_eq!(settings.clipboard.retention_days, 30);

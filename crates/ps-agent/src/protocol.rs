@@ -99,6 +99,7 @@ mod tests {
             context_paths: vec!["C:/Users/x/budget.xlsx".into()],
             model: None,
             max_steps: Some(4),
+            thinking: None,
         }
     }
 

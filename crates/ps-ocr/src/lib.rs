@@ -210,6 +210,26 @@ pub fn extract_image(path: &Path, max_pixels: u64) -> anyhow::Result<Option<OcrD
     extract_image_timed(path, max_pixels).map(|(document, _elapsed)| document)
 }
 
+/// Unloads the ONNX OCR models (hundreds of MB once warm) until the next recognition.
+pub fn release_models() {
+    #[cfg(feature = "onnx")]
+    onnx::release_models();
+}
+
+/// Opens an image for the ONNX engines, shrunk to MAX_LONG_EDGE: their detectors
+/// downscale far below that anyway, and a 48 MP photo would hold ~150 MB meanwhile.
+#[cfg(feature = "onnx")]
+fn open_bounded(path: &Path) -> anyhow::Result<(image::DynamicImage, u32, u32)> {
+    let img = image::open(path)?;
+    let (width, height) = (img.width(), img.height());
+    let img = if width.max(height) > MAX_LONG_EDGE {
+        img.resize(MAX_LONG_EDGE, MAX_LONG_EDGE, image::imageops::FilterType::Triangle)
+    } else {
+        img
+    };
+    Ok((img, width, height))
+}
+
 /// Extract text using a specified engine and optional model directory.
 pub fn extract_image_with_engine(
     path: &Path,
@@ -227,8 +247,7 @@ pub fn extract_image_with_engine(
         #[cfg(feature = "onnx")]
         "pp_ocr_v6" => {
             let dir = model_dir.ok_or_else(|| anyhow!("missing model_dir for PP-OCRv6"))?;
-            let img = image::open(path)?;
-            let (width, height) = (img.width(), img.height());
+            let (img, width, height) = open_bounded(path)?;
             let text = onnx::recognize_ppocrv6(dir, img)?;
             Ok(Some(OcrDocument {
                 text,
@@ -241,8 +260,7 @@ pub fn extract_image_with_engine(
         #[cfg(feature = "onnx")]
         "indra" => {
             let dir = model_dir.ok_or_else(|| anyhow!("missing model_dir for Indra"))?;
-            let img = image::open(path)?;
-            let (width, height) = (img.width(), img.height());
+            let (img, width, height) = open_bounded(path)?;
             let text = onnx::recognize_indra(dir, img)?;
             Ok(Some(OcrDocument {
                 text,
@@ -283,7 +301,15 @@ pub fn extract_image_timed(path: &Path, max_pixels: u64) -> anyhow::Result<(Opti
     let owned = path.to_path_buf();
     let (sender, receiver) = mpsc::channel();
     let worker_limit = OCR_WORKERS.get_or_init(|| Arc::new(WorkerLimit::new(MAX_OCR_WORKERS)));
-    let permit = worker_limit.try_acquire()?;
+    // A timed-out call keeps its slot until its thread ends; failing at once then made a
+    // pass skip thousands of images in seconds. Wait (bounded) for a slot instead.
+    let permit = loop {
+        match worker_limit.try_acquire() {
+            Ok(permit) => break permit,
+            Err(err) if started.elapsed() >= OCR_TIMEOUT => return Err(err),
+            Err(_) => std::thread::sleep(Duration::from_millis(20)),
+        }
+    };
     std::thread::Builder::new()
         .name("ps-ocr-worker".into())
         .spawn(move || {

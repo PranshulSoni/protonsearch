@@ -164,9 +164,9 @@ describe("desktop app shell smoke", () => {
     });
     await flush(8);
     const text = container.textContent ?? "";
-    expect(text).toContain("Pi agent");
-    expect(text).toContain("OpenAI-compatible endpoint");
-    expect(text).toContain("Key set in the environment");
+    expect(text).toContain("Agents");
+    expect(text).toContain("AI providers");
+    expect(text).toContain("Connected");
     expect(text).not.toContain("Claude Code");
     expect(text).not.toContain("Gemini CLI");
     expect(container.querySelector("#workflows-agents")).not.toBeNull();

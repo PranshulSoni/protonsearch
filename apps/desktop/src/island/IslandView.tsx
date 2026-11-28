@@ -1,3 +1,6 @@
+import { WeatherCard } from "./cards/WeatherCard";
+import { ProtonCard } from "./cards/ProtonCard";
+import { onPai, PAI_ISLAND_EVENT, type PaiAction } from "../app/paiActions";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { api } from "../bridge/api";
@@ -41,6 +44,8 @@ const MemoGitCard = memo(GitCard);
 const MemoMediaCard = memo(MediaCard);
 const MemoControlsCard = memo(ControlsCard);
 const MemoTodoCard = memo(TodoCard);
+const MemoWeatherCard = memo(WeatherCard);
+const MemoProtonCard = memo(ProtonCard);
 
 /**
  * V9 Dynamic Island surface. The native window adds 96 px transparent shadow
@@ -59,6 +64,8 @@ const CARD_IN_S = 0.22;
 // Scroll delta that switches a card, and the silence that ends a scroll gesture.
 const WHEEL_STEP = 48;
 const WHEEL_GESTURE_GAP_MS = 160;
+/** After a swipe switches cards, its inertia is ignored this long. */
+const WHEEL_COOLDOWN_MS = 600;
 
 function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -88,6 +95,14 @@ export default function IslandView() {
   const [visibility, setVisibility] = useState<"opening" | "shown" | "closing" | "hidden">("shown");
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>("all");
+  // P.AI: a search it asked for (highlight or open its top hit), the row to flash, and its card width.
+  const [paiPick, setPaiPick] = useState<{ query: string; open: boolean } | null>(null);
+  const [flashId, setFlashId] = useState<string | null>(null);
+  const [paiWidth, setPaiWidth] = useState<number | null>(null);
+  // Alt+Shift+Space: a small island with only P.AI's voice mode (no page dots).
+  const [paiMini, setPaiMini] = useState(false);
+  const pendingPaiRef = useRef<PaiAction | null>(null);
+  const visibilityRef = useRef("shown");
   const renders = (window as unknown as { __islandRenders?: number });
   renders.__islandRenders = (renders.__islandRenders ?? 0) + 1;
   // Prefetch all card data as soon as the island webview has bootstrap settings,
@@ -175,12 +190,17 @@ export default function IslandView() {
   // Every card but search sizes to its content (measured below), up to the max height;
   // beyond that the card's own list scrolls.
   const surfaceRef = useRef<HTMLDivElement>(null);
-  const [natural, setNatural] = useState<{ card: IslandCardId; height: number } | null>(null);
+  // Measured content height per card, kept across switches so a card reopens at its
+  // fitted size instead of first growing to the default and then shrinking back.
+  const [natural, setNatural] = useState<Partial<Record<IslandCardId, number>>>({});
+  const measured = natural[activeCard];
   const fitted =
-    activeCard !== "search" && natural?.card === activeCard
-      ? Math.max(140, Math.min(MAX_ISLAND_HEIGHT, natural.height + 33)) // 33 = dots footer + borders
+    activeCard !== "search" && measured != null
+      ? Math.max(paiMini ? 100 : 140, Math.min(MAX_ISLAND_HEIGHT, measured + (paiMini ? 2 : 33))) // 33 = dots footer + borders
       : null;
-  const surfaceDims = fitted == null ? dims : { ...dims, height: fitted };
+  const paiSize = paiMini ? 360 : paiWidth;
+  const sized = activeCard === "proton" && paiSize ? { ...dims, width: Math.min(paiSize, dims.width) } : dims;
+  const surfaceDims = fitted == null ? sized : { ...sized, height: fitted };
   useLayoutEffect(() => {
     const slot = surfaceRef.current?.querySelector<HTMLElement>(`.island-card-slot[data-card="${activeCard}"]`);
     if (!slot || activeCard === "search") return;
@@ -195,11 +215,12 @@ export default function IslandView() {
         viewport.scrollTop = scrollTops[index];
       });
       // 0 means no layout engine (tests): keep the card's default size.
-      if (height) setNatural((prev) => (prev?.card === activeCard && prev.height === height ? prev : { card: activeCard, height }));
+      if (height) setNatural((prev) => (prev[activeCard] === height ? prev : { ...prev, [activeCard]: height }));
     };
     measure();
     const observer = new MutationObserver(measure);
-    observer.observe(slot, { childList: true, subtree: true, characterData: true });
+    // "open" catches <details> toggles, which change no children.
+    observer.observe(slot, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["open"] });
     return () => observer.disconnect();
   }, [activeCard]);
   // The native window keeps one width (the widest card); only its height follows
@@ -271,10 +292,66 @@ export default function IslandView() {
   }, [visibility]);
 
   hideRef.current = requestHide;
+  visibilityRef.current = visibility;
+
+  // P.AI island actions arrive from any window (paiActions.ts broadcasts them).
+  const applyPai = (action: PaiAction) => {
+    if (action.do === "hide") return hideRef.current();
+    if (action.do === "card") {
+      const card = (action.card === "pai" ? "proton" : action.card) as IslandCardId;
+      if (action.mini === true) {
+        setPaiMini(true);
+        setActiveCard("proton");
+        setCompact(false);
+        return;
+      }
+      setPaiMini(false);
+      return switchCardRef.current(card);
+    }
+    if (action.do !== "search") return;
+    const text = String(action.query ?? "").trim();
+    if (!text) return;
+    const scopes: SearchScope[] = ["all", "files", "folders", "apps", "browser", "actions", "ocr"];
+    setScope(scopes.includes(action.scope as SearchScope) ? (action.scope as SearchScope) : "all");
+    setQuery(text);
+    setPaiMini(false);
+    setPaiPick({ query: text, open: action.open === true });
+    setActiveCard("search");
+    setCompact(false);
+  };
+  const paiMiniRef = useRef(paiMini);
+  paiMiniRef.current = paiMini;
+  const applyPaiRef = useRef(applyPai);
+  applyPaiRef.current = applyPai;
+  useEffect(
+    () =>
+      onPai<PaiAction>(PAI_ISLAND_EVENT, (action) => {
+        if (action.mini === true && visibilityRef.current !== "hidden" && paiMiniRef.current) return hideRef.current();
+        if (visibilityRef.current !== "hidden" || action.do === "hide") return applyPaiRef.current(action);
+        pendingPaiRef.current = action;
+        void api.showIsland().catch(() => undefined);
+      }),
+    [],
+  );
+  // Once its search answers, P.AI's pick is opened or flashed.
+  useEffect(() => {
+    if (!paiPick || activeCard !== "search" || searchState.pending || searchState.query !== paiPick.query) return;
+    const top = searchState.results[0];
+    setPaiPick(null);
+    if (!top) return;
+    if (paiPick.open) void api.openResult(top.action).then(() => hideRef.current(), () => undefined);
+    else setFlashId(top.id);
+  }, [paiPick, activeCard, searchState]);
+  useEffect(() => {
+    if (!flashId) return;
+    const timer = window.setTimeout(() => setFlashId(null), 2600);
+    return () => window.clearTimeout(timer);
+  }, [flashId]);
 
   const switchCard = useCallback(
     (card: IslandCardId, nextVariant: IslandVariant = "default") => {
       if (!cards.includes(card)) return;
+      setPaiMini(false);
       const nextCompact = card === "search" && !query.trim();
       if (card === activeCard && nextVariant === variant) {
         const currentDims = islandCardDims({
@@ -410,6 +487,7 @@ export default function IslandView() {
           setQuery("");
           setScope("all");
           setVariant("default");
+          setPaiMini(false);
           setVisibility("opening");
           openTimerRef.current = window.setTimeout(
             () => setVisibility((current) => (current === "opening" ? "shown" : current)),
@@ -417,6 +495,10 @@ export default function IslandView() {
           );
           // Focus now, not after the animation: keys typed right after the hotkey must land.
           inputRef.current?.focus();
+          // A P.AI action that summoned the island applies after this reset.
+          const pending = pendingPaiRef.current;
+          pendingPaiRef.current = null;
+          if (pending) applyPaiRef.current(pending);
         });
         addListener(offShown);
         const offClip = await listen("clipboard:change", () => {
@@ -477,13 +559,18 @@ export default function IslandView() {
       const delta = event.deltaX;
       const size = Math.abs(delta);
 
+      // One swipe = one card. Touchpad inertia keeps streaming (with short pauses)
+      // after a switch; nothing counts until it has been quiet past the cooldown.
+      if (wheel.spent && now - wheel.spentAt < WHEEL_COOLDOWN_MS) {
+        wheel.at = now;
+        return;
+      }
       if (now - wheel.at > WHEEL_GESTURE_GAP_MS) {
         // Silence ended the previous gesture.
         wheel.spent = false;
         wheel.accum = 0;
-      } else if (wheel.spent && now - wheel.spentAt > 250 && size >= 24 && size > wheel.floor * 3) {
-        // Still streaming, but the deltas stopped decaying and jumped: a new swipe
-        // started on top of the last one's inertia.
+      } else if (wheel.spent && size >= 24 && size > wheel.floor * 3) {
+        // Past the cooldown the tail is small, so a big jump is a new swipe on top of it.
         wheel.spent = false;
         wheel.accum = 0;
       }
@@ -574,6 +661,7 @@ export default function IslandView() {
             onOpen={openResult}
             onFocus={() => undefined}
             inputRef={inputRef}
+            flashId={flashId}
             placeholder="Search files, folders, apps…"
           />
         );
@@ -616,6 +704,10 @@ export default function IslandView() {
             onOpen={openResult}
           />
         );
+      case "weather":
+        return <MemoWeatherCard />;
+      case "proton":
+        return <MemoProtonCard onWidth={setPaiWidth} />;
       case "media":
         return (
           <MemoMediaCard
@@ -652,7 +744,7 @@ export default function IslandView() {
     }
   };
 
-  const showDots = look.showDots;
+  const showDots = look.showDots && !paiMini;
   const anchor = settings?.placement?.anchor ?? "top_center";
   const dots = showDots ? (
     <GooeyNav
@@ -689,6 +781,7 @@ export default function IslandView() {
           "island-surface",
           compact ? "island-surface--compact" : "island-surface--expanded",
           look.liquidGlass ? "island-surface--glass" : "",
+          paiMini ? "island-surface--mini" : "",
           resolvedTheme === "light" ? "island-surface--light" : "",
           visibility === "opening" ? "island-surface--opening" : "",
           visibility === "closing" ? "island-surface--closing" : "",

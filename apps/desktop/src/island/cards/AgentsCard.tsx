@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowLeft, ArrowUp, Bot, ChevronDown, Pause, Pencil, Play, Trash2 } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { ArrowLeft, ArrowUp, Bot, Brain, Check, ChevronDown, FilePen, Globe, SquareTerminal, Pause, Pencil, Play, Trash2 } from "lucide-react";
 import { api } from "../../bridge/api";
 import type { AgentModel, AgentStatus, AgentTask, AgentTaskRuntime, AgentTaskState } from "../../bridge/types";
-import { buildAgentRunRequest, createAgentRunId } from "../../app/agentRun";
+import { buildAgentRunRequest, createAgentRunId, DEFAULT_AGENT_MODEL, THINKING_LEVELS } from "../../app/agentRun";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { HighlightRow } from "../ui/HighlightList";
 import { CardEmpty, CardHeader } from "./CardChrome";
+import { Markdown } from "./Markdown";
+import { describePai, parsePai, runPaiActions } from "../../app/paiActions";
 import { Pane, iconButton } from "./controlsShared";
 
 // Red = failed, pulsing orange = working, green = done.
@@ -39,12 +41,16 @@ function sameModel(a: AgentModel | null, b: AgentModel | null): boolean {
   return a?.provider === b?.provider && a?.id === b?.id;
 }
 
+type Picker = "model" | "thinking";
+
 function Composer({
   placeholder,
   busy,
   models,
   model,
   onModel,
+  thinking,
+  onThinking,
   onSend,
 }: {
   placeholder: string;
@@ -52,119 +58,163 @@ function Composer({
   models: AgentModel[];
   model: AgentModel | null;
   onModel: (model: AgentModel | null) => void;
+  thinking: string;
+  onThinking: (level: string) => void;
   onSend: (text: string) => Promise<boolean>;
 }) {
   const [text, setText] = useState("");
-  const [choosing, setChoosing] = useState(false);
+  const [picker, setPicker] = useState<Picker | null>(null);
   // The model list's filter, and the highlighted row that Enter picks.
   const [filter, setFilter] = useState("");
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const query = filter.trim().toLowerCase();
-  const shown = [null, ...models].filter((option) =>
-    option ? `${option.provider}/${option.id}`.toLowerCase().includes(query) : "default".includes(query),
-  );
-  const highlighted = Math.min(active, shown.length - 1);
+  const rows: { key: string; label: string; meta?: string; selected: boolean; pick: () => void }[] =
+    picker === "thinking"
+      ? ["", ...THINKING_LEVELS].map((level) => ({
+          key: level || "auto",
+          label: level ? level[0].toUpperCase() + level.slice(1) : "Auto",
+          selected: level === thinking,
+          pick: () => onThinking(level),
+        }))
+      : [null, ...models]
+          .filter((option) => (option ? `${option.provider}/${option.id}`.toLowerCase().includes(query) : "default".includes(query)))
+          .map((option) => ({
+            key: option ? `${option.provider}/${option.id}` : "none",
+            label: option?.id ?? "Default",
+            meta: option?.provider,
+            selected: sameModel(option, model),
+            pick: () => onModel(option),
+          }));
+  const highlighted = Math.min(active, rows.length - 1);
   useEffect(() => {
     listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
   }, [highlighted]);
-  const toggle = () => {
+  const toggle = (next: Picker) => {
     setFilter("");
     setActive(0);
-    setChoosing((open) => !open);
+    setPicker((open) => (open === next ? null : next));
   };
-  const pickModel = (option: AgentModel | null) => {
-    onModel(option);
-    setChoosing(false);
+  const pick = (index: number) => {
+    rows[index]?.pick();
+    setPicker(null);
   };
-  const filterKeys = (event: KeyboardEvent<HTMLInputElement>) => {
+  const listKeys = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       const step = event.key === "ArrowDown" ? 1 : -1;
-      setActive((index) => Math.min(Math.max(index + step, 0), shown.length - 1));
-    } else if (event.key === "Enter" && shown.length > 0) {
+      setActive((index) => Math.min(Math.max(index + step, 0), rows.length - 1));
+    } else if (event.key === "Enter" && rows.length > 0) {
       event.preventDefault();
-      pickModel(shown[highlighted]);
+      pick(highlighted);
     }
   };
   // Escape closes the open list only, not the chat behind it.
   const closeOnEscape = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.key !== "Escape") return;
     event.stopPropagation();
-    setChoosing(false);
+    setPicker(null);
   };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const value = text.trim();
     if (value && !busy && (await onSend(value))) setText("");
   };
+  const chip =
+    "flex h-7 shrink-0 items-center gap-1 rounded-[8px] px-2 text-[12px] text-fg-2 outline-none hover:bg-hi/10 hover:text-fg focus-visible:ring-2 focus-visible:ring-hi aria-expanded:bg-hi/10 aria-expanded:text-fg";
   return (
     <div className="flex flex-col gap-1.5">
       <form
         onSubmit={submit}
-        className="flex items-center gap-2 rounded-[14px] border border-line bg-raised p-1.5 pl-3 focus-within:border-hi/60"
+        className="flex flex-col gap-1 rounded-[14px] border border-line bg-raised p-1.5 pl-3 focus-within:border-hi/60"
       >
         <input
           aria-label={placeholder}
           value={text}
           onChange={(event) => setText(event.target.value)}
           placeholder={placeholder}
-          className="h-7 min-w-0 flex-1 bg-transparent text-[13px] text-fg outline-none placeholder:text-fg-3"
+          className="h-8 min-w-0 bg-transparent text-[13px] text-fg outline-none placeholder:text-fg-3"
         />
+        <div className="-ml-1.5 flex items-center gap-1">
         <button
           type="button"
           aria-haspopup="listbox"
-          aria-expanded={choosing}
-          onClick={toggle}
-          className="flex h-6 max-w-[8rem] shrink-0 items-center gap-1 rounded-full px-2 text-[12px] text-fg-2 outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-hi"
+          aria-label="Model"
+          aria-expanded={picker === "model"}
+          onClick={() => toggle("model")}
+          className={cn(chip, "max-w-[9rem]")}
         >
           <span className="truncate">{model?.id ?? "Default"}</span>
+          <ChevronDown size={12} strokeWidth={2} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          aria-haspopup="listbox"
+          aria-label="Thinking level"
+          aria-expanded={picker === "thinking"}
+          onClick={() => toggle("thinking")}
+          className={chip}
+        >
+          <Brain size={13} strokeWidth={1.75} aria-hidden="true" />
+          <span>{thinking ? thinking[0].toUpperCase() + thinking.slice(1) : "Auto"}</span>
           <ChevronDown size={12} strokeWidth={2} aria-hidden="true" />
         </button>
         <button
           type="submit"
           aria-label="Send"
           disabled={busy || !text.trim()}
-          className="grid size-7 shrink-0 place-items-center rounded-full bg-hi text-[#0b0d0e] outline-none focus-visible:ring-2 focus-visible:ring-hi disabled:opacity-40"
+          className="ml-auto grid size-7 shrink-0 place-items-center rounded-full bg-hi text-[#0b0d0e] outline-none focus-visible:ring-2 focus-visible:ring-hi disabled:opacity-40"
         >
           <ArrowUp size={15} strokeWidth={2} aria-hidden="true" />
         </button>
+        </div>
       </form>
-      {choosing ? (
+      {picker ? (
         <div
           role="listbox"
-          aria-label="Models"
-          onKeyDown={closeOnEscape}
-          className="flex max-h-48 flex-col gap-1 rounded-[12px] border border-line bg-raised p-1"
+          aria-label={picker === "model" ? "Models" : "Thinking levels"}
+          tabIndex={-1}
+          onKeyDown={(event) => {
+            closeOnEscape(event);
+            if (picker === "thinking") listKeys(event);
+          }}
+          className="flex max-h-48 flex-col gap-1 rounded-[12px] border border-line bg-raised p-1 shadow-lg"
+          ref={(node) => {
+            if (node && picker === "thinking" && !node.contains(document.activeElement)) node.focus();
+          }}
         >
-          <input
-            aria-label="Filter models"
-            autoFocus
-            value={filter}
-            onChange={(event) => {
-              setFilter(event.target.value);
-              setActive(0);
-            }}
-            onKeyDown={filterKeys}
-            placeholder="Filter models…"
-            className="h-7 shrink-0 rounded-[8px] bg-transparent px-2.5 text-[12px] text-fg outline-none placeholder:text-fg-3"
-          />
+          {picker === "model" ? (
+            <input
+              aria-label="Filter models"
+              autoFocus
+              value={filter}
+              onChange={(event) => {
+                setFilter(event.target.value);
+                setActive(0);
+              }}
+              onKeyDown={listKeys}
+              placeholder="Search models…"
+              className="h-8 shrink-0 rounded-[8px] border-b border-line bg-transparent px-2.5 text-[12px] text-fg outline-none placeholder:text-fg-3"
+            />
+          ) : null}
           <div ref={listRef} className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
-            {shown.map((option, index) => (
+            {rows.map((row, index) => (
               <button
-                key={option ? `${option.provider}/${option.id}` : "none"}
+                key={row.key}
                 type="button"
                 role="option"
-                aria-selected={sameModel(option, model)}
+                aria-selected={row.selected}
                 data-active={index === highlighted}
-                onClick={() => pickModel(option)}
-                className="flex items-center justify-between gap-3 rounded-[8px] px-2.5 py-1.5 text-left text-[12px] text-fg outline-none hover:bg-hi/10 focus-visible:ring-2 focus-visible:ring-hi aria-selected:text-hi data-[active=true]:bg-hi/10"
+                onMouseEnter={() => setActive(index)}
+                onClick={() => pick(index)}
+                className="flex items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[12px] text-fg outline-none aria-selected:text-hi data-[active=true]:bg-hi/10"
               >
-                <span className="truncate">{option?.id ?? "Default"}</span>
-                {option ? <span className="shrink-0 text-fg-3">{option.provider}</span> : null}
+                <span className="min-w-0 flex-1 truncate">{row.label}</span>
+                {row.meta ? <span className="shrink-0 text-fg-3">{row.meta}</span> : null}
+                <Check size={13} strokeWidth={2} aria-hidden="true" className={row.selected ? "shrink-0" : "invisible shrink-0"} />
               </button>
             ))}
-            {shown.length === 0 ? <p className="px-2.5 py-1.5 text-[12px] text-fg-3">No matching models.</p> : null}
+            {rows.length === 0 ? <p className="px-2.5 py-1.5 text-[12px] text-fg-3">No matching models.</p> : null}
           </div>
         </div>
       ) : null}
@@ -172,37 +222,173 @@ function Composer({
   );
 }
 
-/** One exchange: the message, Pi's steps (collapsed), then its answer or error. */
+/** Counts up from 0; each new value rolls in from below. */
+function RollingCount({ value, sign, className }: { value: number; sign: string; className: string }) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (shown >= value) {
+      if (shown > value) setShown(value);
+      return;
+    }
+    const timer = window.setTimeout(() => setShown((n) => Math.min(value, n + Math.max(1, Math.ceil(value / 8)))), 45);
+    return () => window.clearTimeout(timer);
+  }, [shown, value]);
+  return (
+    <span className={cn("inline-flex overflow-hidden tabular-nums", className)}>
+      {sign}
+      <span key={shown} className="inline-block animate-in fade-in slide-in-from-bottom-2 duration-150 motion-reduce:animate-none">
+        {shown}
+      </span>
+    </span>
+  );
+}
+
+function PowerShellLogo() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" className="size-4 shrink-0">
+      <rect width="16" height="16" rx="3" fill="#2671be" />
+      <path d="M4 4.5 8 8l-4 3.5" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M8.5 11.5H12" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** One "tool: name · detail" step as a chat row: command, file edit, web search or plain step. */
+function ToolStep({ message }: { message: string }) {
+  const [tool, ...rest] = message.slice("tool: ".length).split(" · ");
+  const detail = rest.join(" · ");
+  if (/memory\.md/i.test(detail)) {
+    return (
+      <li className="flex min-w-0 items-center gap-2">
+        <Brain size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-hi" />
+        <span className="truncate">{tool === "read" ? "Checked memory" : "Updated memory"}</span>
+      </li>
+    );
+  }
+  if ((tool === "powershell" || tool === "bash") && /duckduckgo|bing\.com\/search|google\.com\/search/i.test(detail)) {
+    const query = decodeURIComponent((detail.match(/[?&]q=([^"'&\s)]+)/)?.[1] ?? "").replace(/\+/g, " "));
+    return (
+      <li className="flex min-w-0 items-center gap-2">
+        <Globe size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-hi" />
+        <span className="truncate">Searched the web{query ? `: ${query}` : ""}</span>
+      </li>
+    );
+  }
+  if (tool === "powershell" || tool === "bash") {
+    return (
+      <li className="flex min-w-0 items-center gap-2">
+        {tool === "powershell" ? <PowerShellLogo /> : <SquareTerminal size={15} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />}
+        <code className="truncate rounded-[6px] bg-raised px-1.5 py-0.5 font-mono text-[11px] text-fg-2">{detail || tool}</code>
+      </li>
+    );
+  }
+  const counts = detail.match(/^(.*) · \+(\d+) -(\d+)$/);
+  if ((tool === "edit" || tool === "write") && counts) {
+    const file = counts[1].split(/[\\/]/).pop();
+    return (
+      <li className="flex min-w-0 items-center gap-2" title={counts[1]}>
+        <FilePen size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+        <span className="truncate text-fg-2">{tool === "write" ? "Created" : "Edited"} {file}</span>
+        <RollingCount value={Number(counts[2])} sign="+" className="text-ok" />
+        <RollingCount value={Number(counts[3])} sign="-" className="text-danger" />
+      </li>
+    );
+  }
+  const verb: Record<string, string> = { read: "Read", ls: "Listed", find: "Found files in", grep: "Searched" };
+  return <li className="truncate">{verb[tool] ? `${verb[tool]} ${detail}` : message}</li>;
+}
+
+/** Runs whose app actions already ran, so a re-render or reopen never repeats them. */
+const ranActions = new Set<string>();
+
+/** One exchange: the message, what Pi did, then its answer or error. */
 function Turn({ task }: { task: AgentTask }) {
+  const { speech, actions } = parsePai(task.answer ?? "");
+  // A run that just finished acts on the app once; older history only offers its chips.
+  useEffect(() => {
+    if (!actions.length || task.state !== "completed" || ranActions.has(task.id)) return;
+    ranActions.add(task.id);
+    if (Date.now() - (task.endedAt ?? 0) < 30_000) void runPaiActions(actions);
+  }, [task.id, task.state, task.endedAt, actions.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const working = task.state === "running" || task.state === "queued";
-  const steps = task.log.filter((entry) => entry.level !== "error");
+  const steps = task.log.filter((entry) => entry.level !== "error" && entry.message.startsWith("tool: "));
   return (
     <div className="flex flex-col gap-2">
       <p className="ml-10 self-end whitespace-pre-wrap rounded-[14px] bg-raised px-3 py-2 text-[13px] text-fg">
         {task.promptSummary || task.title}
       </p>
-      {working || steps.length > 0 ? (
-        <details className="text-[12px] text-fg-3">
-          <summary className="flex cursor-pointer list-none items-center gap-2 outline-none focus-visible:text-fg">
-            {working ? <span aria-hidden="true" className="size-1.5 rounded-full bg-warn animate-pulse" /> : null}
-            {working ? "Thinking…" : `${steps.length} ${steps.length === 1 ? "step" : "steps"}`}
-          </summary>
-          <ol className="mt-1.5 flex flex-col gap-1 border-l border-line pl-3">
-            {steps.map((entry, index) => (
-              <li key={index} className="truncate">
-                {entry.message}
-              </li>
-            ))}
-          </ol>
-        </details>
+      {steps.length > 0 ? (
+        <ol aria-label="Steps" className="flex flex-col gap-1.5 text-[12px] text-fg-3">
+          {steps.map((entry, index) => (
+            <ToolStep key={index} message={entry.message} />
+          ))}
+        </ol>
       ) : null}
-      {task.answer ? (
-        <p className="whitespace-pre-wrap text-[13px] leading-5 text-fg">{task.answer}</p>
-      ) : task.error ? (
+      {working ? (
+        <p className="flex items-center gap-2 text-[12px] text-fg-3">
+          <span aria-hidden="true" className="size-1.5 rounded-full bg-warn animate-pulse" />
+          Thinking…
+        </p>
+      ) : null}
+      {speech ? <Markdown text={speech} /> : null}
+      {actions.length ? (
+        <div className="flex flex-wrap gap-1.5">
+          {actions.map((action, index) => (
+            <button
+              key={index}
+              type="button"
+              onClick={() => void runPaiActions([action])}
+              className="rounded-full border border-line bg-raised px-2.5 py-1 text-[12px] text-fg-2 hover:text-fg"
+            >
+              {describePai(action)}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {task.answer ? null : task.error ? (
         <p className="whitespace-pre-wrap text-[12px] text-danger">{task.error.message}</p>
-      ) : task.state === "completed" ? (
-        <p className="text-[12px] text-fg-3">The answer isn't kept after ProtonSearch restarts.</p>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * The conversation, kept scrolled to the bottom: always after a new message, and
+ * while new steps or answers arrive if the reader is already at the bottom.
+ */
+function ChatLog({ thread }: { thread: AgentTask[] }) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const atBottom = useRef(true);
+  const turns = useRef(thread.length);
+  const content = thread.map((task) => `${task.id}:${task.state}:${task.log.length}:${task.answer?.length ?? 0}`).join("|");
+  const viewport = () => wrapRef.current?.querySelector<HTMLElement>("[data-radix-scroll-area-viewport]") ?? null;
+  useEffect(() => {
+    const node = viewport();
+    if (!node) return;
+    const onScroll = () => {
+      atBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 32;
+    };
+    node.addEventListener("scroll", onScroll, { passive: true });
+    return () => node.removeEventListener("scroll", onScroll);
+  }, []);
+  useLayoutEffect(() => {
+    const node = viewport();
+    const sent = thread.length > turns.current;
+    turns.current = thread.length;
+    if (node && (sent || atBottom.current)) {
+      node.scrollTop = node.scrollHeight;
+      atBottom.current = true;
+    }
+  }, [content, thread.length]);
+  return (
+    <div ref={wrapRef} className="flex min-h-0 flex-1 flex-col">
+      <ScrollArea className="min-h-0 flex-1">
+        <div role="log" aria-label="Conversation" className="flex flex-col gap-4 pr-2">
+          {thread.map((task) => (
+            <Turn key={task.id} task={task} />
+          ))}
+        </div>
+      </ScrollArea>
     </div>
   );
 }
@@ -242,7 +428,7 @@ function AgentRow({
               <StatusDot state={last.state} />
             </span>
             <span className="block truncate text-[12px] text-fg-3">
-              {last.answer || last.error?.message || last.promptSummary}
+              {(last.answer && parsePai(last.answer).speech) || last.error?.message || last.promptSummary}
             </span>
           </span>
         </button>
@@ -283,7 +469,12 @@ export function AgentsCard({
   const renameEnded = useRef(true);
   // Models Pi can run, read when the card opens.
   const [models, setModels] = useState<AgentModel[]>([]);
-  const [model, setModel] = useState<AgentModel | null>(null);
+  const [model, setModel] = useState<AgentModel | null>(() => {
+    const [provider, id] = DEFAULT_AGENT_MODEL.split("/");
+    return { provider, id };
+  });
+  // "" leaves the level to settings.
+  const [thinking, setThinking] = useState("");
   useEffect(() => {
     let current = true;
     api.agentModels().then(
@@ -308,7 +499,7 @@ export function AgentsCard({
     setError(null);
     try {
       const modelPick = model ? `${model.provider}/${model.id}` : null;
-      await api.agentStart(buildAgentRunRequest(createAgentRunId(), text, modelPick), parentId);
+      await api.agentStart(buildAgentRunRequest(createAgentRunId(), text, modelPick, thinking || null), parentId);
       onChanged?.();
       return true;
     } catch (reason) {
@@ -337,7 +528,24 @@ export function AgentsCard({
     return (
       <div className="flex max-h-[460px] min-h-0 flex-1 flex-col gap-3 p-4">
         <CardHeader icon={Bot} title="Agents" subtitle="Not configured" />
-        <CardEmpty title="No agent configured." hint="Set up Pi on the Agentic workflows page." />
+        <CardEmpty title="No agent installed." hint="Install Pi, then add an AI provider on the Agentic workflows page." />
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            setError(null);
+            api
+              .piInstallPlan()
+              .then((plan) => api.piInstall(plan.version, true))
+              .then(() => onChanged?.(), (reason) => setError(String(reason)))
+              .finally(() => setBusy(false));
+          }}
+          className="h-8 self-center rounded-full bg-hi px-4 text-[13px] font-medium text-[#0b0d0e] outline-none focus-visible:ring-2 focus-visible:ring-hi disabled:opacity-40"
+        >
+          {busy ? "Installing…" : "Install agent"}
+        </button>
+        {errorLine}
       </div>
     );
   }
@@ -407,13 +615,7 @@ export function AgentsCard({
               <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
             </button>
           </div>
-          <ScrollArea className="min-h-0 flex-1">
-            <div role="log" aria-label="Conversation" className="flex flex-col gap-4 pr-2">
-              {thread.map((task) => (
-                <Turn key={task.id} task={task} />
-              ))}
-            </div>
-          </ScrollArea>
+          <ChatLog thread={thread} />
           {errorLine}
           <Composer
             placeholder="Message the agent…"
@@ -421,6 +623,8 @@ export function AgentsCard({
             models={models}
             model={model}
             onModel={setModel}
+            thinking={thinking}
+            onThinking={setThinking}
             onSend={(text) => send(text, open.id)}
           />
         </Pane>
@@ -437,6 +641,8 @@ export function AgentsCard({
         models={models}
         model={model}
         onModel={setModel}
+        thinking={thinking}
+        onThinking={setThinking}
         onSend={(text) => send(text, null)}
       />
       {errorLine}

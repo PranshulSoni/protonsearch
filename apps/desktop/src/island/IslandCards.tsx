@@ -1,9 +1,9 @@
 import type { IslandCardId, SearchResult, SearchScope } from "../bridge/types";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { Logo } from "../components/Logo";
 import { groupResultsInRankOrder } from "../lib/results";
-import { ISLAND_VISIBLE_ROWS } from "./islandDims";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { SharedResultRow } from "../launcher/SharedResultRow";
 import { IslandIcon, type IslandIconName } from "./IslandIcon";
 import { AnimatedTabs } from "./ui/AnimatedTabs";
@@ -11,9 +11,7 @@ import { HighlightRow } from "./ui/HighlightList";
 
 /** Search card and the fallback for a card id with no adapter. The other cards live in ./cards. */
 
-function rowsPerPage(count: number): number {
-  return Math.max(1, Math.min(count, 5));
-}
+const optionDomId = (result: SearchResult) => "island-opt-" + result.id.replace(/[^a-zA-Z0-9_-]/g, "_");
 
 const CARD_ICON: Record<IslandCardId, IslandIconName> = {
   search: "search",
@@ -24,6 +22,8 @@ const CARD_ICON: Record<IslandCardId, IslandIconName> = {
   browser: "browser",
   git: "git",
   bell: "bell",
+  weather: "brightness",
+  proton: "agent",
 };
 
 function CardHead({
@@ -70,6 +70,7 @@ export function SearchCard({
   onFocus,
   inputRef,
   placeholder,
+  flashId = null,
 }: {
   compact: boolean;
   query: string;
@@ -83,6 +84,8 @@ export function SearchCard({
   onFocus: () => void;
   inputRef: React.RefObject<HTMLInputElement | null>;
   placeholder: string;
+  /** A result P.AI pointed at: selected, scrolled into view and briefly glowing. */
+  flashId?: string | null;
 }) {
   const [activeIndex, setActiveIndex] = useState(0);
   // Every new result set starts on its top hit, even when its length matches
@@ -92,8 +95,9 @@ export function SearchCard({
   }, [results]);
   const hasQuery = query.trim().length > 0;
   const zeroResults = hasQuery && !pending && !error && results.length === 0;
-  // Ranked order is kept; a label starts wherever the result type changes.
-  const visibleGroups = useMemo(() => groupResultsInRankOrder(results, ISLAND_VISIBLE_ROWS), [results]);
+  // Every result is listed (the list scrolls past the island's height); ranked
+  // order is kept and a label starts wherever the result type changes.
+  const visibleGroups = useMemo(() => groupResultsInRankOrder(results), [results]);
   const orderedResults = results;
   const rowIndexById = useMemo(
     () => new Map(orderedResults.map((result, index) => [result.id, index] as const)),
@@ -103,6 +107,26 @@ export function SearchCard({
     const result = orderedResults[activeIndex];
     if (result) onOpen(result);
   };
+  // Arrow keys walk every result; the list scrolls to keep the selection in view.
+  const keyboardMove = useRef(false);
+  const step = (delta: number) => {
+    if (!results.length) return;
+    keyboardMove.current = true;
+    setActiveIndex((index) => (index + delta + results.length) % results.length);
+  };
+  useEffect(() => {
+    if (!keyboardMove.current) return;
+    keyboardMove.current = false;
+    const result = results[activeIndex];
+    if (result) document.getElementById(optionDomId(result))?.scrollIntoView?.({ block: "nearest" });
+  }, [activeIndex, results]);
+  useEffect(() => {
+    if (!flashId) return;
+    const index = results.findIndex((result) => result.id === flashId);
+    if (index < 0) return;
+    setActiveIndex(index);
+    document.getElementById(optionDomId(results[index]))?.scrollIntoView?.({ block: "nearest" });
+  }, [flashId, results]);
   const filters: Array<{ id: SearchScope; label: string }> = [
     { id: "all", label: "All" },
     { id: "files", label: "Files" },
@@ -127,16 +151,10 @@ export function SearchCard({
           onKeyDown={(event) => {
             if (event.key === "ArrowDown") {
               event.preventDefault();
-              setActiveIndex((index) =>
-                results.length ? (index + 1) % rowsPerPage(results.length) : 0,
-              );
+              step(1);
             } else if (event.key === "ArrowUp") {
               event.preventDefault();
-              setActiveIndex((index) =>
-                results.length
-                  ? (index - 1 + rowsPerPage(results.length)) % rowsPerPage(results.length)
-                  : 0,
-              );
+              step(-1);
             } else if (event.key === "Enter") {
               event.preventDefault();
               openActive();
@@ -163,6 +181,7 @@ export function SearchCard({
           <AnimatedTabs
             className="island-filters"
             itemClassName="island-filter"
+            look="radio"
             label="Search filters"
             tabs={filters}
             value={scope}
@@ -171,6 +190,7 @@ export function SearchCard({
               inputRef.current?.focus();
             }}
           />
+          <ScrollArea className="min-h-0 flex-1">
           <div className="island-results" id="island-search-results" role="listbox" aria-label="Search results">
             {!hasQuery ? null : pending && results.length === 0 ? (
               <div className="island-skeleton" aria-hidden="true">
@@ -212,11 +232,11 @@ export function SearchCard({
                         <SharedResultRow
                           result={result}
                           selected={index === activeIndex}
-                          optionId={"island-opt-" + result.id.replace(/[^a-zA-Z0-9_-]/g, "_")}
+                          optionId={optionDomId(result)}
                           descriptionId={"island-desc-" + result.id.replace(/[^a-zA-Z0-9_-]/g, "_")}
                           metaId={"island-meta-" + result.id.replace(/[^a-zA-Z0-9_-]/g, "_")}
                           testId="island-result-row"
-                          className="island-result-row"
+                          className={"island-result-row" + (result.id === flashId ? " island-result-row--pai" : "")}
                           onClick={() => onOpen(result)}
                         />
                       </HighlightRow>
@@ -226,6 +246,7 @@ export function SearchCard({
               ))
             )}
           </div>
+          </ScrollArea>
         </motion.div>
       ) : null}
     </div>

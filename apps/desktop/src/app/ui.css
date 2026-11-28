@@ -699,3 +699,64 @@
     border: 1px solid CanvasText;
   }
 }
+
+/* Indexing progress (Index status panel and sidebar foot). */
+.index-progress {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0 6px;
+}
+
+.index-progress--compact {
+  margin: 0 0 12px;
+  font-size: 12px;
+}
+
+.index-progress-text {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--ps-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.index-progress-text span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.index-progress-track {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--ps-line);
+  overflow: hidden;
+}
+
+.index-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ps-accent);
+  transition: width 0.4s ease;
+}
+
+.index-progress-fill.is-indeterminate {
+  width: 35%;
+  animation: index-progress-sweep 1.3s ease-in-out infinite;
+}
+
+@keyframes index-progress-sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(290%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .index-progress-fill.is-indeterminate {
+    width: 100%;
+    opacity: 0.45;
+    animation: none;
+  }
+}

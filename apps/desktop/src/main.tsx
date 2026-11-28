@@ -27,6 +27,20 @@ function resolveView(): ViewKind {
 
 const view = resolveView();
 
+// This is an app, not a browser: no WebView context menu (Save image, Inspect...) and no
+// browser shortcuts (reload, print, find, view source). Text fields keep Cut/Copy/Paste.
+window.addEventListener("contextmenu", (event) => {
+  const target = event.target as HTMLElement | null;
+  if (!target?.closest("input, textarea, [contenteditable='true']")) event.preventDefault();
+});
+window.addEventListener("keydown", (event) => {
+  const key = event.key.toLowerCase();
+  const ctrl = event.ctrlKey || event.metaKey;
+  if (key === "f5" || key === "f3" || key === "f7" || (ctrl && ["r", "p", "f", "g", "u", "s", "j", "h", "o"].includes(key)) || (ctrl && event.shiftKey && ["i", "j", "c"].includes(key))) {
+    event.preventDefault();
+  }
+});
+
 // Opt-in performance instrumentation (PROTONSEARCH_PERF_HOOKS=1 in the shell):
 // mark first-paint after a launcher/island summon and after keyboard selection
 // paints, so the benchmark harness can split Win32-visible vs first-pixel time.

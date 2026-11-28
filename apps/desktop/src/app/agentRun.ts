@@ -224,14 +224,22 @@ export function buildAgentRunRequest(
   runId: string,
   prompt: string,
   model?: string | null,
+  thinking?: string | null,
 ): AgentRunRequest {
   return {
     runId,
     prompt: prompt.trim(),
     model: model ?? null,
     maxSteps: null,
+    thinking: thinking ?? null,
   };
 }
+
+/** Default Pi model as `provider/id`; mirrors DEFAULT_PI_MODEL in ps-agent. */
+export const DEFAULT_AGENT_MODEL = "opencode-go/deepseek-v4.1-flash";
+
+/** Pi --thinking levels offered in the Agents card. */
+export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high"] as const;
 
 export function createAgentRunId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {

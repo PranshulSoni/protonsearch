@@ -139,6 +139,11 @@ html[data-window="island"] #root {
   }
 }
 
+/* P.AI voice mode (Alt+Shift+Space): no page-dots footer. */
+.island-surface--mini {
+  --island-dots-h: 0px;
+}
+
 .island-surface--compact {
   border-radius: 999px;
   cursor: text;
@@ -324,6 +329,19 @@ html[data-window="island"] #root {
 }
 
 /* The shared highlight pill (HighlightRow) paints the hovered and selected row. */
+
+/* The row P.AI pointed at: a glow that pulses twice, then fades. */
+.island-result-row--pai {
+  animation: island-pai-point 1.3s ease-out 2;
+}
+@keyframes island-pai-point {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ps-hi) 70%, transparent); border-color: var(--ps-hi); }
+  70% { box-shadow: 0 0 0 7px transparent; border-color: var(--ps-hi); }
+  100% { box-shadow: 0 0 0 0 transparent; border-color: transparent; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .island-result-row--pai { animation: none; border-color: var(--ps-hi); }
+}
 
 .island-result-row:focus-visible {
   outline: 2px solid var(--ps-hi);
@@ -905,6 +923,108 @@ html[data-window="island"] #root {
    !important Tailwind utilities. The slider thumb is a lens: its backdrop (the track
    and fill under it) is bent by the #ps-liquid filter and squishes while dragged. */
 @layer base {
+  /* Filter tabs: the 21st.dev liquid radio. Its glass is layered inset light and shade. */
+  .ps-radio-pill {
+    background: rgba(255, 255, 255, 0.04) !important;
+    box-shadow:
+      0 0 8px rgba(0, 0, 0, 0.03),
+      0 2px 6px rgba(0, 0, 0, 0.08),
+      inset 3px 3px 0.5px -3.5px rgba(255, 255, 255, 0.09),
+      inset -3px -3px 0.5px -3.5px rgba(255, 255, 255, 0.85),
+      inset 1px 1px 1px -0.5px rgba(255, 255, 255, 0.6),
+      inset -1px -1px 1px -0.5px rgba(255, 255, 255, 0.6),
+      inset 0 0 6px 6px rgba(255, 255, 255, 0.12),
+      inset 0 0 2px 2px rgba(255, 255, 255, 0.06),
+      0 0 12px rgba(0, 0, 0, 0.15) !important;
+  }
+  .island-surface--light .ps-radio-pill {
+    background: rgba(255, 255, 255, 0.8) !important;
+    box-shadow:
+      0 0 6px rgba(0, 0, 0, 0.03),
+      0 2px 6px rgba(0, 0, 0, 0.08),
+      inset 3px 3px 0.5px -3px rgba(0, 0, 0, 0.9),
+      inset -3px -3px 0.5px -3px rgba(0, 0, 0, 0.85),
+      inset 1px 1px 1px -0.5px rgba(0, 0, 0, 0.6),
+      inset -1px -1px 1px -0.5px rgba(0, 0, 0, 0.6),
+      inset 0 0 6px 6px rgba(0, 0, 0, 0.12),
+      inset 0 0 2px 2px rgba(0, 0, 0, 0.06),
+      0 0 12px rgba(255, 255, 255, 0.15) !important;
+  }
+
+  /* Option tabs: the 21st.dev liquid glass tab bar. A frosted rounded track with a bright
+     rim, and a glass lens that slides to the chosen option and tints its label. */
+  .ps-tab-bar {
+    position: relative;
+    border-radius: 999px !important;
+    padding: 3px !important;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.05) 55%, rgba(255, 255, 255, 0.08)) !important;
+    backdrop-filter: blur(24px) saturate(1.85);
+    box-shadow:
+      0 14px 36px -10px rgba(0, 0, 0, 0.28),
+      0 2px 8px rgba(0, 0, 0, 0.1),
+      inset 0 1.5px 1.5px rgba(255, 255, 255, 0.18),
+      inset 0 -1.5px 2px rgba(255, 255, 255, 0.08),
+      0 0 0 1px rgba(255, 255, 255, 0.06);
+  }
+  .ps-tab-bar > button {
+    border-radius: 999px !important;
+  }
+  .ps-tab-bar > button.is-active {
+    color: var(--ps-hi) !important;
+    font-weight: 600;
+  }
+  .ps-tab-lens {
+    background: radial-gradient(ellipse at 50% 50%, rgba(255, 255, 255, 0.04) 45%, rgba(255, 255, 255, 0.12) 86%, rgba(255, 255, 255, 0.22) 100%) !important;
+    backdrop-filter: saturate(1.75) contrast(1.05) brightness(1.04);
+    box-shadow:
+      0 8px 22px rgba(0, 0, 0, 0.16),
+      0 0 0 0.75px rgba(255, 255, 255, 0.1),
+      inset 0 1.5px 2px rgba(255, 255, 255, 0.5),
+      inset 0 -1.5px 2px rgba(255, 255, 255, 0.3),
+      inset 0 0 10px rgba(255, 255, 255, 0.14) !important;
+  }
+  /* The lens rim: bright top and bottom edge with a faint blue-to-orange fringe. */
+  .ps-tab-lens::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1.5px;
+    background:
+      linear-gradient(90deg, rgba(56, 189, 248, 0.45), transparent 18%, transparent 82%, rgba(251, 146, 60, 0.38)),
+      linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.15) 48%, rgba(255, 255, 255, 0.6));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    opacity: 0.6;
+  }
+  .island-surface--light .ps-tab-bar {
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.66), rgba(255, 255, 255, 0.5) 55%, rgba(255, 255, 255, 0.58)) !important;
+    box-shadow:
+      0 14px 36px -10px rgba(0, 0, 0, 0.18),
+      0 2px 8px rgba(0, 0, 0, 0.08),
+      inset 0 1.5px 1.5px rgba(255, 255, 255, 0.94),
+      inset 0 -1.5px 2px rgba(255, 255, 255, 0.65),
+      0 0 0 1px rgba(0, 0, 0, 0.06);
+  }
+  .island-surface--light .ps-tab-lens {
+    background: rgba(0, 0, 0, 0.068) !important;
+    box-shadow:
+      0 8px 22px rgba(0, 0, 0, 0.12),
+      0 0 0 0.75px rgba(0, 0, 0, 0.08),
+      inset 0 1.5px 2px rgba(255, 255, 255, 0.96),
+      inset 0 -1.5px 2px rgba(255, 255, 255, 0.82) !important;
+  }
+
+  /* The filter pill is also a liquid glass lens: the tabs behind it bend through #ps-liquid. */
+  .ps-radio-pill::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    backdrop-filter: url(#ps-liquid) saturate(160%);
+  }
+
   .island-surface--glass .ps-glass-pill {
     background: rgba(255, 255, 255, 0.1) !important;
     box-shadow:

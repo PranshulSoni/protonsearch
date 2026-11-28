@@ -15,7 +15,7 @@ vi.mock("../../bridge/api", () => ({
 }));
 vi.mock("../../app/agentRun", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../app/agentRun")>()),
-  buildAgentRunRequest: (runId: string, prompt: string, model?: string | null) => ({ runId, prompt, model: model ?? null }),
+  buildAgentRunRequest: (runId: string, prompt: string, model?: string | null, thinking?: string | null) => ({ runId, prompt, model: model ?? null, thinking: thinking ?? null }),
   createAgentRunId: () => "run-1",
 }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -102,7 +102,8 @@ function setInput(input: HTMLInputElement, value: string) {
 describe("AgentsCard", () => {
   it("says so when no agent is configured and hides the composer", async () => {
     const el = await mount(<AgentsCard status={null} tasks={[]} onPause={vi.fn()} onResume={vi.fn()} />);
-    expect(el.textContent).toContain("No agent configured.");
+    expect(el.textContent).toContain("No agent installed.");
+    expect(el.textContent).toContain("Install agent");
     expect(el.querySelector("form")).toBeNull();
   });
 
@@ -120,8 +121,26 @@ describe("AgentsCard", () => {
     );
     await act(async () => setInput(el.querySelector<HTMLInputElement>('input[aria-label="Ask the agent…"]')!, "Summarize notes"));
     await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!.click());
-    expect(api.agentStart).toHaveBeenCalledWith({ runId: "run-1", prompt: "Summarize notes", model: null }, null);
+    expect(api.agentStart).toHaveBeenCalledWith({ runId: "run-1", prompt: "Summarize notes", model: "opencode-go/deepseek-v4.1-flash", thinking: null }, null);
     expect(onChanged).toHaveBeenCalled();
+  });
+
+  it("shows commands, web searches and file edits as steps", async () => {
+    const log = [
+      "tool: powershell · Get-Date",
+      "tool: powershell · Invoke-WebRequest https://lite.duckduckgo.com/lite/?q=rust+news",
+      "tool: edit · C:/src/f.txt · +2 -1",
+      "tool: edit · C:/data/agent/memory.md · +1 -0",
+      "tool powershell ok",
+    ].map((message) => ({ level: "info" as const, message, at: 0 }));
+    const el = await mount(<AgentsCard status={RUNNING} tasks={[task({ log })]} onPause={vi.fn()} onResume={vi.fn()} />);
+    await act(async () => buttonWith(el, "Summarize inbox")!.click());
+    const steps = el.querySelector('[aria-label="Steps"]')!;
+    expect(steps.children).toHaveLength(4);
+    expect(steps.textContent).toContain("Updated memory");
+    expect(steps.textContent).toContain("Get-Date");
+    expect(steps.textContent).toContain("Searched the web: rust news");
+    expect(steps.textContent).toContain("Edited f.txt");
   });
 
   it("opens an agent to chat, continues its thread and deletes it", async () => {
@@ -132,7 +151,7 @@ describe("AgentsCard", () => {
     expect(el.textContent).toContain("All done.");
     await act(async () => setInput(el.querySelector<HTMLInputElement>('input[aria-label="Message the agent…"]')!, "Try again"));
     await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!.click());
-    expect(api.agentStart).toHaveBeenCalledWith({ runId: "run-1", prompt: "Try again", model: null }, "t2");
+    expect(api.agentStart).toHaveBeenCalledWith({ runId: "run-1", prompt: "Try again", model: "opencode-go/deepseek-v4.1-flash", thinking: null }, "t2");
     await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label="Delete agent"]')!.click());
     expect(api.agentDelete).toHaveBeenCalledWith("t2");
   });
@@ -140,15 +159,18 @@ describe("AgentsCard", () => {
   it("sends the model picked in the chip, and the default model otherwise", async () => {
     vi.mocked(api.agentModels).mockResolvedValueOnce([{ provider: "opencode", id: "claude-sonnet-4-6" }]);
     const el = await mount(<AgentsCard status={RUNNING} tasks={[]} onPause={vi.fn()} onResume={vi.fn()} />);
-    const chip = () => el.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
-    expect(chip().textContent).toContain("Default");
+    const chip = () => el.querySelector<HTMLButtonElement>('button[aria-label="Model"]')!;
+    expect(chip().textContent).toContain("deepseek-v4.1-flash");
     await act(async () => chip().click());
     const option = [...el.querySelectorAll<HTMLButtonElement>('[role="option"]')].find((item) => item.textContent?.includes("claude-sonnet-4-6"));
     await act(async () => option!.click());
     expect(chip().textContent).toContain("claude-sonnet-4-6");
+    await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label="Thinking level"]')!.click());
+    const high = [...el.querySelectorAll<HTMLButtonElement>('[role="option"]')].find((item) => item.textContent === "High");
+    await act(async () => high!.click());
     await act(async () => setInput(el.querySelector<HTMLInputElement>('input[aria-label="Ask the agent…"]')!, "Summarize notes"));
     await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!.click());
-    expect(api.agentStart).toHaveBeenCalledWith({ runId: "run-1", prompt: "Summarize notes", model: "opencode/claude-sonnet-4-6" }, null);
+    expect(api.agentStart).toHaveBeenCalledWith({ runId: "run-1", prompt: "Summarize notes", model: "opencode/claude-sonnet-4-6", thinking: "high" }, null);
   });
 
   it("filters the model list, picks with the keyboard and closes on Escape", async () => {
@@ -157,7 +179,7 @@ describe("AgentsCard", () => {
       { provider: "opencode", id: "gpt-5.4" },
     ]);
     const el = await mount(<AgentsCard status={RUNNING} tasks={[]} onPause={vi.fn()} onResume={vi.fn()} />);
-    const chip = () => el.querySelector<HTMLButtonElement>('button[aria-haspopup="listbox"]')!;
+    const chip = () => el.querySelector<HTMLButtonElement>('button[aria-label="Model"]')!;
     const key = (input: HTMLInputElement, name: string) => input.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
     await act(async () => chip().click());
     const filter = el.querySelector<HTMLInputElement>('input[aria-label="Filter models"]')!;

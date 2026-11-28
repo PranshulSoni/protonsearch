@@ -41,6 +41,12 @@ function payload(item: TodoItem) {
     position: item.position ?? -item.createdAt, association: item.association ?? null,
   };
 }
+/** Adds one to-do outside the hook (P.AI); open to-do views refresh from the change event. */
+export async function addTodoNow(title: string, dueDate: string | null = null): Promise<void> {
+  const item: TodoItem = { id: crypto.randomUUID(), title, completed: false, createdAt: Date.now(), dueDate, priority: "medium" };
+  if (isTauriRuntime()) await invoke("todos_save", { item: payload(item) });
+  else saveStoredTodos([...getStoredTodos(), item]);
+}
 export function useTodos() {
   const [todos, setTodos] = useState<TodoItem[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -103,11 +109,11 @@ export function useTodos() {
     if (item) updateTodo(id, { completed: !item.completed, completedAt: item.completed ? null : Date.now() });
   }, [todos, updateTodo]);
   const deleteTodo = useCallback((id: string) => {
-    if (window.confirm("Delete this task?")) void mutate([], [id]);
+    void mutate([], [id]);
   }, [mutate]);
   const clearCompleted = useCallback(() => {
     const ids = todos.filter((item) => item.completed).map((item) => item.id);
-    if (ids.length && window.confirm("Delete completed tasks?")) void mutate([], ids);
+    if (ids.length) void mutate([], ids);
   }, [todos, mutate]);
   return { todos, error, addTodo, toggleTodo, deleteTodo, updateTodo, clearCompleted, reload };
 }

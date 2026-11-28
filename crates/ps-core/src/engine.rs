@@ -202,6 +202,9 @@ pub struct Engine {
     reindexing: AtomicBool,
     /// Images still queued in the running OCR pass; 0 when idle.
     ocr_pending: AtomicU64,
+    /// Progress of the current phase (reset by set_phase; total 0 = unknown).
+    phase_done: AtomicU64,
+    phase_total: AtomicU64,
     legacy_summary: Mutex<Option<LegacySummary>>,
     /// Recently returned results, so a preview request can resolve resultId -> row.
     recent_results: Mutex<ResultRegistry>,
@@ -322,6 +325,8 @@ impl Engine {
             force_rescan: AtomicBool::new(false),
             reindexing: AtomicBool::new(false),
             ocr_pending: AtomicU64::new(0),
+            phase_done: AtomicU64::new(0),
+            phase_total: AtomicU64::new(0),
             legacy_summary: Mutex::new(None),
             recent_results: Mutex::new(ResultRegistry::default()),
             clipboard_listener: Mutex::new(None),
@@ -1381,11 +1386,16 @@ impl Engine {
 
     pub fn status(&self) -> EngineStatus {
         let settings = self.settings_snapshot();
+        let phase = self.phase.lock().map(|p| p.clone()).unwrap_or_default();
         let index = self.index.read().unwrap();
         // The index is the source of truth for the user-visible count; refresh
         // the cached atomic here so a missed update elsewhere can never make the
-        // UI show "0 items" while entries are searchable.
-        let filename_entries = index.len() as u64;
+        // UI show "0 items" while entries are searchable. While folders are being
+        // scanned, the walker's running count shows once it passes the live index.
+        let mut filename_entries = index.len() as u64;
+        if phase == "scanning files" {
+            filename_entries = filename_entries.max(self.filename_entries.load(Ordering::Relaxed));
+        }
         self.filename_entries.store(filename_entries, Ordering::Relaxed);
         let counts = index.root_counts();
         let roots: Vec<RootStatus> = settings
@@ -1511,6 +1521,9 @@ impl Engine {
             last_updated: self.last_updated.load(Ordering::Relaxed),
             reindexing: self.reindexing.load(Ordering::SeqCst),
             ocr_pending: self.ocr_pending.load(Ordering::SeqCst),
+            phase,
+            phase_done: self.phase_done.load(Ordering::SeqCst),
+            phase_total: self.phase_total.load(Ordering::SeqCst),
             warnings: self.warnings.lock().map(|w| w.clone()).unwrap_or_default(),
         }
     }
@@ -1523,7 +1536,7 @@ impl Engine {
         if let Some(engine) = patch.ocr_engine {
             ensure_ocr_engine_available(engine, &self.config.data_dir, &self.settings_snapshot())?;
         }
-        let previous_engine = self.settings_snapshot().ocr_engine;
+        let previous = self.settings_snapshot();
         let (next, changed) = {
             let mut guard = self
                 .settings
@@ -1534,9 +1547,16 @@ impl Engine {
         };
         if changed {
             self.save_settings(&next)?;
-            if next.ocr_engine != previous_engine {
+            if next.ocr_engine != previous.ocr_engine {
                 // OCR results are keyed by engine, so the next pass re-reads every image.
                 self.reindexing.store(true, Ordering::SeqCst);
+                self.request_pass();
+            }
+            let mut indexing = previous.indexing.clone();
+            indexing.paused = next.indexing.paused;
+            indexing.respect_power_state = next.indexing.respect_power_state;
+            if indexing != next.indexing {
+                // A new folder, folder mode or OCR switch is indexed now, even mid-pass.
                 self.request_pass();
             }
             if patch.privacy.is_some() || patch.clipboard.is_some() {
@@ -1902,6 +1922,7 @@ impl Engine {
                 self.ocr_documents.store(0, Ordering::SeqCst);
                 self.request_pass();
             }
+            IndexCommand::Refresh => self.request_pass(),
             IndexCommand::Shutdown => {
                 self.shutdown.store(true, Ordering::SeqCst);
                 self.stop_clipboard_listener();
@@ -1952,6 +1973,8 @@ impl Engine {
     }
 
     fn set_phase(&self, phase: &str) {
+        self.phase_done.store(0, Ordering::SeqCst);
+        self.phase_total.store(0, Ordering::SeqCst);
         if let Ok(mut guard) = self.phase.lock() {
             *guard = phase.to_string();
         }
@@ -2303,11 +2326,12 @@ fn run_background_inner(engine: &Arc<Engine>) {
         };
         if rescan {
             engine.set_phase("scanning files");
-            // Only a first scan counts up from zero; refreshing an existing
-            // index keeps the shown count steady until the new one swaps in.
-            scan_into_index(engine, &roots, empty);
+            scan_into_index(engine, &roots, true);
             engine.save_index();
         }
+    }
+    if forced {
+        prune_outside_roots(engine);
     }
 
     // Backfill after scanning, before content/OCR work, so legacy rows can
@@ -2419,8 +2443,9 @@ fn refresh_loop(engine: std::sync::Weak<Engine>) {
     }
 }
 
-/// Rebuild the filename index from disk. `report_progress` publishes the
-/// running count (first scan); a quiet refresh keeps the shown count steady.
+/// Rebuild the filename index from disk. `report_progress` publishes the walker's
+/// running count (status shows it once it passes the live index); the quiet
+/// periodic refresh keeps the shown count steady.
 /// A scan cut short by shutdown never replaces the live index.
 fn scan_into_index(engine: &Arc<Engine>, roots: &[PathBuf], report_progress: bool) {
     let settings = engine.settings_snapshot();
@@ -2479,20 +2504,32 @@ fn index_content(engine: &Arc<Engine>, roots: &[PathBuf]) {
     let Some(content) = engine.content_handle() else {
         return;
     };
+    engine.phase_total.store(candidates.len() as u64, Ordering::SeqCst);
     let mut written = 0usize;
     let mut processed = 0usize;
     for path in candidates {
-        if engine.shutdown.load(Ordering::SeqCst) || engine.paused.load(Ordering::SeqCst) {
+        // A queued pass (settings change, Refresh) starts at once with the new folders.
+        if engine.shutdown.load(Ordering::SeqCst)
+            || engine.paused.load(Ordering::SeqCst)
+            || engine.force_rescan.load(Ordering::SeqCst)
+        {
             break;
         }
         processed += 1;
+        engine.phase_done.store(processed as u64, Ordering::SeqCst);
         if processed % 256 == 0 {
             // Auto-checkpoint is off: fold the WAL here so a long content pass
             // cannot grow it without bound.
             let _ = engine.db.checkpoint();
         }
         match content.index_file(&path, ps_content::DEFAULT_MAX_BYTES) {
-            Ok(true) => written += 1,
+            Ok(true) => {
+                written += 1;
+                if written % 16 == 0 {
+                    // Live count, so new documents show up while the pass runs.
+                    engine.content_documents.store(content.count(), Ordering::SeqCst);
+                }
+            }
             Ok(false) => {}
             Err(err) => {
                 engine.push_warning(format!("content extraction failed for {}: {err}", path.display()))
@@ -2525,14 +2562,26 @@ fn index_ocr(engine: &Arc<Engine>, roots: &[PathBuf]) {
         let index = engine.index.read().unwrap();
         ocr_candidates(&index, &modes)
     };
+    // Only images this engine hasn't read yet are work, so "N left" is real.
+    let candidates: Vec<_> = candidates
+        .into_iter()
+        .filter(|(path, size, modified)| !engine.db.ocr_has(path, &ocr_key(engine_name, path, *size, *modified)))
+        .collect();
     engine.ocr_pending.store(candidates.len() as u64, Ordering::SeqCst);
+    engine.phase_total.store(candidates.len() as u64, Ordering::SeqCst);
     let queue = Mutex::new(candidates.into_iter());
     let processed = AtomicU64::new(0);
+    // The ONNX engines share one model that reads one image at a time; a second
+    // worker only opens the next image meanwhile, so more would just hold images.
+    let workers = if matches!(engine_name, "pp_ocr_v6" | "indra") { 2 } else { ocr_worker_count() };
     std::thread::scope(|scope| {
-        for _ in 0..ocr_worker_count() {
+        for _ in 0..workers {
             scope.spawn(|| ocr_worker(engine, &queue, &processed, engine_name, model_dir.as_deref()));
         }
     });
+    // Unload the model and its memory pool until the next pass needs it (an engine
+    // switch ends this pass, so the old engine never stays loaded).
+    ps_ocr::release_models();
     engine.ocr_pending.store(0, Ordering::SeqCst);
     engine
         .ocr_documents
@@ -2558,7 +2607,10 @@ fn ocr_worker(
     model_dir: Option<&Path>,
 ) {
     loop {
-        if engine.shutdown.load(Ordering::SeqCst) || engine.paused.load(Ordering::SeqCst) {
+        if engine.shutdown.load(Ordering::SeqCst)
+            || engine.paused.load(Ordering::SeqCst)
+            || engine.force_rescan.load(Ordering::SeqCst)
+        {
             break;
         }
         let Some((path, size, modified)) = queue.lock().unwrap().next() else {
@@ -2566,6 +2618,7 @@ fn ocr_worker(
         };
         let processed_now = processed.fetch_add(1, Ordering::SeqCst) + 1;
         engine.ocr_pending.fetch_sub(1, Ordering::SeqCst);
+        engine.phase_done.fetch_add(1, Ordering::SeqCst);
         if processed_now % 128 == 0 {
             let _ = engine.db.checkpoint();
         }
@@ -2573,8 +2626,7 @@ fn ocr_worker(
             // Live count, so a rebuild shows progress instead of 0 until the pass ends.
             engine.ocr_documents.store(engine.db.ocr_count(), Ordering::SeqCst);
         }
-        // Keyed by engine: switching engines makes every stored result stale.
-        let hash = format!("{engine_name}:{}", quick_hash(&path, size, modified));
+        let hash = ocr_key(engine_name, &path, size, modified);
         if engine.db.ocr_has(&path, &hash) {
             if let Err(err) = engine.db.ocr_update_metadata(&path, size, modified) {
                 engine.push_warning(format!("OCR metadata update failed for {path}: {err}"));
@@ -2597,12 +2649,31 @@ fn ocr_worker(
                 }
             }
             Ok(_) => {
-                if let Err(err) = engine.db.ocr_delete(&path) {
-                    engine.push_warning(format!("OCR cleanup failed for {path}: {err}"));
+                // Recorded as read with no text, so the next pass doesn't read it again.
+                if let Err(err) = engine.db.ocr_upsert(&path, &hash, "", "", 0, 0, size, modified) {
+                    engine.push_warning(format!("OCR indexing failed for {path}: {err}"));
                 }
             }
             Err(err) => engine.push_warning(format!("OCR failed for {path}: {err}")),
         }
+    }
+}
+
+/// Drops document and image text for files no longer under a content/OCR folder, so
+/// counts and results follow removed folders and mode changes. Only on passes the user
+/// asked for: a startup with unreadable settings must never wipe hours of OCR.
+fn prune_outside_roots(engine: &Engine) {
+    let modes = root_modes(&engine.settings_snapshot());
+    let outside = |path: &&String| mode_for(&modes, path) == 0;
+    for path in engine.db.ocr_paths().unwrap_or_default().iter().filter(outside) {
+        let _ = engine.db.ocr_delete(path);
+    }
+    engine.ocr_documents.store(engine.db.ocr_count(), Ordering::SeqCst);
+    if let Some(content) = engine.content_handle() {
+        for path in content.paths().unwrap_or_default().iter().filter(outside) {
+            let _ = content.remove_file(Path::new(path));
+        }
+        engine.content_documents.store(content.count(), Ordering::SeqCst);
     }
 }
 
@@ -2618,6 +2689,11 @@ fn ocr_candidates(index: &FilenameIndex, modes: &[(String, u8)]) -> Vec<(String,
         .filter(|entry| mode_for(modes, &entry.path) >= 1)
         .map(|entry| (entry.path.clone(), entry.size, entry.modified))
         .collect()
+}
+
+/// OCR results are keyed by engine: switching engines makes every stored result stale.
+fn ocr_key(engine: &str, path: &str, size: u64, modified: i64) -> String {
+    format!("{engine}:{}", quick_hash(path, size, modified))
 }
 
 fn quick_hash(path: &str, size: u64, modified: i64) -> String {
@@ -4990,7 +5066,9 @@ mod tests {
         assert_eq!(status.state, IndexerState::Starting);
         assert!(engine.force_rescan.load(Ordering::SeqCst), "an engine change must queue a pass");
 
-        // The pass reads the image again rather than keeping the Windows OCR result.
+        // The pass takes the request (run_background_inner swaps it) and reads the image
+        // again rather than keeping the Windows OCR result.
+        engine.force_rescan.store(false, Ordering::SeqCst);
         index_ocr(&engine, &[root]);
         let status = engine.status();
         assert!(status
@@ -4998,6 +5076,32 @@ mod tests {
             .iter()
             .any(|warning| warning.starts_with("OCR failed for") && warning.contains("shot.png")));
         assert_eq!(status.ocr_pending, 0);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn folder_changes_queue_a_pass_and_drop_text_outside_folders() {
+        let dir = scratch_dir("folder-change-pass");
+        let engine = make_engine(&dir, None);
+        let mut indexing = engine.settings().indexing;
+        indexing.roots = vec![ps_ipc::RootConfig {
+            path: r"C:\kept".into(),
+            mode: RootMode::ContentAndOcr,
+            enabled: true,
+        }];
+        engine
+            .update_settings(SettingsPatch {
+                indexing: Some(indexing),
+                ..SettingsPatch::default()
+            })
+            .unwrap();
+        assert!(engine.force_rescan.load(Ordering::SeqCst), "a folder change must queue a pass");
+
+        engine.db.ocr_upsert(r"C:\kept\a.png", "h", "kept", "en", 1, 1, 1, 1).unwrap();
+        engine.db.ocr_upsert(r"C:\gone\b.png", "h", "gone", "en", 1, 1, 1, 1).unwrap();
+        prune_outside_roots(&engine);
+        assert_eq!(engine.db.ocr_paths().unwrap(), vec![r"C:\kept\a.png".to_string()]);
+        assert_eq!(engine.status().ocr_documents, 1);
         let _ = std::fs::remove_dir_all(dir);
     }
 

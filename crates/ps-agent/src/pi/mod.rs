@@ -64,6 +64,8 @@ pub const DEFAULT_PI_IDLE_TIMEOUT: Duration = Duration::from_secs(120);
 pub const DEFAULT_MAX_RUN_DURATION: Duration = Duration::from_secs(15 * 60);
 /// Default working directory when settings do not provide one.
 pub const DEFAULT_WORKSPACE_DIR_NAME: &str = "agent-workspace";
+/// Model used when settings name neither a model nor a provider (keep in sync with agentRun.ts).
+pub const DEFAULT_PI_MODEL: &str = "opencode-go/deepseek-v4.1-flash";
 /// Default directory (inside data_dir) holding generated support files.
 const AGENT_SUPPORT_DIR_NAME: &str = "agent";
 
@@ -110,16 +112,18 @@ impl PiAgentConfig {
                 pi.version, MIN_PI_VERSION.0, MIN_PI_VERSION.1, MIN_PI_VERSION.2
             )));
         }
-        let model = settings
-            .model
-            .clone()
-            .map(|value| value.trim().to_string())
-            .filter(|value| !value.is_empty());
         let provider = settings
             .provider
             .clone()
             .map(|value| value.trim().to_string())
             .filter(|value| !value.is_empty());
+        // No model and no provider set: use the default model, which names its own provider.
+        let model = settings
+            .model
+            .clone()
+            .map(|value| value.trim().to_string())
+            .filter(|value| !value.is_empty())
+            .or_else(|| provider.is_none().then(|| DEFAULT_PI_MODEL.to_string()));
         let thinking = settings
             .thinking
             .clone()

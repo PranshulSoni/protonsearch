@@ -409,15 +409,19 @@ export function ControlsCard({
                 {muted ? <VolumeX size={16} strokeWidth={1.75} aria-hidden="true" /> : <Volume2 size={16} strokeWidth={1.75} aria-hidden="true" />}
               </button>
               <div className="min-w-0 flex-1" onPointerUp={commitVolume} onKeyUp={commitVolume}>
+                {/* Muted reads as 0; unmuting returns to the kept volume. Dragging unmutes. */}
                 <Slider
                   label="Volume"
-                  value={volume}
-                  onChange={setVolume}
+                  value={muted ? 0 : volume}
+                  onChange={(next) => {
+                    setVolume(next);
+                    if (muted && next > 0) run("mute", "mute", () => api.setMuted(false), "display", { muted: false });
+                  }}
                   disabled={status.volumePercent == null || busy.has("volume")}
                 />
               </div>
               <span className="w-9 shrink-0 text-right text-xs tabular-nums text-fg-2">
-                {status.volumePercent == null ? "—" : `${volume}%`}
+                {status.volumePercent == null ? "—" : `${muted ? 0 : volume}%`}
               </span>
             </div>
 

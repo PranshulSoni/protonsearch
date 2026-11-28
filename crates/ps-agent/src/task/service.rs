@@ -236,6 +236,7 @@ mod tests {
             context_paths: Vec::new(),
             model: None,
             max_steps: None,
+            thinking: None,
         }
     }
 

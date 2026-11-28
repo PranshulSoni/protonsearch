@@ -1394,10 +1394,10 @@ impl FilenameIndex {
                 continue;
             }
             let path = self.entry_path(i);
+            // Every root counts what is under it, so a nested root has its own count.
             for (r, root) in self.roots.iter().enumerate() {
                 if is_under(&path, root) {
                     counts[r] += 1;
-                    break;
                 }
             }
         }

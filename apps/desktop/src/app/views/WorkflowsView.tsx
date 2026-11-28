@@ -8,6 +8,7 @@ import type { NativeCommand } from "../../bridge/types";
 import { SECTION_EYEBROWS } from "../sections";
 import { Icon, Panel, RouteHeading, type IconName } from "../ui";
 import AgentsSection from "./AgentsSection";
+import "./settings.css";
 
 interface CommandDoc {
   command: NativeCommand;

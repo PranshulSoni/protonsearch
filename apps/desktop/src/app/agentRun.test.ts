@@ -118,6 +118,7 @@ describe("agent run state machine", () => {
       prompt: "do it",
       model: "model-a",
       maxSteps: null,
+      thinking: null,
     });
     expect(createAgentRunId()).toMatch(/[a-z0-9-]/i);
     expect(formatElapsed(950)).toBe("1.0 s");

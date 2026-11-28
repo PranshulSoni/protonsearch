@@ -21,6 +21,8 @@ export const V9_CARD_ORDER: IslandCardId[] = [
   "browser",
   "git",
   "bell",
+  "weather",
+  "proton",
 ];
 
 export interface CardMeta {
@@ -39,6 +41,8 @@ export const CARD_META: Record<IslandCardId, CardMeta> = {
   browser: { title: "Browser", description: "Open tabs from supported browsers.", icon: "browser" },
   git: { title: "Git", description: "Repository status, branches and changes.", icon: "git" },
   bell: { title: "To-do", description: "Quick tasks, checklists and active to-dos.", icon: "todo" },
+  weather: { title: "Weather", description: "Current weather and forecast for your city.", icon: "home" },
+  proton: { title: "P.AI", description: "Talk to ProtonSearch and let it run the app for you.", icon: "workflows" },
 };
 
 export interface AnchorMeta {

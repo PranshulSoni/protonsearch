@@ -292,9 +292,20 @@ pub fn scan(options: ScanOptions<'_>) -> (FilenameIndex, ScanStats) {
         .build()
         .expect("ps-index walk pool");
 
-    for root in options.roots {
+    // A folder inside another configured folder is already walked with its parent;
+    // walking it again stored every entry twice. set_roots recounts it from paths.
+    let keys: Vec<String> = options
+        .roots
+        .iter()
+        .map(|root| normalize_root(root).trim_end_matches('\\').to_lowercase() + "\\")
+        .collect();
+    for (i, root) in options.roots.iter().enumerate() {
+        let covered = keys
+            .iter()
+            .enumerate()
+            .any(|(j, key)| j != i && keys[i].starts_with(key.as_str()) && (keys[i] != *key || j < i));
         let root_str = normalize_root(root);
-        if root_str.is_empty() {
+        if root_str.is_empty() || covered {
             continue;
         }
         match std::fs::metadata(&root_str) {
@@ -494,6 +505,16 @@ mod tests {
             paths
         };
         assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn nested_roots_are_walked_once() {
+        let tree = TempTree::new("nested");
+        tree.file("sub/a.txt", "a");
+        let roots = vec![tree.root.join("sub"), tree.root.clone(), tree.root.clone()];
+        let (entries, _) = scan_roots(&roots, &[], &|| false, &mut |_| {});
+        assert_eq!(entries.iter().filter(|e| e.name == "a.txt").count(), 1);
+        assert_eq!(entries.iter().filter(|e| e.name == "sub").count(), 1);
     }
 
     #[test]

@@ -107,7 +107,7 @@ function UpdateRow({ version }: { version?: string }) {
 }
 
 export default function PreferencesView({ onNavigate }: { onNavigate: (section: Section) => void }) {
-  const { settings, status, updateSettings, refreshStatus } = useApp();
+  const { settings, status, updateSettings, indexCommand } = useApp();
   const [section, setSection] = useState<SectionId>("general");
   const [notice, setNotice] = useState<Notice | null>(null);
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
@@ -389,7 +389,7 @@ export default function PreferencesView({ onNavigate }: { onNavigate: (section: 
                 <ValueRow title="Data folder" value={"%APPDATA%\\protonsearch\\v2"} />
               </div>
               <div className="prefs-actions">
-                <button type="button" className="btn" onClick={() => void refreshStatus()}>
+                <button type="button" className="btn" onClick={() => void indexCommand("refresh")}>
                   Refresh
                 </button>
                 <button type="button" className="linkbtn" onClick={() => onNavigate("indexes")}>

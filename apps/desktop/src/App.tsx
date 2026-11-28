@@ -162,13 +162,14 @@ export default function App({ view }: { view: ViewKind }) {
     }
   }, []);
 
-  // Status polling only in the desktop app, and slowly: indexing progress is
-  // the only thing that moves. The launcher never polls (it reacts to search).
+  // Status polling only in the desktop app: every second while indexing so the
+  // counts move live, slowly otherwise. The launcher never polls (it reacts to search).
+  const busy = status?.state === "indexing" || status?.state === "starting";
   useEffect(() => {
     if (view !== "main") return;
-    const id = window.setInterval(() => void refreshStatus(), 4000);
+    const id = window.setInterval(() => void refreshStatus(), busy ? 1000 : 4000);
     return () => window.clearInterval(id);
-  }, [view, refreshStatus]);
+  }, [view, busy, refreshStatus]);
 
   const updateSettings = useCallback(async (patch: SettingsPatch) => {
     const next = await api.updateSettings(patch);

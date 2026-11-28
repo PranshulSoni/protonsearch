@@ -567,10 +567,8 @@ impl AgentTaskStore {
             let tx = conn.transaction().map_err(db_error)?;
             tx.execute("DELETE FROM agent_tasks", []).map_err(db_error)?;
             for task in &inner.tasks {
-                // Answers stay in memory: the history never stores assistant output.
-                let mut task = task.clone();
-                task.answer = None;
-                let payload = serde_json::to_string(&task)?;
+                // Answers are kept so chats survive restarts (already redacted on arrival).
+                let payload = serde_json::to_string(task)?;
                 tx.execute(
                     "INSERT INTO agent_tasks (id, created_at, payload) VALUES (?1, ?2, ?3)",
                     rusqlite::params![task.id, task.created_at, payload],
@@ -923,23 +921,16 @@ mod tests {
         store.apply_event(
             "run-9",
             &AgentEvent::Output {
-                text: "assistant output must not be stored".into(),
+                text: "assistant answer".into(),
                 final_answer: true,
             },
         );
         store.flush().expect("flush");
         let raw = persisted_text(&dir);
         assert!(!raw.contains(secret), "secret persisted");
-        assert!(
-            !raw.contains("assistant output must not be stored"),
-            "output persisted"
-        );
+        assert!(raw.contains("assistant answer"), "answer persisted for chat history");
         assert!(!raw.contains("tool read completed"), "tool preview persisted");
-        // The island chat still reads the answer from memory.
-        assert_eq!(
-            store.task("run-9").unwrap().answer.as_deref(),
-            Some("assistant output must not be stored")
-        );
+        assert_eq!(store.task("run-9").unwrap().answer.as_deref(), Some("assistant answer"));
         store.begin_task("run-10", "follow-up", &launch_pi(false));
         store.inner.lock().unwrap().tasks[0].parent_id = Some("run-9".into());
         assert_eq!(store.delete("run-9"), 2, "a thread is deleted with its follow-ups");

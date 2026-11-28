@@ -47,6 +47,8 @@ import {
   SegmentedControl,
   Switch,
   useSavedStamp,
+  IndexProgress,
+  isIndexBusy,
 } from "../ui";
 
 type RebuildCommand = Extract<IndexCommand, "rebuild" | "rebuild_content" | "rebuild_ocr">;
@@ -521,13 +523,14 @@ export default function IndexesView({ focusSource }: { focusSource?: string | nu
             <div className="status-line">
               <Dot tone={health.tone} />
               <span className="status-word">{health.label}</span>
-              <span className="status-detail">
-                Last scan completed {relativeTime(status.lastUpdated)}
-              </span>
-              <button type="button" className="linkbtn" onClick={() => void refreshStatus()}>
+              {isIndexBusy(status) ? null : (
+                <span className="status-detail">Last scan completed {relativeTime(status.lastUpdated)}</span>
+              )}
+              <button type="button" className="linkbtn" onClick={() => void indexCommand("refresh")}>
                 Refresh
               </button>
             </div>
+            {isIndexBusy(status) ? <IndexProgress status={status} /> : null}
             {status.state === "error" ? (
               <p className="muted">New files aren&apos;t being added. Existing search still works.</p>
             ) : status.state === "paused" ? (

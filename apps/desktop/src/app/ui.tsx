@@ -3,6 +3,8 @@
 // switch semantics, status dots paired with words, and honest empty states.
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { EngineStatus } from "../bridge/types";
+import { indexPhaseText } from "./describe";
 import "./ui.css";
 
 export type IconName =
@@ -197,6 +199,38 @@ export function Icon({
 
 export function Dot({ tone }: { tone: "ok" | "busy" | "warn" | "error" | "off" }) {
   return <span className={"dot tone-" + tone} aria-hidden="true" />;
+}
+
+export const isIndexBusy = (status: EngineStatus | null): boolean =>
+  status?.state === "indexing" || status?.state === "starting";
+
+/** What indexing is doing now, with a bar that fills when the step's size is known and sweeps when not. */
+export function IndexProgress({ status, compact = false }: { status: EngineStatus; compact?: boolean }) {
+  const total = status.phaseTotal ?? 0;
+  const percent = total > 0 ? Math.min(100, Math.floor(((status.phaseDone ?? 0) * 100) / total)) : null;
+  const text = indexPhaseText(status);
+  return (
+    <div
+      className={"index-progress" + (compact ? " index-progress--compact" : "")}
+      role="progressbar"
+      aria-label="Indexing progress"
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-valuenow={percent ?? undefined}
+      aria-valuetext={percent === null ? text : text + ", " + percent + "%"}
+    >
+      <div className="index-progress-text">
+        <span>{compact ? "Indexing · " + text : text}</span>
+        {percent === null ? null : <span>{percent}%</span>}
+      </div>
+      <div className="index-progress-track">
+        <div
+          className={"index-progress-fill" + (percent === null ? " is-indeterminate" : "")}
+          style={percent === null ? undefined : { width: percent + "%" }}
+        />
+      </div>
+    </div>
+  );
 }
 
 export function Panel({

@@ -1,5 +1,6 @@
 // To-do route. Storage and sync live in lib/todoStore; this file only lays them out.
 
+import { Select } from "@/components/ui/select";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { useTodos, type TodoItem } from "../../lib/todoStore";
@@ -254,16 +255,17 @@ export default function TodoView() {
           placeholder="Add a task"
           aria-label="Task"
         />
-        <select
+        <Select
           className="todo-field todo-priority"
+          label="Priority"
           value={newPriority}
-          onChange={(event) => setNewPriority(event.target.value as Priority)}
-          aria-label="Priority"
-        >
-          <option value="low">Low</option>
-          <option value="medium">Medium</option>
-          <option value="high">High</option>
-        </select>
+          onChange={(value) => setNewPriority(value as Priority)}
+          options={[
+            { value: "low", label: "Low" },
+            { value: "medium", label: "Medium" },
+            { value: "high", label: "High" },
+          ]}
+        />
         <input
           type="date"
           className="todo-field todo-date"

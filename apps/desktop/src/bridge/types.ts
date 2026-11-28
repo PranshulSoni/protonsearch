@@ -212,6 +212,11 @@ export interface EngineStatus {
   ocrDocuments: number;
   /** Images still queued in the running OCR pass; 0 when idle. */
   ocrPending?: number;
+  /** What the running pass is doing ("scanning files", "indexing screenshots", ...). */
+  phase?: string;
+  /** Items done / total in the current phase; total 0 when it can't be known yet. */
+  phaseDone?: number;
+  phaseTotal?: number;
   roots: RootStatus[];
   sources: SourceStatus[];
   agent?: AgentStatus | null;
@@ -288,7 +293,9 @@ export type IslandCardId =
   | "controls"
   | "browser"
   | "git"
-  | "bell";
+  | "bell"
+  | "weather"
+  | "proton";
 
 export interface IslandCardConfig {
   id: IslandCardId;
@@ -575,6 +582,7 @@ export type IndexCommand =
   | "rebuild"
   | "rebuild_content"
   | "rebuild_ocr"
+  | "refresh"
   | "shutdown";
 
 export interface OpenOutcome {
@@ -674,6 +682,8 @@ export interface AgentRunRequest {
   contextPaths?: string[];
   model?: string | null;
   maxSteps?: number | null;
+  /** Pi thinking level; null uses the settings value. */
+  thinking?: string | null;
 }
 
 /** A model from `pi --list-models`. A run sends it as `provider/id`. */

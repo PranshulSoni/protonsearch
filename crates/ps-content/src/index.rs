@@ -286,6 +286,22 @@ impl ContentIndex {
         summary
     }
 
+    /// Indexed document count; cheap enough to publish during a pass, unlike `stats`.
+    pub fn count(&self) -> u64 {
+        self.lock()
+            .ok()
+            .and_then(|conn| conn.query_row("SELECT COUNT(*) FROM documents", [], |row| row.get(0)).ok())
+            .unwrap_or(0)
+    }
+
+    /// Every indexed document path.
+    pub fn paths(&self) -> anyhow::Result<Vec<String>> {
+        let conn = self.lock()?;
+        let mut statement = conn.prepare("SELECT path FROM documents")?;
+        let rows = statement.query_map([], |row| row.get::<_, String>(0))?;
+        Ok(rows.collect::<Result<Vec<_>, _>>()?)
+    }
+
     /// Remove one document (and its FTS row) from the index.
     pub fn remove_file(&self, path: &Path) -> anyhow::Result<()> {
         let path_string = path.to_string_lossy().to_string();

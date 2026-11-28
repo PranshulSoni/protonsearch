@@ -131,6 +131,12 @@ describe("island search card", () => {
     });
     expect(opened).toEqual(["x"]);
   });
+
+  it("lists every result, not just the first five", async () => {
+    const rows = Array.from({ length: 9 }, (_, i) => row("r" + i, "file"));
+    await mount(card(rows, () => {}));
+    expect(container!.querySelectorAll(".island-result-row")).toHaveLength(9);
+  });
 });
 
 describe("useIslandSearch", () => {

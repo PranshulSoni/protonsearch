@@ -1380,62 +1380,7 @@
   }
 }
 
-/* Workflows page: Pi settings and provider rows. */
-.agent-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.agent-row {
-  border-bottom: var(--ps-border) solid var(--ps-line-soft);
-}
-
-.agent-row:last-child {
-  border-bottom: 0;
-}
-
-.agent-row-head {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-3);
-  min-height: var(--ps-row-list);
-  padding: var(--space-2) 0;
-}
-
-.agent-row-name {
-  color: var(--ps-ink);
-  font-size: var(--ps-text-small);
-  font-weight: var(--ps-fw-semibold);
-}
-
-.agent-row-state {
-  color: var(--ps-ink-2);
-  font-size: var(--ps-text-meta);
-}
-
-.agent-config {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: 0 0 var(--space-4);
-}
-
-.agent-field {
-  display: flex;
-  flex: 1 1 14rem;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-  color: var(--ps-ink-2);
-  font-size: var(--ps-text-meta);
-}
-
-.agent-field .input {
-  width: 100%;
-}
-
+/* Workflows page. */
 .agent-safety {
   display: flex;
   flex-direction: column;

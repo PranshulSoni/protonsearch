@@ -77,6 +77,7 @@ fn run_request(run_id: &str) -> AgentRunRequest {
         context_paths: vec!["C:/Users/Public/protonsearch-e2e-budget.txt".to_string()],
         model: None,
         max_steps: Some(8),
+        thinking: None,
     }
 }
 
