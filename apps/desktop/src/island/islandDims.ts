@@ -26,7 +26,7 @@ const NOMINAL_WIDTH: Record<IslandCardId, number> = {
   bell: 500,
   weather: 500,
   notes: 500,
-  calendar: 460,
+  calendar: 550,
   proton: 520,
 };
 
@@ -45,7 +45,7 @@ const HEIGHTS: Record<IslandCardView, number> = {
   bell: 460,
   weather: 258,
   notes: 300,
-  calendar: 520,
+  calendar: 660,
   proton: 290,
 };
 
