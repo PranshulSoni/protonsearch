@@ -24,6 +24,7 @@ const CARD_ICON: Record<IslandCardId, IslandIconName> = {
   bell: "bell",
   weather: "brightness",
   notes: "clipboard",
+  calendar: "bell",
   proton: "agent",
 };
 

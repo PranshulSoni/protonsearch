@@ -12,6 +12,7 @@ import { HotkeyCapture } from "../HotkeyInput";
 import { SECTION_EYEBROWS, type Section } from "../sections";
 import { useIslandSettings } from "../useIslandSettings";
 import { RouteHeading, SegmentedControl, StateNotice, Switch } from "../ui";
+import CalendarAccountRow from "./CalendarAccountRow";
 import IntegrationsSettings from "./IntegrationsSettings";
 import IslandCardsSettings from "./IslandSettingsView";
 import { PrefRow } from "./PrefRow";
@@ -232,6 +233,12 @@ export default function PreferencesView({ onNavigate }: { onNavigate: (section: 
                       onChange={(engine) => void apply({ webSearchEngine: engine })}
                     />
                   </PrefRow>
+                </div>
+              </div>
+              <div className="prefs-group">
+                <h3 className="prefs-group-title">Accounts</h3>
+                <div className="prefs-rows">
+                  <CalendarAccountRow onStatus={flash} />
                 </div>
               </div>
               <div className="prefs-group">

@@ -7,6 +7,7 @@ import type { IndexCommand } from "../bridge/types";
 import { upsertReminder } from "../lib/todoStore";
 import { addNoteNow } from "../lib/notesStore";
 import { buildAgentRunRequest, createAgentRunId } from "./agentRun";
+import { localIso } from "../island/cards/CalendarCard";
 
 export interface PaiAction {
   do: string;
@@ -62,6 +63,8 @@ export function describePai(action: PaiAction): string {
       return "Reminder “" + v("title") + "”" + (action.due ? " · " + v("due") + (action.time ? " " + v("time") : "") : "");
     case "note":
       return "Note “" + v("text").split("\n")[0].slice(0, 40) + "”";
+    case "event":
+      return "Event “" + v("title") + "” · " + v("date") + (action.time ? " " + v("time") : "");
     case "dark_mode":
       return "Dark mode " + (action.on === false ? "off" : "on");
     case "resolution":
@@ -196,6 +199,23 @@ export async function runPaiAction(action: PaiAction): Promise<void> {
     case "note": {
       const text = String(action.text ?? "").trim();
       return text ? addNoteNow(text) : undefined;
+    }
+    case "event": {
+      // Google Calendar: a timed event (default 60 minutes) or an all-day one without time.
+      const title = String(action.title ?? "").trim();
+      const date = String(action.date ?? "");
+      if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+      const [y, m, d] = date.split("-").map(Number);
+      const time = /^\d{2}:\d{2}$/.test(String(action.time)) ? String(action.time) : null;
+      if (!time) {
+        const next = new Date(y, m - 1, d + 1).toLocaleDateString("sv-SE");
+        return api.calendarAdd({ title, start: date, end: next, allDay: true }).then(() => undefined);
+      }
+      const [h, min] = time.split(":").map(Number);
+      const start = new Date(y, m - 1, d, h, min);
+      const minutes = Math.max(5, Math.min(24 * 60, Number(action.minutes) || 60));
+      const end = new Date(start.getTime() + minutes * 60_000);
+      return api.calendarAdd({ title, start: localIso(start), end: localIso(end), allDay: false }).then(() => undefined);
     }
     case "dark_mode":
       return api.setDarkMode(action.on !== false);

@@ -32,6 +32,9 @@ import type {
   SearchResponse,
   Settings,
   SettingsPatch,
+  CalendarEvent,
+  CalendarStatus,
+  NewCalendarEvent,
 } from "./types";
 
 export function isTauriRuntime(): boolean {
@@ -104,6 +107,13 @@ type Bridge = {
   setDarkMode(on: boolean): Promise<void>;
   /** MP3 (base64) of `text` in an Azure neural voice; fails when no key is set up. */
   ttsSpeak(text: string, voice: string): Promise<string>;
+  calendarStatus(): Promise<CalendarStatus>;
+  /** Opens Google sign-in in the browser; resolves once it finishes (up to 5 minutes). */
+  calendarConnect(): Promise<CalendarStatus>;
+  calendarDisconnect(): Promise<CalendarStatus>;
+  calendarEvents(timeMin: string, timeMax: string): Promise<CalendarEvent[]>;
+  calendarAdd(event: NewCalendarEvent): Promise<CalendarEvent>;
+  calendarDelete(id: string): Promise<void>;
   ttsStatus(): Promise<{ configured: boolean; region: string | null }>;
   ttsKeySave(region: string, key: string): Promise<{ configured: boolean; region: string | null }>;
   setResolution(width: number, height: number): Promise<void>;
@@ -153,6 +163,12 @@ const tauriBridge: Bridge = {
   openSettingsUri: (page) => invoke<void>("system_open_settings_uri", { page }),
   setDarkMode: (on) => invoke<void>("system_set_dark_mode", { on }),
   ttsSpeak: (text, voice) => invoke<string>("tts_speak", { text, voice }),
+  calendarStatus: () => invoke<CalendarStatus>("calendar_status"),
+  calendarConnect: () => invoke<CalendarStatus>("calendar_connect"),
+  calendarDisconnect: () => invoke<CalendarStatus>("calendar_disconnect"),
+  calendarEvents: (timeMin, timeMax) => invoke<CalendarEvent[]>("calendar_events", { timeMin, timeMax }),
+  calendarAdd: (event) => invoke<CalendarEvent>("calendar_add", { event }),
+  calendarDelete: (id) => invoke<void>("calendar_delete", { id }),
   ttsStatus: () => invoke("tts_status"),
   ttsKeySave: (region, key) => invoke("tts_key_save", { region, key }),
   setResolution: (width, height) => invoke<void>("system_set_resolution", { width, height }),

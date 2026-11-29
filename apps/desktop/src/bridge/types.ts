@@ -298,7 +298,32 @@ export type IslandCardId =
   | "bell"
   | "weather"
   | "notes"
+  | "calendar"
   | "proton";
+
+/** Google Calendar connection. available = this build has a Google client. */
+export interface CalendarStatus {
+  available: boolean;
+  connected: boolean;
+}
+
+/** A primary-calendar event. start/end are RFC 3339, or YYYY-MM-DD when allDay. */
+export interface CalendarEvent {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+  location?: string | null;
+  link?: string | null;
+}
+
+export interface NewCalendarEvent {
+  title: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+}
 
 export interface IslandCardConfig {
   id: IslandCardId;

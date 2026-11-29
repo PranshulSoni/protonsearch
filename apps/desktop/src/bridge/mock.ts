@@ -274,6 +274,16 @@ function status(): EngineStatus {
   };
 }
 
+/** Browser-preview calendar: starts disconnected; Connect fills in two events today. */
+const mockToday = new Date().toLocaleDateString("sv-SE");
+const mockCalendar = {
+  connected: false,
+  events: [
+    { id: "m1", title: "Design review", start: mockToday + "T10:00:00", end: mockToday + "T11:00:00", allDay: false, location: null, link: null },
+    { id: "m2", title: "Gym", start: mockToday + "T18:30:00", end: mockToday + "T19:30:00", allDay: false, location: null, link: null },
+  ] as import("./types").CalendarEvent[],
+};
+
 export const mockBridge = {
   async search(req: SearchRequest): Promise<SearchResponse> {
     const started = performance.now();
@@ -564,6 +574,28 @@ export const mockBridge = {
   async setDarkMode(): Promise<void> {},
   async ttsSpeak(): Promise<string> {
     throw new Error("No natural voice in the browser preview.");
+  },
+  async calendarStatus() {
+    return { available: true, connected: mockCalendar.connected };
+  },
+  async calendarConnect() {
+    mockCalendar.connected = true;
+    return { available: true, connected: true };
+  },
+  async calendarDisconnect() {
+    mockCalendar.connected = false;
+    return { available: true, connected: false };
+  },
+  async calendarEvents(timeMin: string, timeMax: string) {
+    return mockCalendar.events.filter((e) => e.start >= timeMin.slice(0, 10) && e.start < timeMax.slice(0, 10) + "~");
+  },
+  async calendarAdd(event: { title: string; start: string; end: string; allDay: boolean }) {
+    const made = { ...event, id: "mock" + mockCalendar.events.length, location: null, link: null };
+    mockCalendar.events.push(made);
+    return made;
+  },
+  async calendarDelete(id: string) {
+    mockCalendar.events = mockCalendar.events.filter((e) => e.id !== id);
   },
   async ttsStatus() {
     return { configured: false, region: null };

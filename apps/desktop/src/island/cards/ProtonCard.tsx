@@ -1,3 +1,4 @@
+import { localIso } from "./CalendarCard";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { api } from "../../bridge/api";
@@ -345,6 +346,14 @@ export function ProtonCard({ onWidth, mini = false }: { onWidth?: (width: number
         const notes = await listNotes().catch(() => []);
         const text = notes.map((note) => "- " + note.body.replace(/\n/g, " / ")).join("\n").slice(0, 3000);
         context = `\n\nThe user's notes:\n${text || "(none yet)"}`;
+      }
+      // Asking about the schedule? P.AI gets the next 7 days of Google Calendar events.
+      if (/\b(calendar|schedule|events?|meetings?|agenda|free|busy)\b/i.test(prompt)) {
+        const from = new Date();
+        const to = new Date(from.getTime() + 7 * 86_400_000);
+        const events = await api.calendarEvents(localIso(from), localIso(to)).catch(() => null);
+        const text = events?.map((event) => `- ${event.start} to ${event.end}: ${event.title}`).join("\n").slice(0, 3000);
+        context += `\n\nThe user's Google Calendar, next 7 days:\n${events === null ? "(not connected)" : text || "(nothing scheduled)"}`;
       }
       await api.agentStart(
         buildAgentRunRequest(runId, `P.AI (now ${localNow()}): ${prompt}${context}`, null, "off"),
