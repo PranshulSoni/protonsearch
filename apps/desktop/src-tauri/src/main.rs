@@ -6,6 +6,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod calendar;
 mod tts;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -1828,6 +1829,52 @@ async fn tts_speak(state: tauri::State<'_, AppState>, text: String, voice: Strin
 }
 
 #[tauri::command]
+fn calendar_status(state: tauri::State<'_, AppState>) -> calendar::CalendarStatus {
+    calendar::status(&state.data_dir)
+}
+
+/// Opens Google sign-in in the browser and waits for it (up to 5 minutes).
+#[tauri::command]
+async fn calendar_connect(state: tauri::State<'_, AppState>) -> Result<calendar::CalendarStatus, String> {
+    let (engine, data_dir) = (state.engine.clone(), state.data_dir.clone());
+    run_blocking(move || {
+        calendar::connect(&data_dir, |url| {
+            let outcome = engine.execute_action(ActionSpec::OpenUrl { url: url.to_string() });
+            if outcome.ok { Ok(()) } else { Err("Couldn't open the browser for Google sign-in.".into()) }
+        })
+    })
+    .await?
+}
+
+#[tauri::command]
+async fn calendar_disconnect(state: tauri::State<'_, AppState>) -> Result<calendar::CalendarStatus, String> {
+    let data_dir = state.data_dir.clone();
+    run_blocking(move || calendar::disconnect(&data_dir)).await
+}
+
+#[tauri::command]
+async fn calendar_events(
+    state: tauri::State<'_, AppState>,
+    time_min: String,
+    time_max: String,
+) -> Result<Vec<calendar::CalendarEvent>, String> {
+    let data_dir = state.data_dir.clone();
+    run_blocking(move || calendar::events(&data_dir, &time_min, &time_max)).await?
+}
+
+#[tauri::command]
+async fn calendar_add(state: tauri::State<'_, AppState>, event: calendar::NewEvent) -> Result<calendar::CalendarEvent, String> {
+    let data_dir = state.data_dir.clone();
+    run_blocking(move || calendar::add(&data_dir, &event)).await?
+}
+
+#[tauri::command]
+async fn calendar_delete(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    let data_dir = state.data_dir.clone();
+    run_blocking(move || calendar::delete(&data_dir, &id)).await?
+}
+
+#[tauri::command]
 fn tts_status(state: tauri::State<'_, AppState>) -> tts::VoiceStatus {
     tts::status(&state.data_dir)
 }
@@ -2457,6 +2504,12 @@ dispatch_window_action(app, show_primary_launcher);
             install_tesseract_ocr,
             open_windows_language_settings,
             pick_folder,
+            calendar_status,
+            calendar_connect,
+            calendar_disconnect,
+            calendar_events,
+            calendar_add,
+            calendar_delete,
             index_command,
             set_launcher_geometry,
             list_monitors,

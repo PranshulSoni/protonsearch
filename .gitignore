@@ -106,3 +106,6 @@ docs/qa/**/webview2/
 
 node_modules/
 .agents/
+
+# Google OAuth client for Calendar (never commit)
+apps/desktop/src-tauri/oauth.local.json

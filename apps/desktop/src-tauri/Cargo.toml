@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
+serde_json = { workspace = true }
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png", "unstable"] }
@@ -29,6 +30,9 @@ ps-agent = { path = "../../../crates/ps-agent" }
 ureq = "3"
 base64 = "0.22"
 winreg = { workspace = true }
+sha2 = "0.10"
+getrandom = "0.2"
+url = "2"
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.58", features = [
     "Win32_Foundation",
