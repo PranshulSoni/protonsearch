@@ -1062,6 +1062,43 @@ async fn install_tesseract_ocr(state: tauri::State<'_, AppState>) -> Result<Sett
         .map_err(|e| e.to_string())
 }
 
+/// Native Windows folder picker owned by the settings window. None when cancelled.
+#[tauri::command]
+async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
+    let owner = app
+        .get_webview_window("main")
+        .and_then(|w| w.hwnd().ok())
+        .map(|h| h.0 as isize)
+        .unwrap_or(0);
+    run_blocking(move || unsafe {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::System::Com::{
+            CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER,
+            COINIT_APARTMENTTHREADED,
+        };
+        use windows::Win32::UI::Shell::{
+            FileOpenDialog, IFileOpenDialog, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, SIGDN_FILESYSPATH,
+        };
+        let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+        let result = (|| -> windows::core::Result<Option<String>> {
+            let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+            dialog.SetOptions(dialog.GetOptions()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM)?;
+            if dialog.Show(HWND(owner as _)).is_err() {
+                return Ok(None); // cancelled
+            }
+            let raw = dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
+            let path = raw.to_string().ok();
+            CoTaskMemFree(Some(raw.0 as _));
+            Ok(path)
+        })();
+        if init {
+            CoUninitialize();
+        }
+        result.map_err(|e| e.to_string())
+    })
+    .await?
+}
+
 /// Opens Windows language settings, where the OCR language for Windows OCR is added.
 #[tauri::command]
 fn open_windows_language_settings() -> Result<(), String> {
@@ -2318,6 +2355,7 @@ dispatch_window_action(app, show_primary_launcher);
             download_ocr_engine,
             install_tesseract_ocr,
             open_windows_language_settings,
+            pick_folder,
             index_command,
             set_launcher_geometry,
             list_monitors,

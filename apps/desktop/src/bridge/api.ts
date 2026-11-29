@@ -82,6 +82,8 @@ type Bridge = {
   downloadOcrEngine(engine: OcrEngine): Promise<Settings>;
   installTesseractOcr(): Promise<Settings>;
   openWindowsLanguageSettings(): Promise<void>;
+  /** Native folder picker; null when cancelled. */
+  pickFolder(): Promise<string | null>;
   indexCommand(command: IndexCommand): Promise<void>;
   setLauncherGeometry(height: number, preview: boolean): Promise<void>;
   getPreview(resultId: string, maxChars?: number): Promise<PreviewPayload>;
@@ -191,6 +193,7 @@ const tauriBridge: Bridge = {
   downloadOcrEngine: (engine) => invoke<Settings>("download_ocr_engine", { engine }),
   installTesseractOcr: () => invoke<Settings>("install_tesseract_ocr"),
   openWindowsLanguageSettings: () => invoke<void>("open_windows_language_settings"),
+  pickFolder: () => invoke<string | null>("pick_folder"),
   indexCommand: (command) => invoke<void>("index_command", { command }),
   setLauncherGeometry: (height, preview) =>
     invoke<void>("set_launcher_geometry", { height, preview }),

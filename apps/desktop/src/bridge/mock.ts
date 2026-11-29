@@ -458,6 +458,9 @@ export const mockBridge = {
     return settings;
   },
   async indexCommand(_command: IndexCommand): Promise<void> {},
+  async pickFolder(): Promise<string | null> {
+    return "C:\\Users\\You\\Projects";
+  },
   async confirmNativeAction(): Promise<OpenOutcome> {
     return { ok: false, message: "Browser preview: system actions are disabled." };
   },

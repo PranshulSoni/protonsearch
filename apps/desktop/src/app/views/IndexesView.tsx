@@ -2,8 +2,9 @@
 // and storage diagnostics. Mutations are real Settings patches and
 // index commands; the UI never invents progress or counts.
 
-import { useCallback, useRef, useState, type FormEvent } from "react";
+import { useCallback, useRef, useState } from "react";
 import { useApp } from "../../App";
+import { api } from "../../bridge/api";
 import type {
   IndexCommand,
   IndexingSettings,
@@ -49,10 +50,10 @@ import {
 type RebuildCommand = Extract<IndexCommand, "rebuild" | "rebuild_content" | "rebuild_ocr">;
 
 // Two indexing modes. A location saved as "content" (documents only, from the older
-// three-way choice) is shown as OCR until it is chosen again; see the note in the row.
+// three-way choice) is shown as Filenames + OCR until it is chosen again; see the note in the row.
 const MODE_OPTIONS: { value: RootMode; label: string }[] = [
-  { value: "names_only", label: "File names" },
-  { value: "content_and_ocr", label: "OCR" },
+  { value: "names_only", label: "Filenames" },
+  { value: "content_and_ocr", label: "Filenames + OCR" },
 ];
 
 function modeOf(mode: RootMode): RootMode {
@@ -96,10 +97,7 @@ export default function IndexesView() {
   } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
-  const [rootDraft, setRootDraft] = useState("");
   const [rootError, setRootError] = useState<string | null>(null);
-  const [excludedDraft, setExcludedDraft] = useState("");
   const [excludedError, setExcludedError] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] = useState<string | null>(null);
   const [rebuildTarget, setRebuildTarget] = useState<RebuildCommand | null>(null);
@@ -135,20 +133,28 @@ export default function IndexesView() {
     void patchIndexing({ roots: setRootMode(roots, path, mode) });
   };
 
-  const addLocation = (event: FormEvent) => {
-    event.preventDefault();
-    const validation = validateRootPath(roots, rootDraft);
+  // Native folder picker; null means the user cancelled.
+  const pickFolder = async (): Promise<string | null> => {
+    try {
+      return await api.pickFolder();
+    } catch {
+      setActionError({ title: "Couldn't open the folder picker.", body: "Nothing was changed." });
+      return null;
+    }
+  };
+
+  const addLocation = async () => {
+    const picked = await pickFolder();
+    if (picked === null) return;
+    const validation = validateRootPath(roots, picked);
     if (!validation.ok) {
       setRootError(validation.error ?? "Check the folder path.");
       return;
     }
-    const path = validation.path;
-    void (async () => {
-      await patchIndexing({ roots: [...roots, { path, mode: "names_only", enabled: true }] });
-      setRootDraft("");
-      setRootError(null);
-      setAdding(false);
-    })();
+    setRootError(null);
+    await patchIndexing({
+      roots: [...roots, { path: validation.path, mode: "names_only", enabled: true }],
+    });
   };
 
   const rememberTrigger = () => {
@@ -187,19 +193,16 @@ export default function IndexesView() {
     }
   };
 
-  const addExclusion = (event: FormEvent) => {
-    event.preventDefault();
-    const validation = validateExcludedPath(excludedPaths, excludedDraft);
+  const addExclusion = async () => {
+    const picked = await pickFolder();
+    if (picked === null) return;
+    const validation = validateExcludedPath(excludedPaths, picked);
     if (!validation.ok) {
       setExcludedError(validation.error ?? "Check the folder path.");
       return;
     }
-    const path = validation.path;
-    void (async () => {
-      await patchIndexing({ excludedPaths: [...excludedPaths, path] }, "exclusions");
-      setExcludedDraft("");
-      setExcludedError(null);
-    })();
+    setExcludedError(null);
+    await patchIndexing({ excludedPaths: [...excludedPaths, validation.path] }, "exclusions");
   };
 
   const removeExclusion = (path: string) => {
@@ -275,7 +278,7 @@ export default function IndexesView() {
       <Panel
         id="indexes-locations"
         title="Locations"
-        hint="File names: names and paths only. OCR: documents and images too."
+        hint="Filenames: names and paths only. Filenames + OCR: names, paths and the text inside documents and images."
         actions={<SavedStamp show={savedKey === "locations"} />}
       >
         {roots.length === 0 ? (
@@ -283,7 +286,7 @@ export default function IndexesView() {
             title="No locations yet."
             body="Add a folder so ProtonSearch can find your files."
             action={
-              <button type="button" className="btn" onClick={() => setAdding(true)}>
+              <button type="button" className="btn" onClick={() => void addLocation()}>
                 Add location
               </button>
             }
@@ -313,7 +316,7 @@ export default function IndexesView() {
                     )}
                   </div>
                   {root.mode === "content" ? (
-                    <p className="config-desc">Reads documents only. Select OCR to include images.</p>
+                    <p className="config-desc">Reads documents only. Select Filenames + OCR to include images.</p>
                   ) : null}
                 </div>
                 <div className="config-actions">
@@ -378,62 +381,22 @@ export default function IndexesView() {
           </div>
         ) : null}
 
-        {adding ? (
-          <form className="inline-add" onSubmit={addLocation} noValidate>
-            <label className="sr-only" htmlFor="new-root">
-              Folder path
-            </label>
-            <input
-              id="new-root"
-              className="input input-sm"
-              placeholder="C:\Users\You\Projects"
-              value={rootDraft}
-              autoFocus
-              spellCheck={false}
-              aria-invalid={rootError ? true : undefined}
-              aria-describedby={rootError ? "new-root-error" : "new-root-help"}
-              onChange={(event) => {
-                setRootDraft(event.target.value);
-                setRootError(null);
-              }}
-            />
-            <button type="submit" className="btn">
-              Add location
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() => {
-                setAdding(false);
-                setRootDraft("");
-                setRootError(null);
-              }}
-            >
-              Cancel
-            </button>
-          </form>
-        ) : (
-          <div className="section-actions">
-            <button type="button" className="btn" onClick={() => setAdding(true)}>
-              Add location…
-            </button>
-          </div>
-        )}
+        <div className="section-actions">
+          <button type="button" className="btn" onClick={() => void addLocation()}>
+            Add location…
+          </button>
+        </div>
         {rootError ? (
-          <p className="field-error" id="new-root-error" role="alert">
+          <p className="field-error" role="alert">
             {rootError}
           </p>
-        ) : (
-          <p className="field-help" id="new-root-help">
-            The native folder picker is not available in this build — paste an absolute path.
-          </p>
-        )}
+        ) : null}
       </Panel>
 
       <Panel
         id="indexes-capabilities"
         title="Search depth"
-        hint="Applies to locations set to OCR."
+        hint="Applies to locations set to Filenames + OCR."
         actions={<SavedStamp show={savedKey === "capabilities"} />}
       >
         <div className="config-list">
@@ -464,12 +427,12 @@ export default function IndexesView() {
         </div>
         {!settings.indexing.contentEnabled ? (
           <Callout tone="warn" role="status">
-            Document OCR is off. Documents in OCR locations are indexed by filename only.
+            Document OCR is off. Documents in Filenames + OCR locations are indexed by filename only.
           </Callout>
         ) : null}
         {!settings.indexing.ocrEnabled ? (
           <Callout tone="warn" role="status">
-            Image OCR is off. Images in OCR locations are indexed by filename only.
+            Image OCR is off. Images in Filenames + OCR locations are indexed by filename only.
           </Callout>
         ) : null}
         <div className="indexes-engines">
@@ -660,33 +623,17 @@ export default function IndexesView() {
             ))}
           </ul>
         )}
-        <form className="inline-add" onSubmit={addExclusion} noValidate>
-          <label className="sr-only" htmlFor="new-exclusion">
-            Folder path to exclude
-          </label>
-          <input
-            id="new-exclusion"
-            className="input input-sm"
-            placeholder="C:\Users\You\Archive"
-            value={excludedDraft}
-            spellCheck={false}
-            aria-invalid={excludedError ? true : undefined}
-            aria-describedby={excludedError ? "exclusion-error" : "exclusion-help"}
-            onChange={(event) => {
-              setExcludedDraft(event.target.value);
-              setExcludedError(null);
-            }}
-          />
-          <button type="submit" className="btn">
-            Add exclusion
+        <div className="section-actions">
+          <button type="button" className="btn" onClick={() => void addExclusion()}>
+            Add exclusion…
           </button>
-        </form>
+        </div>
         {excludedError ? (
-          <p className="field-error" id="exclusion-error" role="alert">
+          <p className="field-error" role="alert">
             {excludedError}
           </p>
         ) : (
-          <p className="field-help" id="exclusion-help">
+          <p className="field-help">
             Excluded folders are still searchable by name unless they are also removed as locations.
           </p>
         )}

@@ -32,3 +32,10 @@
 .indexes-disclosure-body p + p {
   margin-top: var(--space-1);
 }
+
+/* Equal-width mode options so every location row lines up. */
+.root-row .segmented {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
