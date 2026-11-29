@@ -6,6 +6,7 @@
 import { motion, type Transition } from "motion/react";
 import { ArrowUpRight, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
 export interface NotificationItem {
   id: string | number;
@@ -51,7 +52,7 @@ export function NotificationList({
 }) {
   return (
     <motion.div
-      className={"bg-neutral-200 dark:bg-neutral-900 p-3 rounded-3xl w-xs space-y-3 shadow-md " + className}
+      className={cn("bg-neutral-200 dark:bg-neutral-900 p-3 rounded-3xl w-xs space-y-3 shadow-md", className)}
       initial={expanded ? "expanded" : "collapsed"}
       animate={expanded ? "expanded" : undefined}
       whileHover="expanded"

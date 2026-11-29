@@ -1,7 +1,5 @@
-import { useEffect, useId, useState } from "react";
-import { motion } from "motion/react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeftIcon, Pin, StickyNote, Trash2 } from "lucide-react";
-import { MorphingPopover, MorphingPopoverContent, MorphingPopoverTrigger } from "@/components/ui/morphing-popover";
 import { NotificationList, type NotificationItem } from "@/components/ui/notification-list";
 import { ToastSave } from "@/components/ui/toast-save";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -10,7 +8,7 @@ import { relativeTime } from "../../app/describe";
 import { CardEmpty, CardHeader } from "./CardChrome";
 
 /**
- * Notes card. Adding uses the motion-primitives Morphing Popover (with textarea), the list is
+ * Notes card. Adding is styled after the motion-primitives Morphing Popover (with textarea), the list is
  * Animate UI's Notification List, and editing saves through the Save Changes Toast. Notes live
  * in the ProtonSearch database (index.db), so they survive restarts.
  */
@@ -19,96 +17,89 @@ import { CardEmpty, CardHeader } from "./CardChrome";
 const STACK = 4;
 
 const titleOf = (body: string) => body.split("\n")[0].slice(0, 60);
-const previewOf = (body: string) => body.split("\n").slice(1).join(" ").trim().slice(0, 60) || "No more text";
+const previewOf = (body: string) => {
+  const rest = body.split("\n").slice(1).join(" ").trim();
+  const words = body.trim().split(/\s+/).length;
+  return rest.slice(0, 60) || `${words} ${words === 1 ? "word" : "words"}`;
+};
 
 /**
- * The Morphing Popover "with textarea" example, laid out for the card: a full-width
- * "Add a note" bar that morphs in place into the writing box (pushing the list down
- * instead of floating over it), and saves on Submit.
+ * Add a note. Styled like the Morphing Popover "with textarea" example, but as ONE
+ * always-mounted text box that grows in place: swapping the trigger for
+ * a new popover mid-animation dropped and repeated keystrokes, and a click outside threw
+ * the text away. Enter saves, Shift+Enter adds a line, Esc closes (the draft is kept).
  */
 function AddNote({ onSave }: { onSave: (body: string) => Promise<unknown> }) {
-  const uniqueId = useId();
   const [note, setNote] = useState("");
-  const [isOpen, setIsOpen] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const textRef = useRef<HTMLTextAreaElement>(null);
 
-  const closeMenu = () => {
-    setNote("");
-    setIsOpen(false);
-  };
-  const submit = () => {
-    if (note.trim()) void onSave(note);
-    closeMenu();
+  const submit = async () => {
+    const body = note.trim();
+    if (!body || saving) return;
+    setSaving(true);
+    try {
+      await onSave(body);
+      setNote("");
+      setOpen(false);
+      textRef.current?.blur();
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
-    <MorphingPopover
-      transition={{ type: "spring", bounce: 0.05, duration: 0.3 }}
-      open={isOpen}
-      onOpenChange={setIsOpen}
-      className="w-full shrink-0"
-      style={{ height: isOpen ? 168 : 40 }}
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void submit();
+      }}
+      className="flex w-full shrink-0 flex-col overflow-hidden rounded-xl border border-zinc-950/10 bg-white shadow-[0_9px_9px_0px_rgba(0,0,0,0.01),_0_2px_5px_0px_rgba(0,0,0,0.06)] dark:border-zinc-50/10 dark:bg-zinc-700"
     >
-      <MorphingPopoverTrigger asChild>
-        <button
-          type="button"
-          className="flex h-10 w-full items-center rounded-xl border border-zinc-950/10 bg-white px-4 text-zinc-500 dark:border-zinc-50/10 dark:bg-zinc-700 dark:text-zinc-400"
-        >
-          <motion.span layoutId={`popover-label-${uniqueId}`} className="text-sm">
-            Add a note…
-          </motion.span>
-        </button>
-      </MorphingPopoverTrigger>
-      <MorphingPopoverContent className="inset-0 rounded-xl border border-zinc-950/10 bg-white p-0 shadow-[0_9px_9px_0px_rgba(0,0,0,0.01),_0_2px_5px_0px_rgba(0,0,0,0.06)] dark:bg-zinc-700">
-        <form
-          className="flex h-full flex-col"
-          onSubmit={(e) => {
+      <textarea
+        ref={textRef}
+        aria-label="New note"
+        value={note}
+        rows={open ? 4 : 1}
+        placeholder="Add a note…"
+        onFocus={() => setOpen(true)}
+        onChange={(e) => setNote(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
-            submit();
-          }}
-        >
-          <motion.span
-            layoutId={`popover-label-${uniqueId}`}
-            aria-hidden="true"
-            style={{ opacity: note ? 0 : 1 }}
-            className="absolute top-3 left-4 text-sm text-zinc-500 select-none dark:text-zinc-400"
+            void submit();
+          } else if (e.key === "Escape") {
+            // Esc closes the box first; the island only closes on the next Esc.
+            e.stopPropagation();
+            setOpen(false);
+            textRef.current?.blur();
+          }
+        }}
+        className="w-full resize-none bg-transparent px-4 py-2.5 text-sm text-zinc-950 outline-hidden placeholder:text-zinc-500 dark:text-zinc-50 dark:placeholder:text-zinc-400"
+      />
+      {open ? (
+        <div className="flex items-center justify-between py-2 pr-3 pl-2">
+          <button
+            type="button"
+            className="flex items-center rounded-lg bg-white px-2 py-1 text-sm text-zinc-950 hover:bg-zinc-100 dark:bg-zinc-700 dark:text-zinc-50 dark:hover:bg-zinc-600"
+            onClick={() => setOpen(false)}
+            aria-label="Close"
           >
-            Add a note…
-          </motion.span>
-          <textarea
-            aria-label="New note"
-            className="h-full w-full resize-none rounded-md bg-transparent px-4 py-3 text-sm text-zinc-950 outline-hidden dark:text-zinc-50"
-            autoFocus
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            onKeyDown={(e) => {
-              // Ctrl+Enter saves, like most note apps.
-              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
-                e.preventDefault();
-                submit();
-              }
-            }}
-          />
-          <div key="close" className="flex justify-between py-2 pr-3 pl-2">
-            <button
-              type="button"
-              className="flex items-center rounded-lg bg-white px-2 py-1 text-sm text-zinc-950 hover:bg-zinc-100 dark:bg-zinc-700 dark:text-zinc-50 dark:hover:bg-zinc-600"
-              onClick={closeMenu}
-              aria-label="Close popover"
-            >
-              <ArrowLeftIcon size={16} className="text-zinc-900 dark:text-zinc-100" />
-            </button>
-            <button
-              className="relative ml-1 flex h-8 shrink-0 scale-100 appearance-none items-center justify-center rounded-lg border border-zinc-950/10 bg-transparent px-2 text-sm text-zinc-500 transition-colors select-none hover:bg-zinc-100 hover:text-zinc-800 focus-visible:ring-2 active:scale-[0.98] dark:border-zinc-50/10 dark:text-zinc-50 dark:hover:bg-zinc-800"
-              type="submit"
-              aria-label="Submit note"
-              disabled={!note.trim()}
-            >
-              Submit
-            </button>
-          </div>
-        </form>
-      </MorphingPopoverContent>
-    </MorphingPopover>
+            <ArrowLeftIcon size={16} className="text-zinc-900 dark:text-zinc-100" />
+          </button>
+          <span className="text-[11px] text-zinc-500 dark:text-zinc-400">Enter to save · Shift+Enter new line</span>
+          <button
+            className="relative ml-1 flex h-8 shrink-0 scale-100 appearance-none items-center justify-center rounded-lg border border-zinc-950/10 bg-transparent px-2 text-sm text-zinc-500 transition-colors select-none hover:bg-zinc-100 hover:text-zinc-800 focus-visible:ring-2 active:scale-[0.98] disabled:opacity-40 dark:border-zinc-50/10 dark:text-zinc-50 dark:hover:bg-zinc-800"
+            type="submit"
+            aria-label="Submit note"
+            disabled={!note.trim() || saving}
+          >
+            {saving ? "Saving…" : "Submit"}
+          </button>
+        </div>
+      ) : null}
+    </form>
   );
 }
 
@@ -225,7 +216,7 @@ export function NotesCard() {
       expanded={showAll}
       onSelect={(item) => setOpenId(String(item.id))}
       onViewAll={() => setShowAll((all) => !all)}
-      className="text-zinc-950 dark:text-zinc-50"
+      className="w-full text-zinc-950 dark:text-zinc-50"
     />
   );
 
@@ -238,10 +229,10 @@ export function NotesCard() {
         <CardEmpty title="No notes yet" hint="Write one above. Notes stay on this PC." />
       ) : showAll ? (
         <ScrollArea className="min-h-0 flex-1">
-          <div className="flex justify-center pb-1">{list}</div>
+          <div className="flex pb-1">{list}</div>
         </ScrollArea>
       ) : (
-        <div className="flex justify-center pb-1" onMouseEnter={remeasure} onMouseLeave={remeasure}>
+        <div className="flex pb-1" onMouseEnter={remeasure} onMouseLeave={remeasure}>
           {list}
           <i key={tick} hidden />
         </div>
