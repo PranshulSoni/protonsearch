@@ -158,6 +158,8 @@ export function CalendarCard() {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
+      {/* The paper grain is an SVG noise filter painted on every sheet: costly in the island. */}
+      <style>{".toc-paper::before{content:none}"}</style>
       <TearOffCalendar
         notes={pending ?? notes}
         onNotesChange={(next) => void onNotesChange(next)}

@@ -277,10 +277,12 @@ interface LayerProps {
   stubShape: string;
   onTorn: (idx: number) => void;
   onFallen: (idx: number) => void;
+  /** ProtonSearch: true while this sheet moves, so the sheet under it renders only then */
+  onMoving?: (moving: boolean) => void;
   children: React.ReactNode;
 }
 
-const SheetLayer = React.forwardRef<LayerHandle, LayerProps>(function SheetLayer({ idx, role, enter, hint, locked, loose, stubShape, onTorn, onFallen, children }, ref) {
+const SheetLayer = React.forwardRef<LayerHandle, LayerProps>(function SheetLayer({ idx, role, enter, hint, locked, loose, stubShape, onTorn, onFallen, onMoving, children }, ref) {
   const wrap = React.useRef<HTMLDivElement>(null);
   const sheet = React.useRef<HTMLDivElement>(null);
   const flapWrap = React.useRef<HTMLDivElement>(null);
@@ -291,9 +293,15 @@ const SheetLayer = React.forwardRef<LayerHandle, LayerProps>(function SheetLayer
   const stubPaper = React.useRef<HTMLSpanElement>(null);
   const bits = React.useRef<HTMLDivElement>(null);
   const [enterOnce] = React.useState(enter);
+  // ProtonSearch: memory. The loose copy mounts when a tear starts and unmounts when the sheet settles.
+  const [moving, setMoving] = React.useState(false);
 
-  const live = React.useRef({ role, locked, stubShape, onTorn, onFallen });
-  live.current = { role, locked, stubShape, onTorn, onFallen };
+  const live = React.useRef({ role, locked, stubShape, onTorn, onFallen, onMoving, setMoving });
+  live.current = { role, locked, stubShape, onTorn, onFallen, onMoving, setMoving };
+  const setMovingAll = (on: boolean) => {
+    live.current.setMoving(on);
+    live.current.onMoving?.(on);
+  };
 
   const engine = React.useMemo(() => {
     const s = {
@@ -336,6 +344,7 @@ const SheetLayer = React.forwardRef<LayerHandle, LayerProps>(function SheetLayer
     const reach = () => Math.max(150, Math.min(260, Math.hypot(s.w, s.h) * 0.36));
 
     const begin = (side: Side) => {
+      setMovingAll(true);
       s.side = side;
       s.crumbAt = pivotX(0);
       if (stubPaper.current) stubPaper.current.style.clipPath = live.current.stubShape;
@@ -452,6 +461,7 @@ const SheetLayer = React.forwardRef<LayerHandle, LayerProps>(function SheetLayer
           s.t = 0;
           s.th = 0;
           s.mode = "idle";
+          setMovingAll(false);
         }
       } else if (s.mode === "finish") {
         s.t = Math.min(1, s.t + dt * (2 + 5.5 * s.t));
@@ -476,12 +486,14 @@ const SheetLayer = React.forwardRef<LayerHandle, LayerProps>(function SheetLayer
           s.t = 0;
           s.th = 0;
           s.mode = "idle";
+          setMovingAll(false);
         }
       } else if (s.mode === "idle") {
         s.hv += (s.hover - s.hv) * Math.min(1, dt * 10);
         if (Math.abs(s.hover - s.hv) < 0.004) {
           s.hv = s.hover;
           again = false;
+          if (s.hover === 0) setMovingAll(false);
         }
       }
       if (s.mode === "fall") {
@@ -512,6 +524,7 @@ const SheetLayer = React.forwardRef<LayerHandle, LayerProps>(function SheetLayer
       s.raf = requestAnimationFrame(frame);
     };
     const reset = () => {
+      setMovingAll(false);
       s.mode = "idle";
       s.t = 0;
       s.th = 0;
@@ -615,6 +628,7 @@ const SheetLayer = React.forwardRef<LayerHandle, LayerProps>(function SheetLayer
     const { s } = engine;
     if (s.mode !== "idle" || press.current.id !== -1 || e.pointerType === "touch") return;
     s.hover = local(e)[0] > s.w / 2 ? 1 : -1;
+    if (!moving) setMovingAll(true);
     engine.run();
   };
   const onLeave = () => {
@@ -706,7 +720,7 @@ const SheetLayer = React.forwardRef<LayerHandle, LayerProps>(function SheetLayer
       </div>
       <div ref={flapWrap} aria-hidden className="pointer-events-none absolute inset-0" style={{ visibility: "hidden" }}>
         <div ref={flap} className="toc-paper absolute inset-0 bg-card text-card-foreground">
-          {loose}
+          {moving ? loose : null}
           <span className="toc-perf" style={{ top: TEAR_Y - 1 }} />
           <span ref={tint} className="pointer-events-none absolute inset-0" style={{ background: "currentColor", opacity: 0, zIndex: 9 }} />
           <span ref={crease} className="pointer-events-none absolute inset-y-0" style={{ width: 54, zIndex: 9 }} />
@@ -917,25 +931,25 @@ const SheetFace = React.memo(function SheetFace(props: FaceProps) {
   const editing = !!zoomKey && zoomOpen;
 
   return (
-    <div ref={view} className="absolute inset-0 overflow-hidden">
+    <div ref={view} className="@container absolute inset-0 overflow-hidden">
       <div
         ref={layer}
         data-zoom={editing}
-        className="toc-layer absolute inset-0 flex flex-col px-4 pb-2.5 min-[760px]:px-6"
+        className="toc-layer absolute inset-0 flex flex-col px-4 pb-2.5 @min-[760px]:px-6"
         style={{ paddingTop: TEAR_Y + 14, transform: zt ? `translate(${zt.x.toFixed(2)}px,${zt.y.toFixed(2)}px) scale(${zt.l.toFixed(4)})` : "none", ["--toc-k" as string]: zt ? zt.k.toFixed(4) : 1, ["--toc-gb" as string]: `${zt ? (7 / zt.l).toFixed(2) : 3}px` }}
       >
         <div className="toc-soft flex items-baseline justify-between gap-3">
-          <h3 className="text-[27px] font-bold leading-none tracking-[-0.035em] min-[760px]:text-[30px]">
+          <h3 className="text-[27px] font-bold leading-none tracking-[-0.035em] @min-[760px]:text-[30px]">
             {names.monthsLong[month]} <span className="font-light text-muted-foreground">{year}</span>
           </h3>
-          <span className="hidden text-[11px] font-semibold uppercase tracking-[.14em] text-muted-foreground min-[420px]:block">Sheet {pad2(month + 1)}/12</span>
+          <span className="hidden text-[11px] font-semibold uppercase tracking-[.14em] text-muted-foreground @min-[420px]:block">Sheet {pad2(month + 1)}/12</span>
         </div>
 
         <div className="toc-soft mt-3 grid grid-cols-12 text-center text-[11px] font-medium">
           {names.monthsShort.map((label, i) => (
             <button key={i} type="button" className="toc-tick" aria-current={i === month} aria-label={`Go to ${names.monthsLong[i]}`} disabled={!interactive} tabIndex={interactive ? 0 : -1} onClick={() => onJump(i)}>
-              <span className="hidden min-[520px]:inline">{label}</span>
-              <span className="min-[520px]:hidden">{names.monthsNarrow[i]}</span>
+              <span className="hidden @min-[520px]:inline">{label}</span>
+              <span className="@min-[520px]:hidden">{names.monthsNarrow[i]}</span>
             </button>
           ))}
         </div>
@@ -1100,6 +1114,8 @@ export function TearOffCalendar({
   const [fallers, setFallers] = React.useState<number[]>([]);
   const [torn, setTorn] = React.useState(0);
   const [entering, setEntering] = React.useState<number | null>(null);
+  // ProtonSearch: memory. The sheet under the top one is covered until the top one moves.
+  const [topMoving, setTopMoving] = React.useState(false);
   const [picked, setPicked] = React.useState(todayKey);
   const [innerNotes, setInnerNotes] = React.useState<CalendarNotes>(defaultNotes ?? {});
   const notes = notesProp ?? innerNotes;
@@ -1159,6 +1175,7 @@ export function TearOffCalendar({
     (idx: number) => {
       if (state.current.index !== idx) return;
       setIndex(idx + 1);
+      setTopMoving(false);
       setFallers((list) => (list.includes(idx) ? list : [...list, idx]));
       setTorn((n) => n + 1);
       setEntering(null);
@@ -1304,14 +1321,14 @@ export function TearOffCalendar({
       {...props}
       ref={root}
       onKeyDown={onKeyDown}
-      className={cn("toc-root relative mx-auto w-full max-w-[880px] select-none rounded-[34px] border border-border bg-muted p-2.5 text-foreground shadow-[0_40px_80px_-50px_rgba(0,0,0,.5)] min-[760px]:p-3", className)}
+      className={cn("toc-root @container relative mx-auto w-full max-w-[880px] select-none rounded-[34px] border border-border bg-muted p-2.5 text-foreground shadow-[0_40px_80px_-50px_rgba(0,0,0,.5)] @min-[760px]:p-3", className)}
       style={{ fontFamily, ["--toc-accent" as string]: accent, ["--toc-note-font" as string]: noteFontFamily, ...style }}
     >
       <style>{STYLES}</style>
-      <div className="grid gap-2.5 min-[760px]:grid-cols-[minmax(0,292px)_minmax(0,1fr)] min-[760px]:gap-3">
+      <div className="grid gap-2.5 @min-[760px]:grid-cols-[minmax(0,292px)_minmax(0,1fr)] @min-[760px]:gap-3">
         {/* side panel */}
         <aside
-          className="relative flex flex-col overflow-hidden rounded-[25px] p-4 text-white min-[760px]:p-5"
+          className="relative flex flex-col overflow-hidden rounded-[25px] p-4 text-white @min-[760px]:p-5"
           style={{ background: `linear-gradient(162deg, color-mix(in srgb, ${accent} 86%, #fff) 0%, ${accent} 44%, color-mix(in srgb, ${accent} 76%, #000) 100%)`, boxShadow: "inset 0 1px 0 rgba(255,255,255,.28), inset 0 0 0 1px rgba(255,255,255,.08)" }}
         >
           <span aria-hidden className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full" style={{ background: "radial-gradient(closest-side, rgba(255,255,255,.3), rgba(255,255,255,0))" }} />
@@ -1326,17 +1343,17 @@ export function TearOffCalendar({
             )}
           </div>
 
-          <div className="relative mt-1 flex items-center gap-4 min-[760px]:mt-5 min-[760px]:flex-col min-[760px]:gap-0">
-            <div key={selectedKey} className="toc-big text-[84px] min-[760px]:text-[136px]">
+          <div className="relative mt-1 flex items-center gap-4 @min-[760px]:mt-5 @min-[760px]:flex-col @min-[760px]:gap-0">
+            <div key={selectedKey} className="toc-big text-[84px] @min-[760px]:text-[136px]">
               {selectedDay}
             </div>
-            <div className="min-w-0 min-[760px]:mt-3 min-[760px]:text-center">
-              <p className="truncate text-[17px] font-medium uppercase tracking-[.2em] min-[760px]:text-[18px]">{names.weekdaysLong[selectedWeekday]}</p>
-              <p className="mt-0.5 text-[12.5px] text-white/75 min-[760px]:hidden">{onTodayView && selectedKey === todayKey ? "Today" : names.monthsLong[vm]} · {monthNotes.length} pinned</p>
+            <div className="min-w-0 @min-[760px]:mt-3 @min-[760px]:text-center">
+              <p className="truncate text-[17px] font-medium uppercase tracking-[.2em] @min-[760px]:text-[18px]">{names.weekdaysLong[selectedWeekday]}</p>
+              <p className="mt-0.5 text-[12.5px] text-white/75 @min-[760px]:hidden">{onTodayView && selectedKey === todayKey ? "Today" : names.monthsLong[vm]} · {monthNotes.length} pinned</p>
             </div>
           </div>
 
-          <div className="relative mt-auto hidden pt-5 min-[760px]:block">
+          <div className="relative mt-auto hidden pt-5 @min-[760px]:block">
             <p className="text-[13.5px] font-semibold">Pinned notes</p>
             {monthNotes.length ? (
               <ul className="mt-1.5 space-y-0.5">
@@ -1359,7 +1376,7 @@ export function TearOffCalendar({
           <button
             type="button"
             onClick={() => openDay(selectedKey, true)}
-            className="toc-side-btn relative mt-3 flex items-center justify-between rounded-none border-b border-white/70 pb-2 pt-1 text-left text-[13.5px] italic text-white min-[760px]:mt-4"
+            className="toc-side-btn relative mt-3 flex items-center justify-between rounded-none border-b border-white/70 pb-2 pt-1 text-left text-[13.5px] italic text-white @min-[760px]:mt-4"
             style={{ background: "transparent" }}
           >
             {notes[selectedKey] ? "Edit the note" : "Pin a note"} on the {selectedDay}
@@ -1371,7 +1388,7 @@ export function TearOffCalendar({
 
         {/* pad */}
         <div className="relative pb-3 pr-2">
-          <div className="relative isolate h-[404px] min-[760px]:h-[478px]">
+          <div className="relative isolate h-[404px] @min-[760px]:h-[478px]">
             {[4, 3, 2, 1].map((i) => (
               <span
                 key={i}
@@ -1401,7 +1418,9 @@ export function TearOffCalendar({
                   loose={<SheetFace year={m.getFullYear()} month={m.getMonth()} weekStartsOn={weekStartsOn} names={names} todayKey={todayKey} selectedKey={isTop ? selectedKey : ""} notes={notes} interactive={false} zoomKey={null} zoomOpen={false} draft={null} fresh={false} leaving={false} onDay={onDay} onJump={jumpToMonth} onDraft={onDraft} onPin={onPin} onSave={onSave} onCancel={onCancel} onRemove={onRemove} />}
                   onTorn={handleTorn}
                   onFallen={handleFallen}
+                  onMoving={isTop ? setTopMoving : undefined}
                 >
+                  {role === "under" && !topMoving ? null : (
                   <SheetFace
                     year={m.getFullYear()}
                     month={m.getMonth()}
@@ -1424,6 +1443,7 @@ export function TearOffCalendar({
                     onCancel={onCancel}
                     onRemove={onRemove}
                   />
+                  )}
                 </SheetLayer>
               );
             })}
@@ -1443,7 +1463,7 @@ export function TearOffCalendar({
               <button type="button" className="toc-strip-btn" aria-label="Put the last sheet back" title="Put the last sheet back" disabled={!!zoomKey} onClick={() => putBack()}>
                 <CaretLeft weight="bold" />
               </button>
-              <span aria-hidden className="flex items-center gap-10 min-[760px]:gap-16">
+              <span aria-hidden className="flex items-center gap-10 @min-[760px]:gap-16">
                 {[0, 1].map((i) => (
                   <span key={i} className="h-2.5 w-2.5 rounded-full" style={{ background: "radial-gradient(circle at 35% 30%, #fff, #c9ccd3 45%, #7d818a)", boxShadow: "0 1px 1.5px rgba(0,0,0,.4)" }} />
                 ))}
