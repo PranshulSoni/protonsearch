@@ -104,3 +104,5 @@ docs/qa/**/appdata/
 docs/qa/**/webview2/
 .recovery-*/
 
+node_modules/
+.agents/
