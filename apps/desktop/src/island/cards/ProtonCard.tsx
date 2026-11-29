@@ -170,7 +170,19 @@ function useVoiceBands(active: boolean) {
 
 type WaveMode = "listen" | "think" | "speak" | "idle";
 
-function SiriWave({ bands, mode, onClick }: { bands: RefObject<Bands>; mode: WaveMode; onClick: () => void }) {
+function SiriWave({
+  bands,
+  mode,
+  onClick,
+  className = "block w-full",
+  canvasClassName = "h-20 w-full",
+}: {
+  bands: RefObject<Bands>;
+  mode: WaveMode;
+  onClick: () => void;
+  className?: string;
+  canvasClassName?: string;
+}) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const modeRef = useRef(mode);
   modeRef.current = mode;
@@ -244,9 +256,9 @@ function SiriWave({ bands, mode, onClick }: { bands: RefObject<Bands>; mode: Wav
       type="button"
       onClick={onClick}
       aria-label="Talk to P.AI"
-      className="block w-full cursor-pointer rounded-[16px] outline-none focus-visible:ring-2 focus-visible:ring-hi"
+      className={className + " cursor-pointer rounded-[16px] outline-none focus-visible:ring-2 focus-visible:ring-hi"}
     >
-      <canvas ref={canvasRef} aria-hidden="true" className="pai-wave h-20 w-full" />
+      <canvas ref={canvasRef} aria-hidden="true" className={"pai-wave " + canvasClassName} />
     </button>
   );
 }
@@ -297,7 +309,7 @@ async function waitForAnswer(runId: string, alive: () => boolean, onStep: (step:
   return "This is taking a while, so I left it running in the Agents card.";
 }
 
-export function ProtonCard({ onWidth }: { onWidth?: (width: number) => void }) {
+export function ProtonCard({ onWidth, mini = false }: { onWidth?: (width: number) => void; mini?: boolean }) {
   const [phase, setPhase] = useState<Phase>("idle");
   // The caption: your words while listening, then P.AI's words as it says them.
   const [caption, setCaption] = useState("");
@@ -433,6 +445,25 @@ export function ProtonCard({ onWidth }: { onWidth?: (width: number) => void }) {
         : "Tap the wave to talk";
   const mode: WaveMode =
     phase === "speaking" ? "speak" : phase === "thinking" ? "think" : phase === "listening" && !denied ? "listen" : "idle";
+
+  if (mini) {
+    // Alt+Shift+Space: an iPhone-style pill. The wave sits at the left; the caption
+    // (your words, then P.AI's as it says them) wraps and the island grows with it.
+    return (
+      <div className="flex min-h-0 flex-1 items-center gap-3 py-2 pl-2 pr-4">
+        <SiriWave bands={bands} mode={mode} onClick={listen} className="block w-20 shrink-0" canvasClassName="h-9 w-20" />
+        <p
+          aria-live="polite"
+          className={
+            "min-w-0 flex-1 text-[14px] font-semibold leading-snug " +
+            (error ? "text-danger" : caption ? (fromPai ? "text-fg" : "text-fg-2") : "text-fg-3")
+          }
+        >
+          {error || caption || hint}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2 p-4">

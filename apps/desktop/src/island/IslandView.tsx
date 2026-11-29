@@ -202,10 +202,13 @@ export default function IslandView() {
   const measured = natural[activeCard];
   const fitted =
     activeCard !== "search" && measured != null
-      ? Math.max(paiMini ? 100 : 140, Math.min(MAX_ISLAND_HEIGHT, measured + (paiMini ? 14 : 33))) // 33 = dots footer + borders
+      ? Math.max(paiMini ? 52 : 140, Math.min(MAX_ISLAND_HEIGHT, measured + (paiMini ? 2 : 33))) // 33 = dots footer + borders
       : null;
-  const paiSize = paiMini ? 360 : paiWidth;
-  const sized = activeCard === "proton" && paiSize ? { ...dims, width: Math.min(paiSize, dims.width) } : dims;
+  const paiSize = paiMini ? 380 : paiWidth;
+  const sized =
+    activeCard === "proton" && paiSize
+      ? { ...dims, width: Math.min(paiSize, dims.width), radius: paiMini ? 26 : dims.radius }
+      : dims;
   const surfaceDims = alertItem
     ? { ...dims, width: Math.min(440, dims.width), height: 72, radius: 36 }
     : fitted == null
@@ -520,6 +523,8 @@ export default function IslandView() {
           );
           // Focus now, not after the animation: keys typed right after the hotkey must land.
           inputRef.current?.focus();
+          // Showing can resize the native window behind our back; resend the next size.
+          lastGeometryKeyRef.current = "";
           // A P.AI action that summoned the island applies after this reset.
           const pending = pendingPaiRef.current;
           pendingPaiRef.current = null;
@@ -732,7 +737,7 @@ export default function IslandView() {
       case "weather":
         return <MemoWeatherCard />;
       case "proton":
-        return <MemoProtonCard key={paiSession} onWidth={setPaiWidth} />;
+        return <MemoProtonCard key={paiSession} mini={paiMini} onWidth={setPaiWidth} />;
       case "media":
         return (
           <MemoMediaCard
