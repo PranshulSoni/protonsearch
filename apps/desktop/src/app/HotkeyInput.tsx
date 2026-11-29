@@ -3,7 +3,7 @@
 // shortcut live through api.setHotkey (parent callback) and surfaces OS
 // rejection text inline. Escape cancels; Tab moves focus without disarming.
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { StateNotice } from "./ui";
 import {
   DEFAULT_HOTKEY,
@@ -20,9 +20,12 @@ export interface HotkeyCaptureProps {
   onCommit: (accelerator: string, display: string) => Promise<void>;
   help?: string;
   disabled?: boolean;
+  /** Accelerator the Reset button restores. */
+  defaultHotkey?: string;
 }
 
-export function HotkeyCapture({ value, onCommit, help, disabled }: HotkeyCaptureProps) {
+export function HotkeyCapture({ value, onCommit, help, disabled, defaultHotkey = DEFAULT_HOTKEY }: HotkeyCaptureProps) {
+  const helpId = useId();
   const [capturing, setCapturing] = useState(false);
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -86,7 +89,7 @@ export function HotkeyCapture({ value, onCommit, help, disabled }: HotkeyCapture
   };
 
   const reset = () => {
-    const parsed = parseHotkey(DEFAULT_HOTKEY);
+    const parsed = parseHotkey(defaultHotkey);
     if (parsed.ok) void finish(parsed.accelerator, parsed.display);
   };
 
@@ -142,7 +145,7 @@ export function HotkeyCapture({ value, onCommit, help, disabled }: HotkeyCapture
           type="button"
           className={"btn" + (capturing ? " is-capturing" : "")}
           aria-pressed={capturing}
-          aria-describedby="hotkey-capture-help"
+          aria-describedby={helpId}
           disabled={disabled || applying}
           onClick={() => (capturing ? cancelCapture() : startCapture())}
         >
@@ -153,12 +156,14 @@ export function HotkeyCapture({ value, onCommit, help, disabled }: HotkeyCapture
           className="btn btn-ghost"
           disabled={disabled || applying || capturing}
           onClick={reset}
+          aria-label={"Reset to " + displayHotkey(defaultHotkey)}
+          title={"Reset to " + displayHotkey(defaultHotkey)}
         >
-          Reset to Alt+Space
+          Reset
         </button>
       </div>
       {capturing || help ? (
-        <p className="field-help" id="hotkey-capture-help">
+        <p className="field-help" id={helpId}>
           {capturing ? "Press the new shortcut. Esc cancels." : help}
         </p>
       ) : null}

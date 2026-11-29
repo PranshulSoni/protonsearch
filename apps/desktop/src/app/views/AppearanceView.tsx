@@ -144,7 +144,21 @@ export default function AppearanceView() {
           </div>
 
           <div className="ap-stage" aria-hidden="true" data-theme-preview={appTheme}>
-            <LauncherMock />
+            {/* The island floats over the ProtonSearch window, not over a second panel. */}
+            <div className="ap-app">
+              <div className="ap-app-side">
+                <span className="is-active" />
+                <span />
+                <span />
+                <span />
+              </div>
+              <div className="ap-app-main">
+                <span className="ap-app-title">Search &amp; Indexing</span>
+                <span className="ap-app-line" />
+                <span className="ap-app-line ap-app-line--short" />
+                <span className="ap-app-card" />
+              </div>
+            </div>
             <div
               className={
                 "ap-island" + (glass ? " ap-island--glass" : "") + (appTheme === "light" ? " ap-island--light" : "")

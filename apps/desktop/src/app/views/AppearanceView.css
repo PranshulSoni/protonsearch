@@ -151,12 +151,72 @@
   opacity: 0.45;
 }
 
-/* The island sits over the app, as it does on screen. */
+/* The island sits over the app window, as it does on screen. */
 .ap-stage {
   position: relative;
-  padding: 52px 12px 12px;
+  overflow: hidden;
+  border: 1px solid var(--ps-line);
   border-radius: var(--ps-radius-row);
   background: var(--ps-ground);
+}
+
+.ap-app {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  min-height: 190px;
+}
+
+.ap-app-side {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 14px 10px;
+  border-right: 1px solid var(--ps-line);
+  background: var(--ps-surface);
+}
+
+.ap-app-side span {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--ps-ink-3);
+  opacity: 0.35;
+}
+
+.ap-app-side .is-active {
+  background: var(--ps-accent);
+  opacity: 0.8;
+}
+
+.ap-app-main {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 18px 14px;
+  color: var(--ps-ink);
+}
+
+.ap-app-title {
+  font-size: 15px;
+  font-weight: var(--ps-fw-strong);
+}
+
+.ap-app-line {
+  height: 7px;
+  border-radius: 4px;
+  background: var(--ps-ink-3);
+  opacity: 0.4;
+}
+
+.ap-app-line--short {
+  width: 55%;
+}
+
+.ap-app-card {
+  height: 64px;
+  margin-top: 4px;
+  border: 1px solid var(--ps-line);
+  border-radius: 8px;
+  background: var(--ps-surface);
 }
 
 /* Colours and glass formula copied from island/island.css (.island-surface,

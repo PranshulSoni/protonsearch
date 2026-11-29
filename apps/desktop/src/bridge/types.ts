@@ -489,6 +489,10 @@ export interface Settings {
   schemaVersion: number;
   userName?: string | null;
   hotkey: string;
+  /** Opens P.AI directly. */
+  paiHotkey: string;
+  /** Opens the island on a new blank note. */
+  noteHotkey: string;
   theme: ThemeMode;
   density: Density;
   motion: MotionPreference;

@@ -38,13 +38,16 @@ export function isTauriRuntime(): boolean {
   return typeof window !== "undefined" && "__TAURI_INTERNALS__" in (window as unknown as Record<string, unknown>);
 }
 
+/** Which global shortcut set_hotkey changes. */
+export type HotkeyKind = "launcher" | "pai" | "note";
+
 type Bridge = {
   search(req: SearchRequest): Promise<SearchResponse>;
   openResult(action: ActionSpec): Promise<OpenOutcome>;
   getStatus(): Promise<EngineStatus>;
   getSettings(): Promise<Settings>;
   updateSettings(patch: SettingsPatch): Promise<Settings>;
-  setHotkey(hotkey: string): Promise<Settings>;
+  setHotkey(hotkey: string, kind?: HotkeyKind): Promise<Settings>;
   confirmNativeAction(command: NativeCommand): Promise<OpenOutcome>;
   agentStatus(): Promise<AgentStatus>;
   agentModels(): Promise<AgentModel[]>;
@@ -126,7 +129,7 @@ const tauriBridge: Bridge = {
   getStatus: () => invoke<EngineStatus>("get_status"),
   getSettings: () => invoke<Settings>("get_settings"),
   updateSettings: (patch) => invoke<Settings>("update_settings", { patch }),
-  setHotkey: (hotkey) => invoke<Settings>("set_hotkey", { hotkey }),
+  setHotkey: (hotkey, kind) => invoke<Settings>("set_hotkey", { hotkey, kind: kind ?? null }),
   confirmNativeAction: (command) => invoke<OpenOutcome>("confirm_native_action", { command }),
   agentStatus: () => invoke<AgentStatus>("agent_status"),
   agentModels: () => invoke<AgentModel[]>("agent_models"),

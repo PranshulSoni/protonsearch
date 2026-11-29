@@ -7,6 +7,8 @@ function makeSettings(overrides: Partial<Settings> = {}): Settings {
     schemaVersion: 1,
     userName: null,
     hotkey: "Alt+Space",
+    paiHotkey: "Alt+Shift+Space",
+    noteHotkey: "Alt+Shift+N",
     theme: "system",
     density: "comfortable",
     motion: "system",

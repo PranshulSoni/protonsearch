@@ -29,6 +29,8 @@ let settings: Settings = {
   schemaVersion: 1,
   userName: MOCK_ONBOARDING ? null : "Pranshul",
   hotkey: "Alt+Space",
+  paiHotkey: "Alt+Shift+Space",
+  noteHotkey: "Alt+Shift+N",
   theme: (params.get("theme") as Settings["theme"]) ?? "system",
   density: "comfortable",
   motion: "system",
@@ -665,8 +667,9 @@ export const mockBridge = {
   async agentCancel(): Promise<void> {},
   async agentApprove(): Promise<void> {},
   async agentStop(): Promise<void> {},
-  async setHotkey(hotkey: string): Promise<Settings> {
-    settings = { ...settings, hotkey };
+  async setHotkey(hotkey: string, kind?: "launcher" | "pai" | "note"): Promise<Settings> {
+    const key = kind === "pai" ? "paiHotkey" : kind === "note" ? "noteHotkey" : "hotkey";
+    settings = { ...settings, [key]: hotkey };
     return settings;
   },
   async setLauncherGeometry(_height: number, _preview: boolean): Promise<void> {},

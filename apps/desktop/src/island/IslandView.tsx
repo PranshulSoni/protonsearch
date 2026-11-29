@@ -107,6 +107,7 @@ export default function IslandView() {
   const [paiMini, setPaiMini] = useState(false);
   // Bumped each time the voice island opens, so P.AI starts a fresh conversation.
   const [paiSession, setPaiSession] = useState(0);
+  const [quickNote, setQuickNote] = useState(0);
   // Alert state: a due reminder shown as a short, wide pill instead of a card.
   const [alertItem, setAlertItem] = useState<TodoItem | null>(null);
   const pendingPaiRef = useRef<PaiAction | null>(null);
@@ -327,6 +328,7 @@ export default function IslandView() {
         return;
       }
       setPaiMini(false);
+      if (action.new === true && card === "notes") setQuickNote((n) => n + 1);
       return switchCardRef.current(card);
     }
     if (action.do !== "search") return;
@@ -739,7 +741,7 @@ export default function IslandView() {
       case "weather":
         return <MemoWeatherCard />;
       case "notes":
-        return <MemoNotesCard />;
+        return <MemoNotesCard newNote={quickNote} />;
       case "proton":
         return <MemoProtonCard key={paiSession} mini={paiMini} onWidth={setPaiWidth} />;
       case "media":

@@ -25,7 +25,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{
     AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow, WebviewWindowBuilder,
 };
-use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 const LAUNCHER_LABEL: &str = "launcher";
 const ISLAND_LABEL: &str = "island";
@@ -1196,8 +1196,6 @@ fn quit_app(app: AppHandle, state: tauri::State<'_, AppState>) {
 const HOTKEY_FALLBACKS: [&str; 2] = ["Ctrl+Alt+Space", "Ctrl+Shift+Space"];
 /// Concurrent Pi agents. Each is a Node process (~100+ MB), so this also caps RAM.
 const MAX_PI_RUNS: usize = 3;
-/// Opens the small P.AI voice island. Not registered when it is the launcher hotkey.
-const PAI_HOTKEY: &str = "Alt+Shift+Space";
 
 /// True when two accelerators name the same key chord, whatever their spelling or order.
 fn same_chord(a: &str, b: &str) -> bool {
@@ -1230,44 +1228,92 @@ fn sync_launch_at_login(on: bool) {
 #[cfg(not(windows))]
 fn sync_launch_at_login(_on: bool) {}
 
-fn register_pai_hotkey(app: &AppHandle, launcher_hotkey: &str) {
-    if !same_chord(launcher_hotkey, PAI_HOTKEY) {
-        let _ = app.global_shortcut().register(PAI_HOTKEY);
+/// Registers the P.AI and quick-note shortcuts next to the launcher one. A shortcut on the
+/// launcher's chord, or one another app owns, is skipped.
+fn register_extra_hotkeys(app: &AppHandle, launcher_hotkey: &str, settings: &Settings) {
+    for extra in [settings.pai_hotkey.as_str(), settings.note_hotkey.as_str()] {
+        if !extra.is_empty() && !same_chord(launcher_hotkey, extra) {
+            let _ = app.global_shortcut().register(extra);
+        }
     }
 }
 
 fn open_pai_voice(app: &AppHandle) {
+    open_island_card(app, serde_json::json!({ "do": "card", "card": "pai", "mini": true }));
+}
+
+/// Quick note: the island opens on a new blank note.
+fn open_quick_note(app: &AppHandle) {
+    open_island_card(app, serde_json::json!({ "do": "card", "card": "notes", "new": true }));
+}
+
+fn open_island_card(app: &AppHandle, action: serde_json::Value) {
     match ensure_island_window(app) {
         Ok(win) => {
-            let _ = win.emit("pai:island", serde_json::json!({ "do": "card", "card": "pai", "mini": true }));
+            let _ = win.emit("pai:island", action);
         }
         Err(err) => eprintln!("[window] failed to create island window: {err}"),
     }
 }
 
-/// Validate and live-apply a new global shortcut. If the new combination cannot be
-/// registered (e.g. another app owns it), the shortcut that was live before is restored.
+/// Validate and live-apply a global shortcut: kind "launcher" (default), "pai" or "note".
+/// If the new combination cannot be registered (e.g. another app owns it), the shortcut
+/// that was live before is restored.
 #[tauri::command]
-fn set_hotkey(app: AppHandle, state: tauri::State<'_, AppState>, hotkey: String) -> Result<Settings, String> {
+fn set_hotkey(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+    hotkey: String,
+    kind: Option<String>,
+) -> Result<Settings, String> {
     let candidate = hotkey.trim().to_string();
     if candidate.is_empty() || candidate.len() > 64 {
         return Err("Enter a shortcut such as Alt+Space.".into());
     }
-    let shortcuts = app.global_shortcut();
-    // The live shortcut can be a startup fallback, so probe for it rather than trust the saved value.
-    let live = std::iter::once(state.engine.settings().hotkey)
-        .chain(HOTKEY_FALLBACKS.iter().map(|s| s.to_string()))
-        .find(|s| shortcuts.is_registered(s.as_str()));
-    let _ = shortcuts.unregister_all();
-    register_pai_hotkey(&app, &candidate);
-    if let Err(err) = shortcuts.register(candidate.as_str()) {
-        if let Some(live) = live {
-            let _ = shortcuts.register(live.as_str());
-        }
-        return Err(format!("That shortcut is unavailable: {err}"));
+    let settings = state.engine.settings();
+    let kind = kind.as_deref().unwrap_or("launcher");
+    let (current, others) = match kind {
+        "launcher" => (&settings.hotkey, [&settings.pai_hotkey, &settings.note_hotkey]),
+        "pai" => (&settings.pai_hotkey, [&settings.hotkey, &settings.note_hotkey]),
+        "note" => (&settings.note_hotkey, [&settings.hotkey, &settings.pai_hotkey]),
+        _ => return Err("Unknown shortcut.".into()),
+    };
+    if others.iter().any(|other| same_chord(other, &candidate)) {
+        return Err("Another ProtonSearch shortcut already uses those keys.".into());
     }
+    let shortcuts = app.global_shortcut();
     let mut patch = SettingsPatch::default();
-    patch.hotkey = Some(candidate);
+    if kind == "launcher" {
+        // The live shortcut can be a startup fallback, so probe for it rather than trust the saved value.
+        let live = std::iter::once(settings.hotkey.clone())
+            .chain(HOTKEY_FALLBACKS.iter().map(|s| s.to_string()))
+            .find(|s| shortcuts.is_registered(s.as_str()));
+        let _ = shortcuts.unregister_all();
+        let result = shortcuts.register(candidate.as_str());
+        if result.is_err() {
+            if let Some(live) = &live {
+                let _ = shortcuts.register(live.as_str());
+            }
+        }
+        register_extra_hotkeys(&app, if result.is_ok() { &candidate } else { live.as_deref().unwrap_or("") }, &settings);
+        if let Err(err) = result {
+            return Err(format!("That shortcut is unavailable: {err}"));
+        }
+        patch.hotkey = Some(candidate);
+    } else {
+        if shortcuts.is_registered(current.as_str()) {
+            let _ = shortcuts.unregister(current.as_str());
+        }
+        if let Err(err) = shortcuts.register(candidate.as_str()) {
+            let _ = shortcuts.register(current.as_str());
+            return Err(format!("That shortcut is unavailable: {err}"));
+        }
+        if kind == "pai" {
+            patch.pai_hotkey = Some(candidate);
+        } else {
+            patch.note_hotkey = Some(candidate);
+        }
+    }
     let settings = state.engine.update_settings(patch).map_err(|e| e.to_string())?;
     let _ = app.emit("settings:changed", settings.clone());
     Ok(settings)
@@ -2255,9 +2301,22 @@ dispatch_window_action(app, show_primary_launcher);
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
                     if event.state() == ShortcutState::Pressed {
-                        let pai = shortcut.matches(Modifiers::ALT | Modifiers::SHIFT, Code::Space)
-                            && !same_chord(&app.state::<AppState>().engine.settings().hotkey, PAI_HOTKEY);
-                        dispatch_window_action(app, if pai { open_pai_voice } else { toggle_primary_launcher });
+                        // The launcher's chord (or a startup fallback) wins; then P.AI, then quick note.
+                        let settings = app.state::<AppState>().engine.settings();
+                        let pressed = shortcut.id();
+                        let is = |accel: &str| {
+                            accel.parse::<tauri_plugin_global_shortcut::Shortcut>().map(|s| s.id() == pressed).unwrap_or(false)
+                        };
+                        let action: fn(&AppHandle) = if is(&settings.hotkey) {
+                            toggle_primary_launcher
+                        } else if is(&settings.pai_hotkey) {
+                            open_pai_voice
+                        } else if is(&settings.note_hotkey) {
+                            open_quick_note
+                        } else {
+                            toggle_primary_launcher
+                        };
+                        dispatch_window_action(app, action);
                     }
                 })
                 .build(),
@@ -2347,7 +2406,7 @@ dispatch_window_action(app, show_primary_launcher);
                 }
             }
 
-            register_pai_hotkey(app.handle(), &active_hotkey);
+            register_extra_hotkeys(app.handle(), &active_hotkey, &app.state::<AppState>().engine.settings());
             step("tray: building");
             if let Err(err) = build_tray(app.handle(), &active_hotkey) {
                 eprintln!("[setup] warning: could not create system tray icon: {err}");
@@ -2360,12 +2419,11 @@ dispatch_window_action(app, show_primary_launcher);
             // Started by Windows at sign-in: get the windows ready but show nothing.
             let autostart = std::env::args().any(|arg| arg == AUTOSTART_ARG);
             std::thread::spawn(move || {
-                if autostart && !first_run {
-                    if let Err(err) = create_windows(&window_app) {
-                        eprintln!("[setup] failed to create launcher window: {err}");
+                if first_run || autostart {
+                    // Onboarding shows first; a sign-in start only prewarms the windows.
+                    if first_run {
+                        show_main_window(&window_app);
                     }
-                } else if first_run {
-                    show_main_window(&window_app);
                     if let Err(err) = create_windows(&window_app) {
                         eprintln!("[setup] failed to create launcher window: {err}");
                     }
@@ -2491,9 +2549,9 @@ mod window_creation_regression_tests {
     use super::*;
     #[test]
     fn same_chord_ignores_spelling_and_order() {
-        assert!(same_chord("Shift+Alt+Space", PAI_HOTKEY));
-        assert!(same_chord("alt+shift+space", PAI_HOTKEY));
-        assert!(!same_chord("Alt+Space", PAI_HOTKEY));
+        assert!(same_chord("Shift+Alt+Space", "Alt+Shift+Space"));
+        assert!(same_chord("alt+shift+space", "Alt+Shift+Space"));
+        assert!(!same_chord("Alt+Space", "Alt+Shift+Space"));
     }
     #[test]
     fn default_settings_pass_validation_with_every_card() {

@@ -23,7 +23,7 @@ const splitNote = (text: string) => {
   return { title, body: rest.join("\n") };
 };
 
-export function NotesCard() {
+export function NotesCard({ newNote = 0 }: { newNote?: number }) {
   const { notes, error, saveNote, deleteNote } = useNotes();
   // null = the list; "new" = a blank note; otherwise the id of the open note.
   const [openId, setOpenId] = useState<string | null>(null);
@@ -34,6 +34,10 @@ export function NotesCard() {
     setSession((n) => n + 1);
     setOpenId(id);
   };
+  // The quick-note shortcut bumps newNote: start a blank note (its title field takes focus).
+  useEffect(() => {
+    if (newNote > 0) open("new");
+  }, [newNote]);
   const opened = openId && openId !== "new" ? (notes.find((note) => note.id === openId) ?? null) : null;
 
   if (openId) {

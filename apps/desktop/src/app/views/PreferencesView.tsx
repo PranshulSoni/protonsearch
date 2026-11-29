@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "../../App";
-import { api } from "../../bridge/api";
+import { api, type HotkeyKind } from "../../bridge/api";
 import type { AppInfo, SettingsPatch, WebSearchEngine } from "../../bridge/types";
 import { formatNumber } from "../../lib/format";
 import { checkForUpdate, RELEASES_PAGE, type UpdateCheck } from "../../lib/updates";
@@ -145,8 +145,8 @@ export default function PreferencesView({ onNavigate }: { onNavigate: (section: 
   const { island, saveIsland } = useIslandSettings(onIslandSaved);
 
   // api.setHotkey re-registers the shortcut and rejects it when another app owns it.
-  const applyHotkey = async (accelerator: string) => {
-    await api.setHotkey(accelerator);
+  const applyHotkey = async (accelerator: string, kind?: HotkeyKind) => {
+    await api.setHotkey(accelerator, kind);
     await updateSettings({});
   };
 
@@ -185,7 +185,21 @@ export default function PreferencesView({ onNavigate }: { onNavigate: (section: 
                 <h3 className="prefs-group-title">Launcher</h3>
                 <div className="prefs-rows">
                   <PrefRow title="Shortcut" description="Opens the launcher.">
-                    <HotkeyCapture value={settings.hotkey} onCommit={applyHotkey} />
+                    <HotkeyCapture value={settings.hotkey} onCommit={(accel) => applyHotkey(accel)} />
+                  </PrefRow>
+                  <PrefRow title="P.AI shortcut" description="Opens P.AI.">
+                    <HotkeyCapture
+                      value={settings.paiHotkey}
+                      defaultHotkey="Alt+Shift+Space"
+                      onCommit={(accel) => applyHotkey(accel, "pai")}
+                    />
+                  </PrefRow>
+                  <PrefRow title="Quick note shortcut" description="Starts a new note.">
+                    <HotkeyCapture
+                      value={settings.noteHotkey}
+                      defaultHotkey="Alt+Shift+N"
+                      onCommit={(accel) => applyHotkey(accel, "note")}
+                    />
                   </PrefRow>
                   <PrefRow title="Start with Windows" description="Starts in the background when you sign in.">
                     <Switch

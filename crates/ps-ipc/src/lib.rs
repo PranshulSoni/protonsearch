@@ -1248,6 +1248,12 @@ pub struct Settings {
     #[serde(default)]
     pub user_name: Option<String>,
     pub hotkey: String,
+    /// Opens P.AI directly (Settings > General).
+    #[serde(default = "default_pai_hotkey")]
+    pub pai_hotkey: String,
+    /// Opens the island on a new blank note.
+    #[serde(default = "default_note_hotkey")]
+    pub note_hotkey: String,
     pub theme: ThemeMode,
     pub density: Density,
     pub motion: MotionPreference,
@@ -1283,12 +1289,22 @@ fn default_result_limit() -> usize {
     30
 }
 
+pub fn default_pai_hotkey() -> String {
+    "Alt+Shift+Space".to_string()
+}
+
+pub fn default_note_hotkey() -> String {
+    "Alt+Shift+N".to_string()
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
             schema_version: DATA_SCHEMA_VERSION,
             user_name: None,
             hotkey: "Alt+Space".to_string(),
+            pai_hotkey: default_pai_hotkey(),
+            note_hotkey: default_note_hotkey(),
             theme: ThemeMode::System,
             density: Density::Comfortable,
             motion: MotionPreference::System,
@@ -1318,6 +1334,10 @@ pub struct SettingsPatch {
     pub user_name: Option<Option<String>>,
     #[serde(default)]
     pub hotkey: Option<String>,
+    #[serde(default)]
+    pub pai_hotkey: Option<String>,
+    #[serde(default)]
+    pub note_hotkey: Option<String>,
     #[serde(default)]
     pub theme: Option<ThemeMode>,
     #[serde(default)]
@@ -1359,6 +1379,12 @@ impl Settings {
         }
         if let Some(v) = &patch.hotkey {
             self.hotkey = v.clone();
+        }
+        if let Some(v) = &patch.pai_hotkey {
+            self.pai_hotkey = v.clone();
+        }
+        if let Some(v) = &patch.note_hotkey {
+            self.note_hotkey = v.clone();
         }
         if let Some(v) = patch.theme {
             self.theme = v;
