@@ -1026,6 +1026,51 @@ html[data-window="island"] #root {
       inset 0 -1.5px 2px rgba(255, 255, 255, 0.82) !important;
   }
 
+  /* Liquid glass button (21st.dev liquid-glass-button recipe): a clear lens with layered
+     inset light, the backdrop bent through #ps-liquid, a slight grow on hover. */
+  .ps-liquid-btn {
+    position: relative;
+    isolation: isolate;
+    background: rgba(255, 255, 255, 0.04);
+    box-shadow:
+      0 0 8px rgba(0, 0, 0, 0.03),
+      0 2px 6px rgba(0, 0, 0, 0.08),
+      inset 3px 3px 0.5px -3.5px rgba(255, 255, 255, 0.09),
+      inset -3px -3px 0.5px -3.5px rgba(255, 255, 255, 0.85),
+      inset 1px 1px 1px -0.5px rgba(255, 255, 255, 0.6),
+      inset -1px -1px 1px -0.5px rgba(255, 255, 255, 0.6),
+      inset 0 0 6px 6px rgba(255, 255, 255, 0.12),
+      inset 0 0 2px 2px rgba(255, 255, 255, 0.06),
+      0 0 12px rgba(0, 0, 0, 0.15);
+    transition: transform 0.3s, box-shadow 0.3s;
+  }
+  .ps-liquid-btn::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    backdrop-filter: url(#ps-liquid) saturate(150%);
+  }
+  .ps-liquid-btn:hover {
+    transform: scale(1.04);
+  }
+  .island-surface--light .ps-liquid-btn {
+    background: rgba(255, 255, 255, 0.6);
+    box-shadow:
+      0 0 6px rgba(0, 0, 0, 0.03),
+      0 2px 6px rgba(0, 0, 0, 0.08),
+      inset 3px 3px 0.5px -3px rgba(0, 0, 0, 0.25),
+      inset -3px -3px 0.5px -3px rgba(0, 0, 0, 0.2),
+      inset 1px 1px 1px -0.5px rgba(0, 0, 0, 0.15),
+      inset -1px -1px 1px -0.5px rgba(0, 0, 0, 0.15),
+      inset 0 0 6px 6px rgba(255, 255, 255, 0.5),
+      0 0 12px rgba(255, 255, 255, 0.15);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ps-liquid-btn:hover { transform: none; }
+  }
+
   /* The filter pill is also a liquid glass lens: the tabs behind it bend through #ps-liquid. */
   .ps-radio-pill::before {
     content: "";
