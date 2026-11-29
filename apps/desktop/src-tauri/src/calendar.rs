@@ -312,6 +312,19 @@ pub fn delete(data_dir: &Path, id: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Live check against the signed-in account: cargo test -p protonsearch-v2 live_google -- --ignored
+    #[test]
+    #[ignore]
+    fn live_google_lists_adds_and_deletes() {
+        let dir = ps_core::paths::v2_data_dir();
+        let now = "2026-11-29T00:00:00+05:30";
+        let listed = events(&dir, now, "2026-12-31T00:00:00+05:30").expect("list");
+        println!("events in range: {}", listed.len());
+        let made = add(&dir, &NewEvent { title: "ProtonSearch test".into(), start: "2026-12-31T10:00:00+05:30".into(), end: "2026-12-31T10:15:00+05:30".into(), all_day: false }).expect("add");
+        assert!(events(&dir, now, "2027-01-01T00:00:00+05:30").unwrap().iter().any(|e| e.id == made.id));
+        delete(&dir, &made.id).expect("delete");
+        println!("added and deleted test event ok");
+    }
 
     #[test]
     fn maps_timed_and_all_day_events_and_checks_inputs() {
