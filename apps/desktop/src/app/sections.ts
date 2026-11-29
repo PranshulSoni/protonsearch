@@ -7,7 +7,7 @@ export const SECTION_TITLES: Record<Section, string> = {
   home: "Home",
   indexes: "Search & Indexing",
   workflows: "Workflows",
-  todo: "To-do",
+  todo: "Reminders",
   preferences: "Settings",
   activity: "Activity",
 };
@@ -16,7 +16,7 @@ export const SECTION_EYEBROWS: Record<Section, string> = {
   home: "Your workspace / Home",
   indexes: "Your workspace / Search & Indexing",
   workflows: "Your workspace / Workflows",
-  todo: "Your workspace / To-do",
+  todo: "Your workspace / Reminders",
   preferences: "Your workspace / Settings",
   activity: "Your workspace / Activity",
 };

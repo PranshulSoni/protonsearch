@@ -236,7 +236,7 @@ export default function TodoView() {
 
   return (
     <div className="view">
-      <RouteHeading eyebrow={SECTION_EYEBROWS.todo}>To-do</RouteHeading>
+      <RouteHeading eyebrow={SECTION_EYEBROWS.todo}>Reminders</RouteHeading>
       <p className="todo-summary">
         <span className="todo-count">{activeCount}</span> active,{" "}
         <span className="todo-count">{completedCount}</span> done. Stored on this PC and shown in the Dynamic Island.

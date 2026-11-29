@@ -27,7 +27,7 @@ const NAV: NavItem[] = [
   { id: "home", label: "Home", icon: "home" },
   { id: "indexes", label: "Search & Indexing", icon: "search" },
   { id: "workflows", label: "Agentic workflows", icon: "workflows" },
-  { id: "todo", label: "To-do", icon: "todo" },
+  { id: "todo", label: "Reminders", icon: "todo" },
   { id: "preferences", label: "Settings", icon: "settings" },
 ];
 

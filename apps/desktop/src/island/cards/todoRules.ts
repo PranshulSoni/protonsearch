@@ -30,15 +30,33 @@ export function nowDateTimeLocal(): string {
   return `${isoDay(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** Reads `!high`, `!med`, `@today`, `@tomorrow` and `@YYYY-MM-DD` out of the add row. */
+/**
+ * Reads `!high`, `!med`, `@today`, `@tomorrow`, `@YYYY-MM-DD`, a time (`5pm`, `17:30`,
+ * `@9:15am`) and a repeat (`*daily`, `*weekdays`, `*weekly`, `*monthly`, `*yearly`)
+ * out of the add row.
+ */
 export function parseQuickTodoInput(
   raw: string,
   fallbackPriority: Priority,
   fallbackDue: string | undefined,
-): { title: string; priority: Priority; dueDate?: string } {
+): { title: string; priority: Priority; dueDate?: string; repeat?: Repeat } {
   let priority = fallbackPriority;
   let dueDate = fallbackDue;
+  let repeat: Repeat | undefined;
+  let time: string | undefined;
   let text = raw.trim();
+
+  text = text.replace(/\B\*(daily|weekdays|weekly|monthly|yearly)\b/gi, (_, r: string) => {
+    repeat = r.toLowerCase() as Repeat;
+    return "";
+  });
+  text = text.replace(/(?:^|\s)@?(\d{1,2})(?::(\d{2}))?\s*(am|pm)(?=\s|$)|(?:^|\s)@?([01]?\d|2[0-3]):([0-5]\d)(?=\s|$)/gi,
+    (_, h12: string, m12: string, ampm: string, h24: string, m24: string) => {
+      let hours = Number(h12 ?? h24);
+      if (ampm) hours = (hours % 12) + (ampm.toLowerCase() === "pm" ? 12 : 0);
+      time = `${pad(hours)}:${m12 ?? m24 ?? "00"}`;
+      return " ";
+    });
 
   text = text.replace(/\B!(high|med|medium|low)\b/gi, (_, p: string) => {
     const norm = p.toLowerCase();
@@ -54,7 +72,9 @@ export function parseQuickTodoInput(
     return "";
   });
 
-  return { title: text.replace(/\s{2,}/g, " ").trim(), priority, dueDate };
+  // A time without a day means today.
+  if (time) dueDate = `${(dueDate ?? todayIso()).slice(0, 10)}T${time}`;
+  return { title: text.replace(/\s{2,}/g, " ").trim(), priority, dueDate, repeat };
 }
 
 export function formatDueBadge(

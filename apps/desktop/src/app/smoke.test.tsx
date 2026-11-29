@@ -59,7 +59,7 @@ describe("desktop app shell smoke", () => {
       "Home",
       "Search & Indexing",
       "Agentic workflows",
-      "To-do",
+      "Reminders",
       "Settings",
     ]);
     expect(container.querySelector("#main h1")?.textContent).toMatch(
@@ -69,7 +69,7 @@ describe("desktop app shell smoke", () => {
     const routes: Array<{ navIndex: number; heading: string }> = [
       { navIndex: 1, heading: "Search & Indexing" },
       { navIndex: 2, heading: "Agentic workflows" },
-      { navIndex: 3, heading: "To-do" },
+      { navIndex: 3, heading: "Reminders" },
       { navIndex: 4, heading: "Settings" },
     ];
     for (const route of routes) {

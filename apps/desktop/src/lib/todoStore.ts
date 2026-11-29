@@ -134,10 +134,10 @@ export function useTodos() {
       return true;
     } catch (reason) { setError(String(reason)); return false; }
   }, [reload]);
-  const addTodo = useCallback(async (title: string, dueDate?: string, priority: "low" | "medium" | "high" = "medium") => {
+  const addTodo = useCallback(async (title: string, dueDate?: string, priority: "low" | "medium" | "high" = "medium", repeat: Repeat | null = null) => {
     if (!title.trim()) return false;
     return mutate([{ id: crypto.randomUUID(), title: title.trim(), completed: false,
-      createdAt: Date.now(), dueDate, priority }]);
+      createdAt: Date.now(), dueDate, priority, repeat: dueDate ? repeat : null }]);
   }, [mutate]);
   const updateTodo = useCallback((id: string, patch: Partial<TodoItem>) => {
     const item = todos.find((task) => task.id === id);

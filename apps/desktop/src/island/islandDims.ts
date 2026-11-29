@@ -118,7 +118,7 @@ export const ISLAND_CARD_LABEL: Record<IslandCardId, string> = {
   controls: "Quick Settings",
   browser: "Browser",
   git: "Git",
-  bell: "To-do",
+  bell: "Reminders",
   weather: "Weather",
   proton: "P.AI",
 };
