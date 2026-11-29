@@ -94,6 +94,14 @@ type Bridge = {
   setBluetooth(enabled: boolean): Promise<void>;
   connectWifi(ssid: string): Promise<void>;
   openSettings(page: string): Promise<void>;
+  /** Any Windows Settings page by its ms-settings name, e.g. "display" or "colors". */
+  openSettingsUri(page: string): Promise<void>;
+  setDarkMode(on: boolean): Promise<void>;
+  /** MP3 (base64) of `text` in an Azure neural voice; fails when no key is set up. */
+  ttsSpeak(text: string, voice: string): Promise<string>;
+  ttsStatus(): Promise<{ configured: boolean; region: string | null }>;
+  ttsKeySave(region: string, key: string): Promise<{ configured: boolean; region: string | null }>;
+  setResolution(width: number, height: number): Promise<void>;
   /** `positionMs` is the target of a "seek". */
   mediaCommand(action: string, positionMs?: number): Promise<void>;
   setClipboardPinned(id: string, pinned: boolean): Promise<void>;
@@ -137,6 +145,12 @@ const tauriBridge: Bridge = {
   setBluetooth: (enabled) => invoke<void>("control_set_bluetooth", { enabled }),
   connectWifi: (ssid) => invoke<void>("control_connect_wifi", { ssid }),
   openSettings: (page) => invoke<void>("control_open_settings", { page }),
+  openSettingsUri: (page) => invoke<void>("system_open_settings_uri", { page }),
+  setDarkMode: (on) => invoke<void>("system_set_dark_mode", { on }),
+  ttsSpeak: (text, voice) => invoke<string>("tts_speak", { text, voice }),
+  ttsStatus: () => invoke("tts_status"),
+  ttsKeySave: (region, key) => invoke("tts_key_save", { region, key }),
+  setResolution: (width, height) => invoke<void>("system_set_resolution", { width, height }),
   mediaCommand: (action, positionMs) =>
     invoke<void>("control_media", { action, positionMs: positionMs ?? null }),
   setClipboardPinned: (id, pinned) => invoke<void>("clipboard_set_pinned", { id, pinned }),

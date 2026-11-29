@@ -21,6 +21,9 @@ pub struct TodoItem {
     pub pinned: bool,
     pub position: i64,
     pub association: Option<String>,
+    /// Reminder repeat rule: daily | weekdays | weekly | monthly | yearly.
+    #[serde(default)]
+    pub repeat: Option<String>,
 }
 
 pub struct TodoStore(Connection);
@@ -60,6 +63,9 @@ impl TodoStore {
         }
         if item.priority.as_deref().is_some_and(|value| !matches!(value, "low" | "medium" | "high")) {
             bail!("Unknown task priority");
+        }
+        if item.repeat.as_deref().is_some_and(|value| !matches!(value, "daily" | "weekdays" | "weekly" | "monthly" | "yearly")) {
+            bail!("Unknown reminder repeat");
         }
         let payload = serde_json::to_string(item)?;
         self.0.execute(
@@ -113,7 +119,7 @@ mod tests {
             id: "persisted-task".into(), title: "Read notes".into(), completed: false,
             created_at: 1, updated_at: 1, completed_at: None, notes: None,
             due_date: None, timezone: None, priority: Some("medium".into()),
-            pinned: false, position: 0, association: None,
+            pinned: false, position: 0, association: None, repeat: Some("weekly".into()),
         };
         store.save(&item).unwrap();
         drop(store);

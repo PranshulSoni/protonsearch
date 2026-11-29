@@ -6,6 +6,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod tts;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -1687,6 +1688,126 @@ async fn control_connect_wifi(ssid: String) -> Result<(), String> {
     .await?
 }
 
+/// Natural P.AI voice: MP3 (base64) from Azure Speech (see tts.rs).
+#[tauri::command]
+async fn tts_speak(state: tauri::State<'_, AppState>, text: String, voice: String) -> Result<String, String> {
+    let data_dir = state.data_dir.clone();
+    run_blocking(move || tts::synthesize(&data_dir, &text, &voice)).await?
+}
+
+#[tauri::command]
+fn tts_status(state: tauri::State<'_, AppState>) -> tts::VoiceStatus {
+    tts::status(&state.data_dir)
+}
+
+#[tauri::command]
+fn tts_key_save(state: tauri::State<'_, AppState>, region: String, key: String) -> Result<tts::VoiceStatus, String> {
+    tts::save(&state.data_dir, &region, &key)
+}
+
+/// Opens any Windows Settings page by its ms-settings name (P.AI), e.g. "display", "colors".
+#[tauri::command]
+fn system_open_settings_uri(page: String) -> Result<(), String> {
+    let page = page.trim().trim_start_matches("ms-settings:").to_ascii_lowercase();
+    if page.is_empty() || page.len() > 64 || !page.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Err("Unknown settings page.".into());
+    }
+    std::process::Command::new("explorer.exe")
+        .arg(format!("ms-settings:{page}"))
+        .spawn()
+        .map(|_| ())
+        .map_err(|_| "Couldn't open Windows settings.".into())
+}
+
+/// Turns Windows dark mode on or off for apps and the system (Settings > Colors).
+#[tauri::command]
+async fn system_set_dark_mode(on: bool) -> Result<(), String> {
+    run_blocking(move || {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            let light = if on { "0" } else { "1" };
+            for name in ["AppsUseLightTheme", "SystemUsesLightTheme"] {
+                let status = std::process::Command::new("reg")
+                    .args([
+                        "add",
+                        r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                        "/v",
+                        name,
+                        "/t",
+                        "REG_DWORD",
+                        "/d",
+                        light,
+                        "/f",
+                    ])
+                    .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+                    .status()
+                    .map_err(|_| "Couldn't change the Windows theme.".to_string())?;
+                if !status.success() {
+                    return Err("Couldn't change the Windows theme.".to_string());
+                }
+            }
+            // Tell open windows and the taskbar to repaint in the new theme.
+            unsafe {
+                use windows::core::w;
+                use windows::Win32::Foundation::{LPARAM, WPARAM};
+                use windows::Win32::UI::WindowsAndMessaging::{SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_SETTINGCHANGE};
+                let _ = SendMessageTimeoutW(
+                    HWND_BROADCAST,
+                    WM_SETTINGCHANGE,
+                    WPARAM(0),
+                    LPARAM(w!("ImmersiveColorSet").as_ptr() as isize),
+                    SMTO_ABORTIFHUNG,
+                    1000,
+                    None,
+                );
+            }
+        }
+        Ok(())
+    })
+    .await?
+}
+
+/// Changes the primary display resolution to a mode the display supports.
+#[tauri::command]
+async fn system_set_resolution(width: u32, height: u32) -> Result<(), String> {
+    run_blocking(move || {
+        #[cfg(windows)]
+        unsafe {
+            use windows::core::PCWSTR;
+            use windows::Win32::Graphics::Gdi::{
+                ChangeDisplaySettingsW, EnumDisplaySettingsW, CDS_UPDATEREGISTRY, DEVMODEW, DISP_CHANGE_SUCCESSFUL,
+                DM_PELSHEIGHT, DM_PELSWIDTH, ENUM_CURRENT_SETTINGS, ENUM_DISPLAY_SETTINGS_MODE,
+            };
+            let mut supported = false;
+            let mut mode = DEVMODEW { dmSize: std::mem::size_of::<DEVMODEW>() as u16, ..Default::default() };
+            let mut index = 0;
+            while EnumDisplaySettingsW(PCWSTR::null(), ENUM_DISPLAY_SETTINGS_MODE(index), &mut mode).as_bool() {
+                if mode.dmPelsWidth == width && mode.dmPelsHeight == height {
+                    supported = true;
+                    break;
+                }
+                index += 1;
+            }
+            if !supported {
+                return Err(format!("This display doesn't support {width}×{height}."));
+            }
+            let mut current = DEVMODEW { dmSize: std::mem::size_of::<DEVMODEW>() as u16, ..Default::default() };
+            if !EnumDisplaySettingsW(PCWSTR::null(), ENUM_CURRENT_SETTINGS, &mut current).as_bool() {
+                return Err("Couldn't read the display settings.".into());
+            }
+            current.dmPelsWidth = width;
+            current.dmPelsHeight = height;
+            current.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT;
+            if ChangeDisplaySettingsW(Some(&current), CDS_UPDATEREGISTRY) != DISP_CHANGE_SUCCESSFUL {
+                return Err("Windows refused that resolution.".into());
+            }
+        }
+        Ok(())
+    })
+    .await?
+}
+
 #[tauri::command]
 async fn control_open_settings(page: String) -> Result<(), String> {
     let page = settings_page_from_id(&page).ok_or_else(|| "Unknown settings page.".to_string())?;
@@ -2203,6 +2324,12 @@ dispatch_window_action(app, show_primary_launcher);
             control_set_bluetooth,
             control_connect_wifi,
             control_open_settings,
+            tts_speak,
+            tts_status,
+            tts_key_save,
+            system_open_settings_uri,
+            system_set_dark_mode,
+            system_set_resolution,
             control_set_volume,
             control_set_muted,
             control_set_brightness,

@@ -101,6 +101,8 @@ export default function IslandView() {
   const [paiWidth, setPaiWidth] = useState<number | null>(null);
   // Alt+Shift+Space: a small island with only P.AI's voice mode (no page dots).
   const [paiMini, setPaiMini] = useState(false);
+  // Bumped each time the voice island opens, so P.AI starts a fresh conversation.
+  const [paiSession, setPaiSession] = useState(0);
   const pendingPaiRef = useRef<PaiAction | null>(null);
   const visibilityRef = useRef("shown");
   const renders = (window as unknown as { __islandRenders?: number });
@@ -196,7 +198,7 @@ export default function IslandView() {
   const measured = natural[activeCard];
   const fitted =
     activeCard !== "search" && measured != null
-      ? Math.max(paiMini ? 100 : 140, Math.min(MAX_ISLAND_HEIGHT, measured + (paiMini ? 2 : 33))) // 33 = dots footer + borders
+      ? Math.max(paiMini ? 100 : 140, Math.min(MAX_ISLAND_HEIGHT, measured + (paiMini ? 14 : 33))) // 33 = dots footer + borders
       : null;
   const paiSize = paiMini ? 360 : paiWidth;
   const sized = activeCard === "proton" && paiSize ? { ...dims, width: Math.min(paiSize, dims.width) } : dims;
@@ -301,6 +303,7 @@ export default function IslandView() {
       const card = (action.card === "pai" ? "proton" : action.card) as IslandCardId;
       if (action.mini === true) {
         setPaiMini(true);
+        setPaiSession((n) => n + 1);
         setActiveCard("proton");
         setCompact(false);
         return;
@@ -707,7 +710,7 @@ export default function IslandView() {
       case "weather":
         return <MemoWeatherCard />;
       case "proton":
-        return <MemoProtonCard onWidth={setPaiWidth} />;
+        return <MemoProtonCard key={paiSession} onWidth={setPaiWidth} />;
       case "media":
         return (
           <MemoMediaCard

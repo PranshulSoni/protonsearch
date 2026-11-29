@@ -14,6 +14,7 @@ import { normalizeIslandSettings } from "../islandLogic";
 import { SECTION_EYEBROWS, type Section } from "../sections";
 import { RouteHeading, SegmentedControl, StateNotice, Switch } from "../ui";
 import IntegrationsSettings from "./IntegrationsSettings";
+import PaiVoiceSettings from "./PaiVoiceSettings";
 import IslandCardsSettings from "./IslandSettingsView";
 import { PrefRow } from "./PrefRow";
 import "./settings.css";
@@ -265,6 +266,7 @@ export default function PreferencesView({ onNavigate }: { onNavigate: (section: 
                   </PrefRow>
                 </div>
               </div>
+              <PaiVoiceSettings onStatus={flash} />
               <div className="prefs-group">
                 <h3 className="prefs-group-title">Updates</h3>
                 <div className="prefs-rows">

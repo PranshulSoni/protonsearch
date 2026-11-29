@@ -1,4 +1,12 @@
 export type Priority = "low" | "medium" | "high";
+export type Repeat = "daily" | "weekdays" | "weekly" | "monthly" | "yearly";
+export const REPEAT_LABEL: Record<Repeat, string> = {
+  daily: "Every day",
+  weekdays: "Every weekday",
+  weekly: "Every week",
+  monthly: "Every month",
+  yearly: "Every year",
+};
 
 export const PRIORITY_ORDER: Record<Priority, number> = { high: 0, medium: 1, low: 2 };
 export const NEXT_PRIORITY: Record<Priority, Priority> = { low: "medium", medium: "high", high: "low" };
@@ -65,4 +73,25 @@ export function formatDueBadge(
     return { label: `Overdue · ${datePart.slice(5)}${timeSuffix}`, overdue: true, isToday: false };
   }
   return { label: `${datePart.slice(5)}${timeSuffix}`, overdue: false, isToday: false };
+}
+
+/** "YYYY-MM-DD" or "YYYY-MM-DDTHH:mm" as a local Date (all-day reminders fire at 09:00). */
+export function dueAt(due: string): Date {
+  const [y, m, d] = due.slice(0, 10).split("-").map(Number);
+  const [hh, mm] = due.length > 10 ? due.slice(11, 16).split(":").map(Number) : [9, 0];
+  return new Date(y, m - 1, d, hh, mm);
+}
+
+/** The next due after `due` (and after now) for a repeating reminder, in the same format. */
+export function nextOccurrence(due: string, repeat: Repeat, now = new Date()): string {
+  const at = dueAt(due);
+  do {
+    if (repeat === "daily") at.setDate(at.getDate() + 1);
+    else if (repeat === "weekly") at.setDate(at.getDate() + 7);
+    else if (repeat === "monthly") at.setMonth(at.getMonth() + 1);
+    else if (repeat === "yearly") at.setFullYear(at.getFullYear() + 1);
+    else do at.setDate(at.getDate() + 1); while (at.getDay() === 0 || at.getDay() === 6);
+  } while (at <= now);
+  const day = isoDay(at);
+  return due.length > 10 ? `${day}T${pad(at.getHours())}:${pad(at.getMinutes())}` : day;
 }

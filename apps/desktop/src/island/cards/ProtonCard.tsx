@@ -3,6 +3,7 @@ import { Volume2, VolumeX } from "lucide-react";
 import { api } from "../../bridge/api";
 import { buildAgentRunRequest, createAgentRunId } from "../../app/agentRun";
 import { describePai, parsePai, runPaiActions, type PaiAction } from "../../app/paiActions";
+import { plainSpeech, speak, stopSpeaking } from "../../lib/paiVoice";
 
 /**
  * P.AI: the voice assistant that runs the app. It listens as soon as the card opens, sends
@@ -273,30 +274,12 @@ function makeRecognizer(): Recognizer | null {
   return Ctor ? new Ctor() : null;
 }
 
-/** Markdown and links out, so the reply reads naturally aloud. */
-const plain = (text: string) =>
-  text.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1").replace(/[*_`#>|]/g, "").replace(/\s+/g, " ").trim();
-
-function speak(text: string, onWord: (spoken: string) => void, onEnd: () => void) {
-  const synth = window.speechSynthesis;
-  const words = plain(text).slice(0, 600);
-  if (!synth || !words) return onEnd();
-  synth.cancel();
-  const utterance = new SpeechSynthesisUtterance(words);
-  const lang = navigator.language || "en-US";
-  const voices = synth.getVoices().filter((voice) => voice.lang.startsWith(lang.slice(0, 2)));
-  utterance.voice = voices.find((voice) => /natural|online/i.test(voice.name)) ?? voices[0] ?? null;
-  // Captions follow the voice word by word, like Siri's.
-  utterance.onboundary = (event) => {
-    const end = words.indexOf(" ", event.charIndex + 1);
-    onWord(words.slice(0, end < 0 ? undefined : end));
-  };
-  utterance.onend = () => {
-    onWord(words);
-    onEnd();
-  };
-  utterance.onerror = utterance.onend;
-  synth.speak(utterance);
+/** "Sat 2026-11-29 14:05": lets the agent turn "today" or "Friday" into real dates. */
+function localNow(): string {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const day = d.toLocaleDateString("en-US", { weekday: "short" });
+  return `${day} ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 /** Polls the agent task until it ends; resolves with its answer. */
@@ -343,7 +326,7 @@ export function ProtonCard({ onWidth }: { onWidth?: (width: number) => void }) {
       // Follow-ups continue the same thread, so P.AI remembers the conversation.
       // No extended thinking: a spoken assistant has to answer quickly.
       // "P.AI:" tells the agent this is the voice assistant: act at once, delegate slow work.
-      await api.agentStart(buildAgentRunRequest(runId, "P.AI: " + prompt, null, "off"), threadRef.current);
+      await api.agentStart(buildAgentRunRequest(runId, `P.AI (now ${localNow()}): ${prompt}`, null, "off"), threadRef.current);
       threadRef.current ??= runId;
       const { speech, actions } = parsePai(await waitForAnswer(runId, () => aliveRef.current, setStep));
       setDone(actions);
@@ -353,10 +336,10 @@ export function ProtonCard({ onWidth }: { onWidth?: (width: number) => void }) {
       if (voiceRef.current && speech) {
         setCaption("");
         setPhase("speaking");
-        speak(speech, (spoken) => aliveRef.current && setCaption(spoken), () => aliveRef.current && setPhase("idle"));
+        void speak(speech, (spoken) => aliveRef.current && setCaption(spoken), listenAgain);
       } else {
-        setCaption(plain(speech));
-        setPhase("idle");
+        setCaption(plainSpeech(speech));
+        listenAgain();
       }
     } catch (reason) {
       if (!aliveRef.current) return;
@@ -367,10 +350,10 @@ export function ProtonCard({ onWidth }: { onWidth?: (width: number) => void }) {
       if (voiceRef.current) {
         setCaption("");
         setPhase("speaking");
-        speak(sorry, (spoken) => aliveRef.current && setCaption(spoken), () => aliveRef.current && setPhase("idle"));
+        void speak(sorry, (spoken) => aliveRef.current && setCaption(spoken), listenAgain);
       } else {
         setCaption(sorry);
-        setPhase("idle");
+        listenAgain();
       }
     } finally {
       setStep("");
@@ -378,16 +361,19 @@ export function ProtonCard({ onWidth }: { onWidth?: (width: number) => void }) {
   };
   const askRef = useRef(ask);
   askRef.current = ask;
+  // A conversation: once P.AI has answered it listens again; silence ends it.
+  const listenAgain = () => {
+    if (!aliveRef.current) return;
+    setPhase("idle");
+    window.setTimeout(() => aliveRef.current && listenRef.current(), 250);
+  };
 
   const listen = () => {
-    window.speechSynthesis?.cancel();
+    stopSpeaking();
     recognizerRef.current?.abort();
     const recognizer = makeRecognizer();
     recognizerRef.current = recognizer;
     setError(null);
-    setDone([]);
-    setCaption("");
-    setFromPai(false);
     if (!recognizer) {
       setError("Voice input isn't available on this PC.");
       return;
@@ -398,6 +384,9 @@ export function ProtonCard({ onWidth }: { onWidth?: (width: number) => void }) {
     recognizer.continuous = false;
     recognizer.onresult = (event) => {
       const text = Array.from(event.results, (result) => result[0].transcript).join("");
+      // P.AI's last answer stays up until you start talking.
+      setFromPai(false);
+      setDone([]);
       setCaption(text);
       if (event.results[event.results.length - 1]?.isFinal) final = text;
     };
@@ -455,7 +444,7 @@ export function ProtonCard({ onWidth }: { onWidth?: (width: number) => void }) {
             const next = !voice;
             setVoice(next);
             localStorage.setItem(VOICE_KEY, next ? "on" : "off");
-            if (!next) window.speechSynthesis?.cancel();
+            if (!next) stopSpeaking();
           }}
           aria-pressed={voice}
           aria-label="Spoken replies"
@@ -486,7 +475,7 @@ export function ProtonCard({ onWidth }: { onWidth?: (width: number) => void }) {
           {error}
         </p>
       ) : null}
-      {phase === "thinking" || (caption && phase !== "idle" && !fromPai) ? (
+      {phase === "thinking" || (caption && phase === "listening") ? (
         <p className="text-center text-[12px] text-fg-3">{hint}</p>
       ) : null}
       {done.length ? (

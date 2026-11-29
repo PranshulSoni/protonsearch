@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isTauriRuntime } from "../bridge/api";
+import { nextOccurrence, type Repeat } from "../island/cards/todoRules";
 
 export interface TodoItem {
   id: string;
@@ -17,6 +18,7 @@ export interface TodoItem {
   pinned?: boolean;
   position?: number;
   association?: string | null;
+  repeat?: Repeat | null;
 }
 const STORAGE_KEY = "protonsearch_todos_v2";
 const BROADCAST_EVENT = "protonsearch:todos-changed";
@@ -39,13 +41,50 @@ function payload(item: TodoItem) {
     dueDate: item.dueDate ?? null, timezone: item.timezone ?? null,
     priority: item.priority ?? null, pinned: item.pinned ?? false,
     position: item.position ?? -item.createdAt, association: item.association ?? null,
+    repeat: item.repeat ?? null,
   };
 }
-/** Adds one to-do outside the hook (P.AI); open to-do views refresh from the change event. */
-export async function addTodoNow(title: string, dueDate: string | null = null): Promise<void> {
-  const item: TodoItem = { id: crypto.randomUUID(), title, completed: false, createdAt: Date.now(), dueDate, priority: "medium" };
+async function listTodos(): Promise<TodoItem[]> {
+  return isTauriRuntime() ? invoke<TodoItem[]>("todos_list") : getStoredTodos();
+}
+
+/** Saves one reminder outside the hook (P.AI, alerts); open views refresh from the change event. */
+export async function saveTodoNow(item: TodoItem): Promise<void> {
   if (isTauriRuntime()) await invoke("todos_save", { item: payload(item) });
-  else saveStoredTodos([...getStoredTodos(), item]);
+  else saveStoredTodos([...getStoredTodos().filter((todo) => todo.id !== item.id), item]);
+}
+
+/**
+ * Adds a reminder, or updates the open one with the same title (so P.AI can add a
+ * time it asked for afterwards). Fields left undefined keep their value.
+ */
+export async function upsertReminder(fields: {
+  title: string;
+  dueDate?: string | null;
+  priority?: TodoItem["priority"];
+  repeat?: Repeat | null;
+  notes?: string | null;
+}): Promise<void> {
+  const existing = (await listTodos()).find(
+    (todo) => !todo.completed && todo.title.trim().toLowerCase() === fields.title.trim().toLowerCase(),
+  );
+  const defined = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
+  await saveTodoNow(
+    existing
+      ? { ...existing, ...defined, updatedAt: Date.now() }
+      : { id: crypto.randomUUID(), completed: false, createdAt: Date.now(), priority: "medium", ...defined, title: fields.title.trim() },
+  );
+}
+
+/**
+ * Marks a reminder done. A repeating one with a due date moves to its next
+ * occurrence instead and stays open.
+ */
+export function completed(item: TodoItem): TodoItem {
+  if (item.repeat && item.dueDate) {
+    return { ...item, completed: false, completedAt: null, dueDate: nextOccurrence(item.dueDate, item.repeat), updatedAt: Date.now() };
+  }
+  return { ...item, completed: true, completedAt: Date.now(), updatedAt: Date.now() };
 }
 export function useTodos() {
   const [todos, setTodos] = useState<TodoItem[]>([]);
@@ -106,7 +145,9 @@ export function useTodos() {
   }, [todos, mutate]);
   const toggleTodo = useCallback((id: string) => {
     const item = todos.find((task) => task.id === id);
-    if (item) updateTodo(id, { completed: !item.completed, completedAt: item.completed ? null : Date.now() });
+    if (!item) return;
+    if (item.completed) updateTodo(id, { completed: false, completedAt: null });
+    else void mutate([completed(item)]);
   }, [todos, updateTodo]);
   const deleteTodo = useCallback((id: string) => {
     void mutate([], [id]);

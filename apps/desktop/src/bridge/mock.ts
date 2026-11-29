@@ -553,6 +553,18 @@ export const mockBridge = {
   async setBluetooth(): Promise<void> {},
   async connectWifi(): Promise<void> {},
   async openSettings(): Promise<void> {},
+  async openSettingsUri(): Promise<void> {},
+  async setDarkMode(): Promise<void> {},
+  async ttsSpeak(): Promise<string> {
+    throw new Error("No natural voice in the browser preview.");
+  },
+  async ttsStatus() {
+    return { configured: false, region: null };
+  },
+  async ttsKeySave(region: string, key: string) {
+    return { configured: Boolean(key), region: key ? region : null };
+  },
+  async setResolution(): Promise<void> {},
   async mediaCommand(): Promise<void> {},
   async setClipboardPinned(): Promise<void> {},
   async gitBranchCommits(): Promise<SearchResult[]> {

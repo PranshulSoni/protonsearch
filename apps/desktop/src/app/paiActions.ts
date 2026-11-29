@@ -4,7 +4,7 @@
 
 import { api, isTauriRuntime } from "../bridge/api";
 import type { IndexCommand } from "../bridge/types";
-import { addTodoNow } from "../lib/todoStore";
+import { upsertReminder } from "../lib/todoStore";
 import { buildAgentRunRequest, createAgentRunId } from "./agentRun";
 
 export interface PaiAction {
@@ -57,7 +57,14 @@ export function describePai(action: PaiAction): string {
     case "index":
       return "Index: " + v("command");
     case "todo":
-      return "Add to-do “" + v("title") + "”";
+    case "reminder":
+      return "Reminder “" + v("title") + "”" + (action.due ? " · " + v("due") + (action.time ? " " + v("time") : "") : "");
+    case "dark_mode":
+      return "Dark mode " + (action.on === false ? "off" : "on");
+    case "resolution":
+      return "Resolution " + v("width") + "×" + v("height");
+    case "settings_page":
+      return "Settings: " + v("page");
     case "hide":
       return "Hide the island";
     case "agent":
@@ -141,11 +148,26 @@ export async function runPaiAction(action: PaiAction): Promise<void> {
       const command = oneOf(action.command, ["refresh", "pause", "resume"]);
       return command ? api.indexCommand(command as IndexCommand) : undefined;
     }
-    case "todo": {
+    case "todo":
+    case "reminder": {
       const title = String(action.title ?? "").trim();
-      const due = /^\d{4}-\d{2}-\d{2}$/.test(String(action.due)) ? String(action.due) : null;
-      return title ? addTodoNow(title, due) : undefined;
+      if (!title) return;
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(String(action.due)) ? String(action.due) : undefined;
+      const time = /^\d{2}:\d{2}$/.test(String(action.time)) ? String(action.time) : undefined;
+      return upsertReminder({
+        title,
+        dueDate: day ? (time ? `${day}T${time}` : day) : undefined,
+        priority: (oneOf(action.priority, ["low", "medium", "high"]) as "low" | "medium" | "high" | null) ?? undefined,
+        repeat: (oneOf(action.repeat, ["daily", "weekdays", "weekly", "monthly", "yearly"]) as never) ?? undefined,
+        notes: typeof action.notes === "string" ? action.notes : undefined,
+      });
     }
+    case "dark_mode":
+      return api.setDarkMode(action.on !== false);
+    case "resolution":
+      return api.setResolution(Math.round(Number(action.width)), Math.round(Number(action.height)));
+    case "settings_page":
+      return api.openSettingsUri(String(action.page ?? ""));
     case "agent": {
       // A new Agents-tab agent; several lines start several agents.
       const prompt = String(action.prompt ?? "").trim();
