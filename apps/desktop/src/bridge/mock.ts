@@ -78,7 +78,7 @@ let settings: Settings = {
         { id: "bell", enabled: true },
         // ?allcards=1 adds the newer cards for visual QA (tests expect the eight above).
         ...(params.get("allcards") === "1"
-          ? [{ id: "weather" as const, enabled: true }, { id: "proton" as const, enabled: true }]
+          ? [{ id: "weather" as const, enabled: true }, { id: "proton" as const, enabled: true }, { id: "notes" as const, enabled: true }]
           : []),
       ],
       defaultCard: "search",

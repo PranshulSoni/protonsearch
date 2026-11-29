@@ -7,6 +7,9 @@
 @source "../island";
 @source "../components/ui";
 
+/* `dark:` follows the island's own theme (dark unless .island-surface--light), not Windows'. */
+@custom-variant dark (&:where(.island-surface:not(.island-surface--light) *));
+
 /*
  * Island-only styles. IslandView is the only importer (App lazy-loads it), so
  * Tailwind's preflight never reaches the launcher or main window. Dark by default;

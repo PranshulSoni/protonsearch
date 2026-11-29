@@ -23,6 +23,7 @@ const CARD_ICON: Record<IslandCardId, IslandIconName> = {
   git: "git",
   bell: "bell",
   weather: "brightness",
+  notes: "clipboard",
   proton: "agent",
 };
 

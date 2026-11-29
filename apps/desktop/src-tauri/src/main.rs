@@ -2045,6 +2045,34 @@ async fn todos_delete(app: AppHandle, state: tauri::State<'_, AppState>, id: Str
 }
 
 #[tauri::command]
+async fn notes_list(state: tauri::State<'_, AppState>) -> Result<Vec<ps_core::note::NoteItem>, String> {
+    let path = state.data_dir.join("index.db");
+    run_blocking(move || ps_core::note::NoteStore::open(&path)?.list())
+        .await?
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn notes_save(app: AppHandle, state: tauri::State<'_, AppState>, item: ps_core::note::NoteItem) -> Result<(), String> {
+    let path = state.data_dir.join("index.db");
+    run_blocking(move || ps_core::note::NoteStore::open(&path)?.save(&item))
+        .await?
+        .map_err(|error| error.to_string())?;
+    let _ = app.emit("notes:changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+async fn notes_delete(app: AppHandle, state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    let path = state.data_dir.join("index.db");
+    run_blocking(move || ps_core::note::NoteStore::open(&path)?.delete(&id))
+        .await?
+        .map_err(|error| error.to_string())?;
+    let _ = app.emit("notes:changed", ());
+    Ok(())
+}
+
+#[tauri::command]
 fn agent_tasks(state: tauri::State<'_, AppState>, limit: Option<usize>) -> Vec<ps_agent::AgentTask> {
     state.agent_tasks.tasks(limit.unwrap_or(50).min(200))
 }
@@ -2308,6 +2336,9 @@ dispatch_window_action(app, show_primary_launcher);
             todos_import,
             todos_save,
             todos_delete,
+            notes_list,
+            notes_save,
+            notes_delete,
             agent_task_tree,
             agent_task,
             agent_permissions,

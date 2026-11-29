@@ -295,6 +295,7 @@ export type IslandCardId =
   | "git"
   | "bell"
   | "weather"
+  | "notes"
   | "proton";
 
 export interface IslandCardConfig {

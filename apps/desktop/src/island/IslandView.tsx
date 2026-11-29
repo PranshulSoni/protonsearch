@@ -1,4 +1,5 @@
 import { WeatherCard } from "./cards/WeatherCard";
+import { NotesCard } from "./cards/NotesCard";
 import { ProtonCard } from "./cards/ProtonCard";
 import { ReminderAlert, useReminderAlerts } from "./cards/ReminderAlert";
 import type { TodoItem } from "../lib/todoStore";
@@ -47,6 +48,7 @@ const MemoMediaCard = memo(MediaCard);
 const MemoControlsCard = memo(ControlsCard);
 const MemoTodoCard = memo(TodoCard);
 const MemoWeatherCard = memo(WeatherCard);
+const MemoNotesCard = memo(NotesCard);
 const MemoProtonCard = memo(ProtonCard);
 
 /**
@@ -736,6 +738,8 @@ export default function IslandView() {
         );
       case "weather":
         return <MemoWeatherCard />;
+      case "notes":
+        return <MemoNotesCard />;
       case "proton":
         return <MemoProtonCard key={paiSession} mini={paiMini} onWidth={setPaiWidth} />;
       case "media":

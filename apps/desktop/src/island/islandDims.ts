@@ -25,6 +25,7 @@ const NOMINAL_WIDTH: Record<IslandCardId, number> = {
   git: 505,
   bell: 500,
   weather: 500,
+  notes: 500,
   proton: 520,
 };
 
@@ -42,6 +43,7 @@ const HEIGHTS: Record<IslandCardView, number> = {
   git: 355,
   bell: 460,
   weather: 258,
+  notes: 300,
   proton: 290,
 };
 
@@ -120,6 +122,7 @@ export const ISLAND_CARD_LABEL: Record<IslandCardId, string> = {
   git: "Git",
   bell: "Reminders",
   weather: "Weather",
+  notes: "Notes",
   proton: "P.AI",
 };
 
