@@ -44,7 +44,7 @@ function payload(item: TodoItem) {
     repeat: item.repeat ?? null,
   };
 }
-async function listTodos(): Promise<TodoItem[]> {
+export async function listTodos(): Promise<TodoItem[]> {
   return isTauriRuntime() ? invoke<TodoItem[]>("todos_list") : getStoredTodos();
 }
 

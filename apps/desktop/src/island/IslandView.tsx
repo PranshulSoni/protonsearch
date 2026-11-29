@@ -1,5 +1,7 @@
 import { WeatherCard } from "./cards/WeatherCard";
 import { ProtonCard } from "./cards/ProtonCard";
+import { ReminderAlert, useReminderAlerts } from "./cards/ReminderAlert";
+import type { TodoItem } from "../lib/todoStore";
 import { onPai, PAI_ISLAND_EVENT, type PaiAction } from "../app/paiActions";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -103,6 +105,8 @@ export default function IslandView() {
   const [paiMini, setPaiMini] = useState(false);
   // Bumped each time the voice island opens, so P.AI starts a fresh conversation.
   const [paiSession, setPaiSession] = useState(0);
+  // Alert state: a due reminder shown as a short, wide pill instead of a card.
+  const [alertItem, setAlertItem] = useState<TodoItem | null>(null);
   const pendingPaiRef = useRef<PaiAction | null>(null);
   const visibilityRef = useRef("shown");
   const renders = (window as unknown as { __islandRenders?: number });
@@ -202,7 +206,11 @@ export default function IslandView() {
       : null;
   const paiSize = paiMini ? 360 : paiWidth;
   const sized = activeCard === "proton" && paiSize ? { ...dims, width: Math.min(paiSize, dims.width) } : dims;
-  const surfaceDims = fitted == null ? sized : { ...sized, height: fitted };
+  const surfaceDims = alertItem
+    ? { ...dims, width: Math.min(440, dims.width), height: 72, radius: 36 }
+    : fitted == null
+      ? sized
+      : { ...sized, height: fitted };
   useLayoutEffect(() => {
     const slot = surfaceRef.current?.querySelector<HTMLElement>(`.island-card-slot[data-card="${activeCard}"]`);
     if (!slot || activeCard === "search") return;
@@ -299,6 +307,11 @@ export default function IslandView() {
   // P.AI island actions arrive from any window (paiActions.ts broadcasts them).
   const applyPai = (action: PaiAction) => {
     if (action.do === "hide") return hideRef.current();
+    if (action.do === "alert") {
+      setAlertItem(action.item as TodoItem);
+      setCompact(false);
+      return;
+    }
     if (action.do === "card") {
       const card = (action.card === "pai" ? "proton" : action.card) as IslandCardId;
       if (action.mini === true) {
@@ -322,6 +335,13 @@ export default function IslandView() {
     setActiveCard("search");
     setCompact(false);
   };
+  // A due reminder pops the island open in its alert state (summoning it if hidden).
+  useReminderAlerts((item) => {
+    const action: PaiAction = { do: "alert", item };
+    if (visibilityRef.current !== "hidden") return applyPaiRef.current(action);
+    pendingPaiRef.current = action;
+    void api.showIsland().catch(() => undefined);
+  });
   const paiMiniRef = useRef(paiMini);
   paiMiniRef.current = paiMini;
   const applyPaiRef = useRef(applyPai);
@@ -355,6 +375,7 @@ export default function IslandView() {
     (card: IslandCardId, nextVariant: IslandVariant = "default") => {
       if (!cards.includes(card)) return;
       setPaiMini(false);
+      setAlertItem(null);
       const nextCompact = card === "search" && !query.trim();
       if (card === activeCard && nextVariant === variant) {
         const currentDims = islandCardDims({
@@ -491,6 +512,7 @@ export default function IslandView() {
           setScope("all");
           setVariant("default");
           setPaiMini(false);
+          setAlertItem(null);
           setVisibility("opening");
           openTimerRef.current = window.setTimeout(
             () => setVisibility((current) => (current === "opening" ? "shown" : current)),
@@ -747,7 +769,7 @@ export default function IslandView() {
     }
   };
 
-  const showDots = look.showDots && !paiMini;
+  const showDots = look.showDots && !paiMini && !alertItem;
   const anchor = settings?.placement?.anchor ?? "top_center";
   const dots = showDots ? (
     <GooeyNav
@@ -784,7 +806,7 @@ export default function IslandView() {
           "island-surface",
           compact ? "island-surface--compact" : "island-surface--expanded",
           look.liquidGlass ? "island-surface--glass" : "",
-          paiMini ? "island-surface--mini" : "",
+          paiMini || alertItem ? "island-surface--mini" : "",
           resolvedTheme === "light" ? "island-surface--light" : "",
           visibility === "opening" ? "island-surface--opening" : "",
           visibility === "closing" ? "island-surface--closing" : "",
@@ -808,16 +830,23 @@ export default function IslandView() {
         <div className={"island-inner" + (compact ? " island-inner--compact" : " island-scrollable")}>
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div
-              key={activeCard}
+              key={alertItem ? "alert" : activeCard}
               className="island-card-slot"
-              data-card={activeCard}
+              data-card={alertItem ? "alert" : activeCard}
               style={{ display: "flex" }}
               aria-hidden={false}
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0, transition: { duration: reduced ? 0 : CARD_IN_S } }}
               exit={{ opacity: 0, y: -6, transition: { duration: reduced ? 0 : CARD_OUT_S } }}
             >
-              {renderCard(activeCard)}
+              {alertItem ? (
+                <ReminderAlert item={alertItem} onClose={() => {
+                  setAlertItem(null);
+                  hideRef.current();
+                }} />
+              ) : (
+                renderCard(activeCard)
+              )}
             </motion.div>
           </AnimatePresence>
         </div>
