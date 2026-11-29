@@ -6,7 +6,7 @@ export type Section = "home" | "indexes" | "workflows" | "todo" | "preferences" 
 export const SECTION_TITLES: Record<Section, string> = {
   home: "Home",
   indexes: "Search & Indexing",
-  workflows: "Workflows",
+  workflows: "AI",
   todo: "Reminders",
   preferences: "Settings",
   activity: "Activity",
@@ -15,7 +15,7 @@ export const SECTION_TITLES: Record<Section, string> = {
 export const SECTION_EYEBROWS: Record<Section, string> = {
   home: "Your workspace / Home",
   indexes: "Your workspace / Search & Indexing",
-  workflows: "Your workspace / Workflows",
+  workflows: "Your workspace / AI",
   todo: "Your workspace / Reminders",
   preferences: "Your workspace / Settings",
   activity: "Your workspace / Activity",

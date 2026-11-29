@@ -1,4 +1,4 @@
-// Settings > General > P.AI voice: woman or man, and the optional Azure Speech key
+// AI page > P.AI voice: woman or man, and the optional Azure Speech key
 // that turns on the natural neural voices (Ava, Andrew).
 
 import { useEffect, useState } from "react";
@@ -36,7 +36,6 @@ export default function PaiVoiceSettings({ onStatus }: { onStatus: (text: string
 
   return (
     <div className="prefs-group">
-      <h3 className="prefs-group-title">P.AI voice</h3>
       <div className="prefs-rows">
         <PrefRow title="Voice" description="How P.AI sounds when it talks back.">
           <div style={ROW}>
@@ -63,7 +62,7 @@ export default function PaiVoiceSettings({ onStatus }: { onStatus: (text: string
           description={
             natural?.configured
               ? `On (Azure Speech, ${natural.region}). Replies are sent to Azure to be spoken.`
-              : "Lifelike voices (Ava, Andrew) from Azure Speech. Its free tier covers 500k characters a month: create a Speech resource on portal.azure.com and paste its key and region. Without it P.AI uses the Windows voice."
+              : "Optional lifelike Azure Speech voices (free tier: 500k characters a month). Without a key, P.AI uses the standard Windows voice."
           }
         >
           {natural?.configured ? (

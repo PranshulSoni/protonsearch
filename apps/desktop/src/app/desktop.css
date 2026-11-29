@@ -1381,6 +1381,20 @@
   margin: 0;
 }
 
+.agent-safety summary {
+  cursor: pointer;
+  color: var(--ps-ink-2);
+  font-weight: var(--ps-fw-semibold);
+}
+
+.provider-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ps-ink-2);
+  font-size: var(--ps-text-meta);
+}
+
 .agent-notice {
   margin: var(--space-3) 0 0;
   color: var(--ps-negative);

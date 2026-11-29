@@ -58,7 +58,7 @@ describe("desktop app shell smoke", () => {
     expect(navButtons.map((button) => button.textContent?.trim())).toEqual([
       "Home",
       "Search & Indexing",
-      "Agentic workflows",
+      "AI",
       "Reminders",
       "Settings",
     ]);
@@ -68,7 +68,7 @@ describe("desktop app shell smoke", () => {
 
     const routes: Array<{ navIndex: number; heading: string }> = [
       { navIndex: 1, heading: "Search & Indexing" },
-      { navIndex: 2, heading: "Agentic workflows" },
+      { navIndex: 2, heading: "AI" },
       { navIndex: 3, heading: "Reminders" },
       { navIndex: 4, heading: "Settings" },
     ];

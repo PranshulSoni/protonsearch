@@ -27,6 +27,7 @@ import type {
 import { Kbd } from "../components/Kbd";
 import { Logo } from "../components/Logo";
 import { isTauriRuntime } from "../bridge/api";
+import { onPai, PAI_LAUNCHER_EVENT } from "../app/paiActions";
 import { groupResults } from "../lib/results";
 import { formatNumber } from "../lib/format";
 import {
@@ -1218,6 +1219,16 @@ const LauncherSurface = forwardRef<LauncherSurfaceHandle, LauncherSurfaceProps>(
         setQuery(value);
         void runSearch(value);
       },
+      [runSearch],
+    );
+
+    // P.AI's launcher action types a search in for the user.
+    useEffect(
+      () =>
+        onPai<string>(PAI_LAUNCHER_EVENT, (value) => {
+          setQuery(value);
+          void runSearch(value);
+        }),
       [runSearch],
     );
 

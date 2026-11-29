@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { api, isTauriRuntime } from "./bridge/api";
+import { onPai } from "./app/paiActions";
 import type {
   ActionSpec,
   ActivityItem,
@@ -144,6 +145,9 @@ export default function App({ view }: { view: ViewKind }) {
     bootedRef.current = true;
     void bootstrap();
   }, [bootstrap]);
+
+  // Settings saved from another window (P.AI, island) reach this one too.
+  useEffect(() => onPai<Settings>("settings:changed", setSettings), []);
 
   useEffect(() => {
     if (!settings) return;

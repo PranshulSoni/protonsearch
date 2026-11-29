@@ -1,4 +1,4 @@
-// Agents on the Workflows page: on/off, install state, the default model the
+// Agents on the AI page: on/off, install state, the default model the
 // island Agents card runs, and the AI providers. Keys go to Pi's own config and
 // are never shown again.
 
@@ -7,7 +7,7 @@ import { useApp } from "../../App";
 import { api } from "../../bridge/api";
 import type { AgentModel, AgentSettings, PiProvider } from "../../bridge/types";
 import { Select } from "@/components/ui/select";
-import { Panel, Switch } from "../ui";
+import { Dot, Panel, Switch } from "../ui";
 import { PiSetup } from "./PiSetup";
 import { PrefRow } from "./PrefRow";
 import { DEFAULT_AGENT_MODEL } from "../agentRun";
@@ -109,11 +109,11 @@ function Providers({ onChanged }: { onChanged: () => void }) {
     <Panel id="workflows-providers" title="AI providers">
       <div className="prefs-rows">
         {listed.map((provider) => (
-          <PrefRow
-            key={provider.id}
-            title={provider.name}
-            description={provider.custom ? provider.baseUrl ?? undefined : "Connected"}
-          >
+          <PrefRow key={provider.id} title={provider.name} description={provider.custom ? provider.baseUrl ?? undefined : undefined}>
+            <span className="provider-status">
+              <Dot tone="ok" />
+              {provider.fromEnv && !provider.saved ? "Connected (environment)" : "Connected"}
+            </span>
             {provider.saved ? (
               <button
                 type="button"
@@ -194,22 +194,16 @@ export default function AgentsSection() {
 
   return (
     <>
-      <Panel
-        id="workflows-agents"
-        title="Agents"
-        actions={
-          <div className="privacy-control">
-            <span>Agent runs</span>
+      <Panel id="workflows-agents" title="Agents" hint="Agents run user-prompted tasks on their own, in the island's Agents card.">
+        <PiSetup onChanged={loadModels} />
+        <div className="prefs-rows">
+          <PrefRow title="Agent runs" description="Allow agents to start.">
             <Switch
               checked={settings.agent.enabled}
               label="Agent runs"
               onChange={(enabled) => void save({ ...settings.agent, enabled })}
             />
-          </div>
-        }
-      >
-        <PiSetup onChanged={loadModels} />
-        <div className="prefs-rows">
+          </PrefRow>
           <PrefRow title="Default model" description="Used when you start an agent.">
             <Select
               label="Default model"
@@ -220,13 +214,14 @@ export default function AgentsSection() {
             />
           </PrefRow>
         </div>
-        <div className="agent-safety">
+        <details className="agent-safety">
+          <summary>What agents can access</summary>
           <p>
             Pi runs with your Windows permissions. Read tools can open any file you can read; the workspace is
-            not a sandbox. It can edit files and run PowerShell and Bash commands. There is no per-tool approval. Your prompt and the files it reads are sent to the configured
-            provider.
+            not a sandbox. It can edit files and run PowerShell and Bash commands. There is no per-tool approval.
+            Your prompt and the files it reads are sent to the configured provider.
           </p>
-        </div>
+        </details>
         {notice ? (
           <p role="alert" className="agent-notice">
             {notice}

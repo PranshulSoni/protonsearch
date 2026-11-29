@@ -74,6 +74,10 @@ export function describePai(action: PaiAction): string {
       return "Start agent: " + v("prompt").slice(0, 40);
     case "agents_stop":
       return "Stop all agents";
+    case "setting":
+      return "Set " + v("key") + " to " + v("value");
+    case "launcher":
+      return "Launcher" + (action.query ? ": “" + v("query") + "”" : "");
     default:
       return action.do;
   }
@@ -81,6 +85,28 @@ export function describePai(action: PaiAction): string {
 
 export const PAI_ISLAND_EVENT = "pai:island";
 export const PAI_NAVIGATE_EVENT = "pai:navigate";
+export const PAI_LAUNCHER_EVENT = "pai:launcher";
+
+/** App settings P.AI may change. A value must keep the stored type; enum values are checked by the engine. */
+const SETTING_KEYS = [
+  "theme", "density", "motion", "launchAtLogin", "webSearchEnabled", "webSearchEngine", "ocrEngine",
+  "privacy.activityHistory", "privacy.clipboardHistory", "privacy.browserHistory", "privacy.gitIndexing",
+  "privacy.applications", "privacy.recentFiles", "indexing.contentEnabled", "indexing.ocrEnabled", "agent.enabled",
+];
+
+async function changeSetting(key: string, value: unknown): Promise<void> {
+  if (!SETTING_KEYS.includes(key)) return;
+  const settings = (await api.getSettings()) as unknown as Record<string, unknown>;
+  const [section, field] = key.split(".");
+  if (!field) {
+    if (typeof settings[section] !== typeof value) return;
+    await api.updateSettings({ [section]: value });
+    return;
+  }
+  const current = settings[section] as Record<string, unknown>;
+  if (typeof current[field] !== typeof value) return;
+  await api.updateSettings({ [section]: { ...current, [field]: value } });
+}
 
 /** Sends to every app window (Tauri), or to this page in the browser preview. */
 async function broadcast(name: string, payload: unknown): Promise<void> {
@@ -116,6 +142,8 @@ export function onPai<T>(name: string, handler: (payload: T) => void): () => voi
 const percent = (value: unknown) => Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
 const oneOf = (value: unknown, allowed: string[]) => (allowed.includes(String(value)) ? String(value) : null);
 const PAGES = ["home", "indexes", "workflows", "todo", "preferences", "activity"];
+// "ai" is the page's shown name; its route id stays "workflows".
+const PAGE_ALIASES: Record<string, string> = { ai: "workflows" };
 
 /** Runs one action. Unknown or invalid actions are ignored. */
 export async function runPaiAction(action: PaiAction): Promise<void> {
@@ -126,7 +154,7 @@ export async function runPaiAction(action: PaiAction): Promise<void> {
       if (action.do !== "hide") await api.showIsland().catch(() => undefined);
       return broadcast(PAI_ISLAND_EVENT, action);
     case "app": {
-      const page = oneOf(action.page, PAGES);
+      const page = oneOf(PAGE_ALIASES[String(action.page)] ?? action.page, PAGES);
       await api.showMain();
       if (page) await broadcast(PAI_NAVIGATE_EVENT, page);
       return;
@@ -184,6 +212,14 @@ export async function runPaiAction(action: PaiAction): Promise<void> {
     case "agents_stop":
       await api.agentStopAll();
       return;
+    case "setting":
+      return changeSetting(String(action.key ?? ""), action.value);
+    case "launcher": {
+      await api.showLauncher();
+      const query = String(action.query ?? "").trim();
+      if (query) await broadcast(PAI_LAUNCHER_EVENT, query);
+      return;
+    }
     default:
       return;
   }
