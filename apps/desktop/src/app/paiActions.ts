@@ -5,6 +5,7 @@
 import { api, isTauriRuntime } from "../bridge/api";
 import type { IndexCommand } from "../bridge/types";
 import { upsertReminder } from "../lib/todoStore";
+import { addNoteNow } from "../lib/notesStore";
 import { buildAgentRunRequest, createAgentRunId } from "./agentRun";
 
 export interface PaiAction {
@@ -59,6 +60,8 @@ export function describePai(action: PaiAction): string {
     case "todo":
     case "reminder":
       return "Reminder “" + v("title") + "”" + (action.due ? " · " + v("due") + (action.time ? " " + v("time") : "") : "");
+    case "note":
+      return "Note “" + v("text").split("\n")[0].slice(0, 40) + "”";
     case "dark_mode":
       return "Dark mode " + (action.on === false ? "off" : "on");
     case "resolution":
@@ -161,6 +164,10 @@ export async function runPaiAction(action: PaiAction): Promise<void> {
         repeat: (oneOf(action.repeat, ["daily", "weekdays", "weekly", "monthly", "yearly"]) as never) ?? undefined,
         notes: typeof action.notes === "string" ? action.notes : undefined,
       });
+    }
+    case "note": {
+      const text = String(action.text ?? "").trim();
+      return text ? addNoteNow(text) : undefined;
     }
     case "dark_mode":
       return api.setDarkMode(action.on !== false);

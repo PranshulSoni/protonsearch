@@ -4,6 +4,7 @@ import { api } from "../../bridge/api";
 import { buildAgentRunRequest, createAgentRunId } from "../../app/agentRun";
 import { describePai, parsePai, runPaiActions, type PaiAction } from "../../app/paiActions";
 import { plainSpeech, speak, stopSpeaking } from "../../lib/paiVoice";
+import { listNotes } from "../../lib/notesStore";
 
 /**
  * P.AI: the voice assistant that runs the app. It listens as soon as the card opens, sends
@@ -338,7 +339,17 @@ export function ProtonCard({ onWidth, mini = false }: { onWidth?: (width: number
       // Follow-ups continue the same thread, so P.AI remembers the conversation.
       // No extended thinking: a spoken assistant has to answer quickly.
       // "P.AI:" tells the agent this is the voice assistant: act at once, delegate slow work.
-      await api.agentStart(buildAgentRunRequest(runId, `P.AI (now ${localNow()}): ${prompt}`, null, "off"), threadRef.current);
+      // Asking about notes? P.AI gets them (newest first, ~3k characters) to answer from.
+      let context = "";
+      if (/\bnotes?\b/i.test(prompt)) {
+        const notes = await listNotes().catch(() => []);
+        const text = notes.map((note) => "- " + note.body.replace(/\n/g, " / ")).join("\n").slice(0, 3000);
+        context = `\n\nThe user's notes:\n${text || "(none yet)"}`;
+      }
+      await api.agentStart(
+        buildAgentRunRequest(runId, `P.AI (now ${localNow()}): ${prompt}${context}`, null, "off"),
+        threadRef.current,
+      );
       threadRef.current ??= runId;
       const { speech, actions } = parsePai(await waitForAnswer(runId, () => aliveRef.current, setStep));
       setDone(actions);

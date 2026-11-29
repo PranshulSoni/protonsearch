@@ -21,6 +21,20 @@ async function invoke<T>(command: string, args?: Record<string, unknown>): Promi
   return tauriInvoke<T>(command, args);
 }
 
+/** Notes outside the hook (P.AI). */
+export async function listNotes(): Promise<NoteItem[]> {
+  return isTauriRuntime() ? invoke<NoteItem[]>("notes_list") : sortNotes(readPreview());
+}
+
+/** Adds a note outside the hook (P.AI); open Notes cards refresh from notes:changed. */
+export async function addNoteNow(body: string): Promise<void> {
+  const now = Date.now();
+  const item: NoteItem = { id: crypto.randomUUID(), body: body.trim(), pinned: false, createdAt: now, updatedAt: now };
+  if (!item.body) return;
+  if (isTauriRuntime()) await invoke("notes_save", { item });
+  else localStorage.setItem(PREVIEW_KEY, JSON.stringify([...readPreview(), item]));
+}
+
 export function useNotes() {
   const [notes, setNotes] = useState<NoteItem[]>([]);
   const [error, setError] = useState<string | null>(null);
