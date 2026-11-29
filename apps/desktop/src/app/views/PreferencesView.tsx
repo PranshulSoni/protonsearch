@@ -1,38 +1,30 @@
 // Settings: a section list on the left and the selected section on the right.
 // Every change saves as it is made; one inline status line reports the result.
 
-import { type CSSProperties, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "../../App";
 import { api } from "../../bridge/api";
-import type { AppInfo, IslandSettings, SettingsPatch, ThemeMode, WebSearchEngine } from "../../bridge/types";
+import type { AppInfo, SettingsPatch, WebSearchEngine } from "../../bridge/types";
 import { formatNumber } from "../../lib/format";
-import { lookFrom, writeIslandLook } from "../../lib/islandLook";
 import { checkForUpdate, RELEASES_PAGE, type UpdateCheck } from "../../lib/updates";
 import { indexCountText, relativeTime, stateLabel } from "../describe";
 import { HotkeyCapture } from "../HotkeyInput";
-import { normalizeIslandSettings } from "../islandLogic";
 import { SECTION_EYEBROWS, type Section } from "../sections";
+import { useIslandSettings } from "../useIslandSettings";
 import { RouteHeading, SegmentedControl, StateNotice, Switch } from "../ui";
 import IntegrationsSettings from "./IntegrationsSettings";
 import IslandCardsSettings from "./IslandSettingsView";
 import { PrefRow } from "./PrefRow";
 import "./settings.css";
 
-type SectionId = "general" | "appearance" | "privacy" | "cards" | "windows" | "diagnostics";
+type SectionId = "general" | "privacy" | "cards" | "windows" | "diagnostics";
 
 const SECTIONS: { id: SectionId; label: string }[] = [
   { id: "general", label: "General" },
-  { id: "appearance", label: "Appearance" },
   { id: "privacy", label: "Privacy & history" },
   { id: "cards", label: "Cards & order" },
   { id: "windows", label: "Windows integration" },
   { id: "diagnostics", label: "Diagnostics" },
-];
-
-const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
-  { value: "system", label: "System" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
 ];
 
 const WEB_SEARCH_ENGINES: { value: WebSearchEngine; label: string }[] = [
@@ -150,45 +142,8 @@ export default function PreferencesView({ onNavigate }: { onNavigate: (section: 
     [updateSettings, flash],
   );
 
-  // Island changes apply at once: the view updates immediately and the writes run
-  // one at a time, each sending the newest state, so a slider drag never leaves
-  // an older value saved.
-  const launcherMode = settings.launcher.primaryMode;
-  const [island, setIsland] = useState<IslandSettings>(() => normalizeIslandSettings(settings.launcher.island));
-  const islandRef = useRef(island);
-  const confirmedRef = useRef(island);
-  const saveQueue = useRef<Promise<void>>(Promise.resolve());
-  const saveQueued = useRef(false);
-
-  const saveIsland = useCallback(
-    (patch: Partial<IslandSettings>) => {
-      const next = normalizeIslandSettings({ ...islandRef.current, ...patch });
-      islandRef.current = next;
-      setIsland(next);
-      if (saveQueued.current) return;
-      saveQueued.current = true;
-      saveQueue.current = saveQueue.current.then(async () => {
-        saveQueued.current = false;
-        try {
-          const saved = await updateSettings({
-            launcher: { primaryMode: launcherMode, island: islandRef.current },
-          });
-          confirmedRef.current = normalizeIslandSettings(saved.launcher.island);
-          flash(SAVED);
-        } catch {
-          islandRef.current = confirmedRef.current;
-          setIsland(confirmedRef.current);
-          flash(SAVE_FAILED, "error");
-        }
-      });
-    },
-    [updateSettings, launcherMode, flash],
-  );
-
-  // The island window reads this cache for its first frame (see lib/islandLook).
-  useEffect(() => {
-    writeIslandLook(lookFrom(island, settings.theme));
-  }, [island, settings.theme]);
+  const onIslandSaved = useCallback((ok: boolean) => flash(ok ? SAVED : SAVE_FAILED, ok ? "ok" : "error"), [flash]);
+  const { island, saveIsland } = useIslandSettings(onIslandSaved);
 
   // api.setHotkey re-registers the shortcut and rejects it when another app owns it.
   const applyHotkey = async (accelerator: string) => {
@@ -196,7 +151,6 @@ export default function PreferencesView({ onNavigate }: { onNavigate: (section: 
     await updateSettings({});
   };
 
-  const glassLevel = island.liquidGlassLevel ?? 60;
   const failed = status?.state === "error";
   const title = SECTIONS.find((entry) => entry.id === section)?.label ?? "";
 
@@ -272,65 +226,6 @@ export default function PreferencesView({ onNavigate }: { onNavigate: (section: 
                 </div>
               </div>
             </>
-          ) : null}
-
-          {section === "appearance" ? (
-            <div className="prefs-rows">
-              <PrefRow title="Theme" description="System follows the Windows app theme.">
-                <SegmentedControl
-                  label="Theme"
-                  value={settings.theme}
-                  options={THEME_OPTIONS}
-                  onChange={(theme) => void apply({ theme })}
-                />
-              </PrefRow>
-              <PrefRow title="Liquid glass" description="Applies to the Dynamic Island only.">
-                <Switch
-                  checked={island.liquidGlass === true}
-                  label="Liquid glass"
-                  onChange={(next) => saveIsland({ liquidGlass: next })}
-                />
-              </PrefRow>
-              {island.liquidGlass ? (
-                <PrefRow title="Glass amount" description="How much the island hides what's behind it.">
-                  <div className="glass-amount">
-                    <div className="glass-amount-slider">
-                      <span>Clear</span>
-                      <input
-                        type="range"
-                        className="prefs-range"
-                        min={0}
-                        max={100}
-                        step={1}
-                        aria-label="Glass amount"
-                        value={glassLevel}
-                        onChange={(event) => saveIsland({ liquidGlassLevel: Number(event.target.value) })}
-                      />
-                      <span>Frosted</span>
-                    </div>
-                    {/* Preview: the island's own tint over a sample background. */}
-                    <div
-                      className="glass-preview"
-                      aria-hidden="true"
-                      style={{ "--glass": glassLevel / 100 } as CSSProperties}
-                    >
-                      <div className="glass-preview-island">
-                        <div className="glass-preview-row glass-preview-row--search" />
-                        <div className="glass-preview-row" />
-                        <div className="glass-preview-row" />
-                      </div>
-                    </div>
-                  </div>
-                </PrefRow>
-              ) : null}
-              <PrefRow title="Page dots" description="One dot per enabled card.">
-                <Switch
-                  checked={island.showDots}
-                  label="Show page dots"
-                  onChange={(next) => saveIsland({ showDots: next })}
-                />
-              </PrefRow>
-            </div>
           ) : null}
 
           {section === "privacy" ? (

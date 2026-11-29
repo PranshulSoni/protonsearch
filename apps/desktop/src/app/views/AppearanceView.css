@@ -1,0 +1,255 @@
+/* Appearance page. Previews use the real design tokens: [data-theme-preview] re-scopes
+   the light or dark token set (styles/tokens.css) to the preview subtree. */
+
+.ap-themes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.ap-theme {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: var(--ps-border) solid var(--ps-line);
+  border-radius: var(--ps-radius-row);
+  background: transparent;
+  color: var(--ps-ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.ap-theme:hover {
+  border-color: var(--ps-ink-3);
+}
+
+.ap-theme.is-checked {
+  border-color: var(--ps-accent);
+  box-shadow: inset 0 0 0 1px var(--ps-accent);
+}
+
+.ap-theme-preview {
+  display: block;
+  padding: 10px;
+  border-radius: calc(var(--ps-radius-row) - 2px);
+  background: var(--ps-ground);
+}
+
+.ap-theme-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 var(--space-1) var(--space-1);
+  font-weight: var(--ps-fw-semibold);
+}
+
+.ap-theme-note {
+  color: var(--ps-ink-3);
+  font-size: var(--ps-text-meta);
+  font-weight: var(--ps-fw-regular);
+}
+
+/* Mini launcher, drawn with whichever token set is in scope. */
+.ap-launcher {
+  display: grid;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid var(--ps-line);
+  border-radius: 10px;
+  background: var(--ps-surface);
+  color: var(--ps-ink);
+  font-size: 10px;
+}
+
+.ap-search {
+  margin-bottom: 3px;
+  padding: 5px 7px;
+  border-bottom: 1px solid var(--ps-line);
+  font-size: 11px;
+  font-weight: var(--ps-fw-semibold);
+}
+
+.ap-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border-radius: 6px;
+}
+
+.ap-row.is-selected {
+  background: var(--ps-surface-raised);
+  box-shadow: inset var(--ps-selected-bar-width, 2px) 0 0 var(--ps-selected-bar);
+}
+
+.ap-row-icon {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border-radius: 3px;
+  background: var(--ps-accent);
+  opacity: 0.7;
+}
+
+.ap-row-copy {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+
+.ap-row-title,
+.ap-row-path {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ap-row-title {
+  font-weight: var(--ps-fw-semibold);
+}
+
+.ap-row-path,
+.ap-row-kind {
+  color: var(--ps-ink-3);
+  font-size: 9px;
+}
+
+/* Island: controls on the left, live preview on the right. */
+.ap-island-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
+  gap: var(--space-4);
+  align-items: start;
+}
+
+@media (max-width: 1100px) {
+  .ap-island-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ap-stage {
+    max-width: 360px;
+  }
+}
+
+@media (max-width: 700px) {
+  .ap-themes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.ap-amount {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ps-ink-2);
+  font-size: var(--ps-text-meta);
+}
+
+.ap-amount input:disabled {
+  opacity: 0.45;
+}
+
+/* The island sits over the app, as it does on screen. */
+.ap-stage {
+  position: relative;
+  padding: 52px 12px 12px;
+  border-radius: var(--ps-radius-row);
+  background: var(--ps-ground);
+}
+
+/* Colours and glass formula copied from island/island.css (.island-surface,
+   --glass variants); keep in step when those change. */
+.ap-island {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  display: grid;
+  gap: 6px;
+  width: 78%;
+  padding: 8px 10px;
+  transform: translateX(-50%);
+  border: 1px solid #222224;
+  border-top-color: #333336;
+  border-radius: 18px;
+  background: #000000;
+  color: #f6f7f8;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3);
+}
+
+.ap-island--light {
+  border-color: #d2d9e0;
+  background: #f3f5f7;
+  color: #15191e;
+}
+
+.ap-island--glass {
+  border-color: rgba(255, 255, 255, 0.22);
+  border-top-color: rgba(255, 255, 255, 0.34);
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.02) 42%, rgba(255, 255, 255, 0.06)),
+    linear-gradient(rgba(255, 255, 255, calc(var(--glass, 0.6) * 0.08)), rgba(255, 255, 255, calc(var(--glass, 0.6) * 0.08))),
+    rgba(10, 12, 16, calc(0.04 + var(--glass, 0.6) * 0.88));
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.5),
+    inset -1px -1px 0 rgba(255, 255, 255, 0.12),
+    0 10px 24px rgba(0, 0, 0, 0.35);
+}
+
+.ap-island--glass.ap-island--light {
+  border-color: rgba(20, 28, 36, 0.16);
+  border-top-color: rgba(20, 28, 36, 0.22);
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 45%),
+    rgba(246, 248, 250, calc(0.05 + var(--glass, 0.6) * 0.88));
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.6),
+    inset -1px -1px 0 rgba(20, 28, 36, 0.06),
+    0 10px 24px rgba(20, 28, 36, 0.18);
+}
+
+.ap-island-search {
+  padding: 5px 9px;
+  border-radius: 999px;
+  background: rgba(127, 127, 127, 0.18);
+  font-size: 10px;
+  opacity: 0.85;
+}
+
+.ap-island-row {
+  height: 8px;
+  border-radius: 4px;
+  background: currentColor;
+  opacity: 0.35;
+}
+
+.ap-island-row--short {
+  width: 60%;
+}
+
+.ap-island-dots {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+  padding-top: 2px;
+}
+
+.ap-island-dots span {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #657176;
+}
+
+.ap-island-dots .is-active {
+  background: #c7dce7;
+}
+
+.ap-island--light .ap-island-dots span {
+  background: #aab3bc;
+}
+
+.ap-island--light .ap-island-dots .is-active {
+  background: #1c242c;
+}

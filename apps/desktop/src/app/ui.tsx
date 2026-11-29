@@ -24,6 +24,7 @@ export type IconName =
   | "folder"
   | "lock"
   | "moon"
+  | "palette"
   | "power"
   | "restart"
   | "trash"
@@ -98,6 +99,14 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   moon: <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" />,
+  palette: (
+    <>
+      <path d="M12 3.75a8.25 8.25 0 1 0 0 16.5c1.1 0 1.75-.8 1.75-1.7 0-.5-.2-.9-.5-1.25-.3-.35-.5-.75-.5-1.2 0-.95.8-1.6 1.75-1.6H16.5a3.75 3.75 0 0 0 3.75-3.75c0-3.9-3.7-7-8.25-7Z" />
+      <circle cx="7.75" cy="11" r="1" />
+      <circle cx="10.5" cy="7.5" r="1" />
+      <circle cx="14.75" cy="7.75" r="1" />
+    </>
+  ),
   power: (
     <>
       <path d="M12 3v9" />

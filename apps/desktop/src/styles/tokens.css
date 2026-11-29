@@ -3,7 +3,8 @@
    colour/size literals. Legacy alias names (--ink, --panel, ...) are kept so view
    CSS written against the scaffold continues to work; new code should prefer --ps-*. */
 
-:root {
+:root,
+[data-theme-preview="light"] {
   color-scheme: light;
 
   /* Typography */
@@ -247,7 +248,8 @@
   --space-11: 64px;
 }
 
-:root[data-theme="dark"] {
+:root[data-theme="dark"],
+[data-theme-preview="dark"] {
   color-scheme: dark;
 
   --ps-ground: #141513;
