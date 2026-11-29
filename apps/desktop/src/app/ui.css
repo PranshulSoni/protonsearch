@@ -649,11 +649,26 @@
   gap: var(--space-2);
 }
 
-.hotkey-display {
+.hotkey-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-height: var(--ps-control-height);
+}
+
+.hotkey-row .kbd-row {
+  margin-right: var(--space-2);
+}
+
+.hotkey-listening {
+  color: var(--ps-accent);
+}
+
+/* In a settings row the control column is right-aligned; keep messages under it. */
+.prefs-row-control .hotkey-control {
+  align-items: flex-end;
+  text-align: right;
 }
 
 .hotkey-label {

@@ -183,20 +183,22 @@ export default function PreferencesView({ onNavigate }: { onNavigate: (section: 
           {section === "general" ? (
             <>
               <div className="prefs-group">
-                <h3 className="prefs-group-title">Launcher shortcut</h3>
-                <HotkeyCapture value={settings.hotkey} onCommit={applyHotkey} />
-              </div>
-              <div className="prefs-rows prefs-group">
-                <PrefRow title="Start with Windows">
-                  <Switch
-                    checked={settings.launchAtLogin}
-                    label="Start ProtonSearch with Windows"
-                    onChange={(next) => void apply({ launchAtLogin: next })}
-                  />
-                </PrefRow>
+                <h3 className="prefs-group-title">Launcher</h3>
+                <div className="prefs-rows">
+                  <PrefRow title="Shortcut" description="Opens the launcher.">
+                    <HotkeyCapture value={settings.hotkey} onCommit={applyHotkey} />
+                  </PrefRow>
+                  <PrefRow title="Start with Windows" description="Starts in the background when you sign in.">
+                    <Switch
+                      checked={settings.launchAtLogin}
+                      label="Start ProtonSearch with Windows"
+                      onChange={(next) => void apply({ launchAtLogin: next })}
+                    />
+                  </PrefRow>
+                </div>
               </div>
               <div className="prefs-group">
-                <h3 className="prefs-group-title">Search</h3>
+                <h3 className="prefs-group-title">Web search</h3>
                 <div className="prefs-rows">
                   <PrefRow
                     title="Offer web search results"

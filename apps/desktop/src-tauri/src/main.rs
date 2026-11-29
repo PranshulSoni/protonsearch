@@ -967,6 +967,9 @@ async fn update_settings(
     candidate.apply(&patch);
     validate_settings(&candidate)?;
     let settings = state.engine.update_settings(patch).map_err(|e| e.to_string())?;
+    if previous.launch_at_login != settings.launch_at_login {
+        sync_launch_at_login(settings.launch_at_login);
+    }
     // The island window is prewarmed and keeps its own copy; it re-reads on this event.
     let _ = app.emit("settings:changed", settings.clone());
     // The Pi launcher path may have changed; drop the cached probe.
@@ -1196,8 +1199,39 @@ const MAX_PI_RUNS: usize = 3;
 /// Opens the small P.AI voice island. Not registered when it is the launcher hotkey.
 const PAI_HOTKEY: &str = "Alt+Shift+Space";
 
+/// True when two accelerators name the same key chord, whatever their spelling or order.
+fn same_chord(a: &str, b: &str) -> bool {
+    match (a.parse::<tauri_plugin_global_shortcut::Shortcut>(), b.parse::<tauri_plugin_global_shortcut::Shortcut>()) {
+        (Ok(a), Ok(b)) => a.id() == b.id(),
+        _ => a.eq_ignore_ascii_case(b),
+    }
+}
+
+/// HKCU Run value that starts ProtonSearch at sign-in (Settings > Start with Windows).
+const RUN_VALUE: &str = "ProtonSearchV2";
+const AUTOSTART_ARG: &str = "--autostart";
+
+/// Adds or removes the sign-in entry. Re-run at startup so it follows the exe if it moves.
+#[cfg(windows)]
+fn sync_launch_at_login(on: bool) {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+    let Ok((key, _)) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run") else {
+        return;
+    };
+    if on {
+        if let Ok(exe) = std::env::current_exe() {
+            let _ = key.set_value(RUN_VALUE, &format!("\"{}\" {AUTOSTART_ARG}", exe.display()));
+        }
+    } else {
+        let _ = key.delete_value(RUN_VALUE);
+    }
+}
+
+#[cfg(not(windows))]
+fn sync_launch_at_login(_on: bool) {}
+
 fn register_pai_hotkey(app: &AppHandle, launcher_hotkey: &str) {
-    if !launcher_hotkey.eq_ignore_ascii_case(PAI_HOTKEY) {
+    if !same_chord(launcher_hotkey, PAI_HOTKEY) {
         let _ = app.global_shortcut().register(PAI_HOTKEY);
     }
 }
@@ -1234,7 +1268,9 @@ fn set_hotkey(app: AppHandle, state: tauri::State<'_, AppState>, hotkey: String)
     }
     let mut patch = SettingsPatch::default();
     patch.hotkey = Some(candidate);
-    state.engine.update_settings(patch).map_err(|e| e.to_string())
+    let settings = state.engine.update_settings(patch).map_err(|e| e.to_string())?;
+    let _ = app.emit("settings:changed", settings.clone());
+    Ok(settings)
 }
 
 // ---------------------------------------------------------------------------
@@ -2220,7 +2256,7 @@ dispatch_window_action(app, show_primary_launcher);
                 .with_handler(|app, shortcut, event| {
                     if event.state() == ShortcutState::Pressed {
                         let pai = shortcut.matches(Modifiers::ALT | Modifiers::SHIFT, Code::Space)
-                            && !app.state::<AppState>().engine.settings().hotkey.eq_ignore_ascii_case(PAI_HOTKEY);
+                            && !same_chord(&app.state::<AppState>().engine.settings().hotkey, PAI_HOTKEY);
                         dispatch_window_action(app, if pai { open_pai_voice } else { toggle_primary_launcher });
                     }
                 })
@@ -2320,8 +2356,15 @@ dispatch_window_action(app, show_primary_launcher);
             step("windows: creating in background");
             let window_app = app.handle().clone();
             let first_run = !engine.settings().onboarding_complete;
+            sync_launch_at_login(engine.settings().launch_at_login);
+            // Started by Windows at sign-in: get the windows ready but show nothing.
+            let autostart = std::env::args().any(|arg| arg == AUTOSTART_ARG);
             std::thread::spawn(move || {
-                if first_run {
+                if autostart && !first_run {
+                    if let Err(err) = create_windows(&window_app) {
+                        eprintln!("[setup] failed to create launcher window: {err}");
+                    }
+                } else if first_run {
                     show_main_window(&window_app);
                     if let Err(err) = create_windows(&window_app) {
                         eprintln!("[setup] failed to create launcher window: {err}");
@@ -2446,6 +2489,12 @@ dispatch_window_action(app, show_primary_launcher);
 #[cfg(test)]
 mod window_creation_regression_tests {
     use super::*;
+    #[test]
+    fn same_chord_ignores_spelling_and_order() {
+        assert!(same_chord("Shift+Alt+Space", PAI_HOTKEY));
+        assert!(same_chord("alt+shift+space", PAI_HOTKEY));
+        assert!(!same_chord("Alt+Space", PAI_HOTKEY));
+    }
     #[test]
     fn default_settings_pass_validation_with_every_card() {
         // Regression: a hard-coded "8 cards" check rejected every settings save once

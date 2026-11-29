@@ -122,10 +122,11 @@ export function HotkeyCapture({ value, onCommit, help, disabled }: HotkeyCapture
 
   return (
     <div className="hotkey-control">
-      <div className="hotkey-display">
-        <span className="hotkey-label">Current shortcut</span>
+      <div className="hotkey-row">
         <span className="kbd-row" aria-label={"Current shortcut " + currentDisplay}>
-          {caps.length > 0 ? (
+          {capturing ? (
+            <span className="hotkey-value hotkey-listening">Press a shortcut…</span>
+          ) : caps.length > 0 ? (
             caps.map((cap, index) => (
               <span key={cap + index}>
                 {index > 0 ? <span className="kbd-plus">+</span> : null}
@@ -136,8 +137,6 @@ export function HotkeyCapture({ value, onCommit, help, disabled }: HotkeyCapture
             <span className="hotkey-value">{currentDisplay}</span>
           )}
         </span>
-      </div>
-      <div className="hotkey-actions">
         <button
           ref={triggerRef}
           type="button"
