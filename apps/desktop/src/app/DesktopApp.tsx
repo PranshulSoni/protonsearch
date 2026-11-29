@@ -34,7 +34,6 @@ const NAV: NavItem[] = [
 export default function DesktopApp() {
   const { settings, status } = useApp();
   const [section, setSection] = useState<Section>("home");
-  const [pendingSource, setPendingSource] = useState<string | null>(null);
   const [navFocus, setNavFocus] = useState(0);
   // 160 ms fade/raise when the main window is shown (app start, tray "Open
   // ProtonSearch", launcher footer). Route changes never replay it.
@@ -74,8 +73,7 @@ export default function DesktopApp() {
     if (activeIndex >= 0) setNavFocus(activeIndex);
   }, [section]);
 
-  const navigate = (next: Section, sourceId?: string) => {
-    setPendingSource(sourceId ?? null);
+  const navigate = (next: Section) => {
     setSection(next);
   };
 
@@ -170,8 +168,8 @@ export default function DesktopApp() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2, ease: "easeOut" }}
         >
-          {section === "home" ? <HomeView onNavigate={navigate} /> : null}
-          {section === "indexes" ? <IndexesView focusSource={pendingSource} /> : null}
+          {section === "home" ? <HomeView /> : null}
+          {section === "indexes" ? <IndexesView /> : null}
           {section === "workflows" ? <WorkflowsView /> : null}
           {section === "todo" ? <TodoView /> : null}
           {section === "preferences" ? <PreferencesView onNavigate={navigate} /> : null}

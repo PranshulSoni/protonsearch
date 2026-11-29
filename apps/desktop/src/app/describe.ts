@@ -158,7 +158,7 @@ const SOURCE_META: Record<string, SourceMeta> = {
   apps: {
     title: "Applications",
     description: "Installed apps discovered from the Start menu and app paths.",
-    privacyKey: null,
+    privacyKey: "applications",
   },
   browser: {
     title: "Browser history & bookmarks",
@@ -173,7 +173,7 @@ const SOURCE_META: Record<string, SourceMeta> = {
   recent: {
     title: "Recent files",
     description: "Files you opened recently, read from the Windows Recent folder.",
-    privacyKey: null,
+    privacyKey: "recentFiles",
   },
   git: {
     title: "Git repositories",

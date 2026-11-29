@@ -15,7 +15,6 @@ import {
   type SourceInfo,
 } from "../describe";
 import { displayHotkey } from "../hotkey";
-import type { Section } from "../sections";
 import { SECTION_EYEBROWS } from "../sections";
 import { sourceIconName } from "../sourceIcons";
 import { Icon, RouteHeading, StateNotice, Switch } from "../ui";
@@ -35,11 +34,7 @@ function indexNote(status: EngineStatus): string | null {
   }
 }
 
-export default function HomeView({
-  onNavigate,
-}: {
-  onNavigate: (section: Section, sourceId?: string) => void;
-}) {
+export default function HomeView() {
   const { settings, status, updateSettings, refreshStatus } = useApp();
   const [osName, setOsName] = useState<string | null>(null);
   const [failedSource, setFailedSource] = useState<SourceInfo | null>(null);
@@ -112,9 +107,6 @@ export default function HomeView({
       <section className="home-sources" aria-labelledby="home-sources">
         <div className="section-head">
           <h2 id="home-sources">Sources</h2>
-          <button type="button" className="linkbtn" onClick={() => onNavigate("indexes")}>
-            Manage all sources
-          </button>
         </div>
         {failedSource ? (
           <StateNotice
@@ -147,9 +139,7 @@ export default function HomeView({
                       label={info.title + " enabled"}
                       onChange={() => void toggleSource(info)}
                     />
-                  ) : (
-                    <span className="badge">Always on</span>
-                  )}
+                  ) : null}
                 </li>
               );
             })}

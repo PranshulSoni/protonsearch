@@ -262,6 +262,8 @@ export interface PrivacySettings {
   clipboardHistory: boolean;
   browserHistory: boolean;
   gitIndexing: boolean;
+  applications: boolean;
+  recentFiles: boolean;
   telemetry: boolean;
 }
 

@@ -1,27 +1,23 @@
 // Search & indexes route: locations, per-root depth, index status, exclusions,
-// sources and storage diagnostics. Mutations are real Settings patches and
+// and storage diagnostics. Mutations are real Settings patches and
 // index commands; the UI never invents progress or counts.
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useRef, useState, type FormEvent } from "react";
 import { useApp } from "../../App";
 import type {
   IndexCommand,
   IndexingSettings,
   RootMode,
   RootStatus,
-  SourceStatus,
 } from "../../bridge/types";
 import { formatNumber } from "../../lib/format";
 import {
-  describeSource,
   indexCountText,
   indexHealth,
   relativeTime,
   rootStatusText,
-  sourceStatusText,
   stateLabel,
   summarizeWarnings,
-  type SourceInfo,
 } from "../describe";
 import {
   removeRoot,
@@ -32,7 +28,6 @@ import {
   validateRootPath,
 } from "../roots";
 import { SECTION_EYEBROWS } from "../sections";
-import { sourceIconName } from "../sourceIcons";
 import { OcrEngineSelector } from "../OcrEngineSelector";
 import "./IndexesView.css";
 import {
@@ -91,7 +86,7 @@ function rootTone(root: RootStatus): "ok" | "busy" | "warn" | "error" {
   return "busy";
 }
 
-export default function IndexesView({ focusSource }: { focusSource?: string | null }) {
+export default function IndexesView() {
   const { settings, status, updateSettings, indexCommand, refreshStatus } = useApp();
   const { savedKey, markSaved } = useSavedStamp();
   const [actionError, setActionError] = useState<{
@@ -108,27 +103,16 @@ export default function IndexesView({ focusSource }: { focusSource?: string | nu
   const [excludedError, setExcludedError] = useState<string | null>(null);
   const [removeTarget, setRemoveTarget] = useState<string | null>(null);
   const [rebuildTarget, setRebuildTarget] = useState<RebuildCommand | null>(null);
-  const sourceRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const confirmTriggerRef = useRef<HTMLElement | null>(null);
 
   const roots = settings.indexing.roots;
   const excludedPaths = settings.indexing.excludedPaths;
   const health = indexHealth(status);
   const paused = settings.indexing.paused || status?.state === "paused";
-  const sources = status?.sources ?? [];
   const warningSummary = summarizeWarnings(status?.warnings ?? []);
   const unavailableRoots = (status?.roots ?? []).filter(
     (root) => root.enabled && !HEALTHY_ROOT_STATES.has(root.state),
   );
-
-  useEffect(() => {
-    if (!focusSource) return;
-    const node = sourceRefs.current[focusSource];
-    if (node) {
-      node.scrollIntoView({ block: "center" });
-      node.focus();
-    }
-  }, [focusSource]);
 
   const patchIndexing = useCallback(
     async (patch: Partial<IndexingSettings>, stamp = "locations") => {
@@ -270,22 +254,6 @@ export default function IndexesView({ focusSource }: { focusSource?: string | nu
 
   const setOcrEnabled = (next: boolean) => {
     void patchIndexing({ ocrEnabled: next }, "capabilities");
-  };
-
-  const toggleSource = async (info: SourceInfo) => {
-    if (!info.privacyKey) return;
-    const key = info.privacyKey;
-    setActionError(null);
-    try {
-      await updateSettings({ privacy: { ...settings.privacy, [key]: !settings.privacy[key] } });
-      markSaved("sources");
-    } catch {
-      setActionError({
-        title: "Couldn't save that change.",
-        body: "Your previous setting is still active.",
-        retry: () => void toggleSource(info),
-      });
-    }
   };
 
   return (
@@ -721,64 +689,6 @@ export default function IndexesView({ focusSource }: { focusSource?: string | nu
           <p className="field-help" id="exclusion-help">
             Excluded folders are still searchable by name unless they are also removed as locations.
           </p>
-        )}
-      </Panel>
-
-      <Panel
-        id="indexes-sources"
-        title="Sources"
-        hint="Turn each source on or off. Changes apply immediately."
-        actions={<SavedStamp show={savedKey === "sources"} />}
-      >
-        {sources.length === 0 ? (
-          <EmptyState
-            title="No sources reporting."
-            body="The local engine will list them when available."
-          />
-        ) : (
-          <div className="config-list">
-            {sources.map((source: SourceStatus) => {
-              const info = describeSource(source, settings);
-              return (
-                <div
-                  key={source.id}
-                  ref={(node) => {
-                    sourceRefs.current[source.id] = node;
-                  }}
-                  tabIndex={-1}
-                  className={"config-row source-config-row" + (focusSource === source.id ? " is-focused" : "")}
-                >
-                  <div className="config-main">
-                    <div className="config-title">
-                      <span className="source-icon" aria-hidden="true">
-                        <Icon name={sourceIconName(source.id)} size={16} />
-                      </span>
-                      {info.title}
-                      <Dot tone={info.tone} />
-                    </div>
-                    <div className="config-sub">{sourceStatusText(source, info.enabled)}</div>
-                    {info.privacyKey ? null : <p className="config-desc">{info.description}</p>}
-                    {source.state === "error" ? (
-                      <p className="row-state">
-                        <Icon name="alert" size={16} />
-                        Couldn&apos;t read {info.title}. ProtonSearch will try again
-                        automatically.
-                      </p>
-                    ) : null}
-                  </div>
-                  {info.privacyKey ? (
-                    <Switch
-                      checked={info.enabled}
-                      label={info.title + " enabled"}
-                      onChange={() => void toggleSource(info)}
-                    />
-                  ) : (
-                    <span className="badge">Always on</span>
-                  )}
-                </div>
-              );
-            })}
-          </div>
         )}
       </Panel>
 

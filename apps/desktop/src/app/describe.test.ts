@@ -47,6 +47,8 @@ function makeSettings(overrides: Partial<Settings> = {}): Settings {
       clipboardHistory: true,
       browserHistory: true,
       gitIndexing: true,
+      applications: true,
+      recentFiles: true,
       telemetry: false,
     },
     agent: { enabled: false, provider: null, model: null, sidecarPath: null },
@@ -188,6 +190,8 @@ describe("sources", () => {
           clipboardHistory: true,
           browserHistory: false,
           gitIndexing: true,
+          applications: true,
+          recentFiles: true,
           telemetry: false,
         },
       }),
@@ -195,12 +199,12 @@ describe("sources", () => {
     expect(disabled).toMatchObject({ tone: "off", enabled: false, stateLabel: "Off" });
   });
 
-  it("treats apps/recent as always-on sources", () => {
+  it("gives apps a switch like the other sources", () => {
     const apps = describeSource(
       { id: "apps", label: "Applications", enabled: true, itemCount: 126, state: "ready" },
       makeSettings(),
     );
-    expect(apps.privacyKey).toBeNull();
+    expect(apps.privacyKey).toBe("applications");
     expect(apps.tone).toBe("ok");
   });
 

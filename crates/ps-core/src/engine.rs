@@ -484,7 +484,7 @@ impl Engine {
                         hits += 1;
                     }
                 }
-                if hits < limit {
+                if hits < limit && settings.privacy.recent_files {
                     let sources = self.sources.read().unwrap();
                     for entry in &sources.recent {
                         if hits >= limit {
@@ -634,7 +634,7 @@ impl Engine {
             let sources = self.sources.read().unwrap();
             let mut recent: Vec<&ps_sources::RecentEntry> = sources.recent.iter().collect();
             recent.sort_by(|a, b| b.last_used_ms.cmp(&a.last_used_ms));
-            for entry in recent.into_iter().filter(|_| scope == SearchScope::All).take(5 + VERIFIED_RESULTS) {
+            for entry in recent.into_iter().filter(|_| scope == SearchScope::All && settings.privacy.recent_files).take(5 + VERIFIED_RESULTS) {
                 ranked.push(Ranked {
                     tier: 0,
                     priority: 1,
@@ -749,6 +749,7 @@ impl Engine {
             let mut hits: Vec<(usize, crate::appmatch::AppHit, f32)> = prepared
                 .iter()
                 .enumerate()
+                .filter(|_| settings.privacy.applications)
                 .filter_map(|(i, app)| crate::appmatch::match_app(app, &folded).map(|hit| (i, hit)))
                 .map(|(i, hit)| (i, hit, history(&app_usage_key(&sources.apps[i].target))))
                 .collect();
@@ -781,7 +782,7 @@ impl Engine {
             // Recently used files (Windows Recent folder): matched by name like
             // indexed files. A row for a path the index also returns collapses
             // into the index row (merge_results dedupes by path).
-            if scope == SearchScope::All {
+            if scope == SearchScope::All && settings.privacy.recent_files {
                 if let Some(query) = &name_query {
                     for (i, entry) in sources.recent.iter().enumerate() {
                         let Some((score, ranges)) = query.matches(&entry.name) else {
@@ -1082,7 +1083,7 @@ impl Engine {
                 source_hits += 1;
             }
         }
-        if sources_worth_it && scope_allows(scope, SourceKind::GitCommit) {
+        if sources_worth_it && settings.privacy.git_indexing && scope_allows(scope, SourceKind::GitCommit) {
             for (i, entry) in match_git(&sources.git, &terms).into_iter().take(4).enumerate() {
                 let result = git_result(entry);
                 let (tier, priority, score) = if ranked_scope {
@@ -1427,9 +1428,11 @@ impl Engine {
             SourceStatus {
                 id: "apps".into(),
                 label: "Applications".into(),
-                enabled: true,
+                enabled: settings.privacy.applications,
                 item_count: sources.apps.len() as u64,
-                state: if sources.apps.is_empty() {
+                state: if !settings.privacy.applications {
+                    "disabled"
+                } else if sources.apps.is_empty() {
                     "starting"
                 } else {
                     "ready"
@@ -1474,9 +1477,9 @@ impl Engine {
             SourceStatus {
                 id: "recent".into(),
                 label: "Recent files".into(),
-                enabled: true,
+                enabled: settings.privacy.recent_files,
                 item_count: sources.recent.len() as u64,
-                state: "ready".into(),
+                state: if settings.privacy.recent_files { "ready" } else { "disabled" }.into(),
                 detail: None,
             },
             SourceStatus {
@@ -4667,6 +4670,33 @@ mod tests {
             strip_imperative_verbs("open report ext:pdf").as_ref(),
             "report ext:pdf"
         );
+    }
+
+    #[test]
+    fn applications_switch_hides_and_restores_app_results() {
+        let dir = scratch_dir("apps-switch");
+        let engine = make_engine(&dir, None);
+        engine.sources.write().unwrap().apps = vec![ps_sources::AppEntry {
+            id: "notepad".into(),
+            name: "Notepad".into(),
+            target: "notepad.exe".into(),
+            icon_path: None,
+            keywords: Vec::new(),
+        }];
+        let has_app = |engine: &Engine| {
+            engine
+                .search(&SearchRequest::new(1, "notepad"))
+                .results
+                .iter()
+                .any(|r| r.kind == SourceKind::Application)
+        };
+        assert!(has_app(&engine));
+        engine.settings.write().unwrap().privacy.applications = false;
+        assert!(!has_app(&engine), "a disabled source returns nothing");
+        let apps = engine.status().sources.into_iter().find(|s| s.id == "apps").unwrap();
+        assert!(!apps.enabled);
+        engine.settings.write().unwrap().privacy.applications = true;
+        assert!(has_app(&engine), "enabling the source restores results");
     }
 
     #[test]

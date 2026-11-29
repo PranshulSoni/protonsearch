@@ -619,6 +619,11 @@ pub struct PrivacySettings {
     pub clipboard_history: bool,
     pub browser_history: bool,
     pub git_indexing: bool,
+    /// Home source switches; settings from older builds turn them on.
+    #[serde(default = "default_true")]
+    pub applications: bool,
+    #[serde(default = "default_true")]
+    pub recent_files: bool,
     /// Always false in v2; present so the UI can show "no telemetry" truthfully.
     pub telemetry: bool,
 }
@@ -631,6 +636,8 @@ impl Default for PrivacySettings {
             clipboard_history: false,
             browser_history: false,
             git_indexing: false,
+            applications: true,
+            recent_files: true,
             telemetry: false,
         }
     }

@@ -52,6 +52,8 @@ let settings: Settings = {
     clipboardHistory: true,
     browserHistory: true,
     gitIndexing: true,
+    applications: true,
+    recentFiles: true,
     telemetry: false,
   },
   agent: { enabled: false, piPath: null, allowWrites: false, workspace: null, thinking: null, provider: null, model: null, sidecarPath: null },
