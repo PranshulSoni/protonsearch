@@ -17,11 +17,10 @@ import IslandCardsSettings from "./IslandSettingsView";
 import { PrefRow } from "./PrefRow";
 import "./settings.css";
 
-type SectionId = "general" | "privacy" | "cards" | "windows" | "diagnostics";
+type SectionId = "general" | "cards" | "windows" | "diagnostics";
 
 const SECTIONS: { id: SectionId; label: string }[] = [
   { id: "general", label: "General" },
-  { id: "privacy", label: "Privacy & history" },
   { id: "cards", label: "Cards & order" },
   { id: "windows", label: "Windows integration" },
   { id: "diagnostics", label: "Diagnostics" },
@@ -228,32 +227,6 @@ export default function PreferencesView({ onNavigate }: { onNavigate: (section: 
                 </div>
               </div>
             </>
-          ) : null}
-
-          {section === "privacy" ? (
-            <div className="prefs-rows">
-              <PrefRow title="Record activity" description="Search and launch history.">
-                <Switch
-                  checked={settings.privacy.activityHistory}
-                  label="Record activity"
-                  onChange={(next) =>
-                    void apply({ privacy: { ...settings.privacy, activityHistory: next } })
-                  }
-                />
-              </PrefRow>
-              <PrefRow
-                title="Clipboard history"
-                description="Save copied text so it can appear in search. Capture starts now; earlier Windows clipboard history is not imported."
-              >
-                <Switch
-                  checked={settings.privacy.clipboardHistory}
-                  label="Save clipboard history"
-                  onChange={(next) =>
-                    void apply({ privacy: { ...settings.privacy, clipboardHistory: next } })
-                  }
-                />
-              </PrefRow>
-            </div>
           ) : null}
 
           {section === "cards" ? <IslandCardsSettings island={island} onChange={saveIsland} /> : null}
