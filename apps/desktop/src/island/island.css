@@ -926,8 +926,8 @@ html[data-window="island"] #root {
 }
 
 /* Liquid glass drops. In @layer base so these !important rules beat the layered
-   !important Tailwind utilities. The slider thumb is a lens: its backdrop (the track
-   and fill under it) is bent by the #ps-liquid filter and squishes while dragged. */
+   !important Tailwind utilities. The slider thumb is a glass lens that squishes while
+   dragged (no backdrop-filter: sampling the backdrop held GPU memory). */
 @layer base {
   /* Filter tabs: the 21st.dev liquid radio. Its glass is layered inset light and shade. */
   .ps-radio-pill {
@@ -968,7 +968,6 @@ html[data-window="island"] #root {
     border-radius: 999px !important;
     padding: 3px !important;
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.05) 55%, rgba(255, 255, 255, 0.08)) !important;
-    backdrop-filter: blur(24px) saturate(1.85);
     box-shadow:
       0 14px 36px -10px rgba(0, 0, 0, 0.28),
       0 2px 8px rgba(0, 0, 0, 0.1),
@@ -985,7 +984,6 @@ html[data-window="island"] #root {
   }
   .ps-tab-lens {
     background: radial-gradient(ellipse at 50% 50%, rgba(255, 255, 255, 0.04) 45%, rgba(255, 255, 255, 0.12) 86%, rgba(255, 255, 255, 0.22) 100%) !important;
-    backdrop-filter: saturate(1.75) contrast(1.05) brightness(1.04);
     box-shadow:
       0 8px 22px rgba(0, 0, 0, 0.16),
       0 0 0 0.75px rgba(255, 255, 255, 0.1),
@@ -1027,7 +1025,7 @@ html[data-window="island"] #root {
   }
 
   /* Liquid glass button (21st.dev liquid-glass-button recipe): a clear lens with layered
-     inset light, the backdrop bent through #ps-liquid, a slight grow on hover. */
+     inset light and a slight grow on hover. No backdrop-filter: it cost GPU memory. */
   .ps-liquid-btn {
     position: relative;
     isolation: isolate;
@@ -1043,14 +1041,6 @@ html[data-window="island"] #root {
       inset 0 0 2px 2px rgba(255, 255, 255, 0.06),
       0 0 12px rgba(0, 0, 0, 0.15);
     transition: transform 0.3s, box-shadow 0.3s;
-  }
-  .ps-liquid-btn::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    border-radius: inherit;
-    backdrop-filter: url(#ps-liquid) saturate(150%);
   }
   .ps-liquid-btn:hover {
     transform: scale(1.04);
@@ -1071,14 +1061,6 @@ html[data-window="island"] #root {
     .ps-liquid-btn:hover { transform: none; }
   }
 
-  /* The filter pill is also a liquid glass lens: the tabs behind it bend through #ps-liquid. */
-  .ps-radio-pill::before {
-    content: "";
-    position: absolute;
-    inset: 0;
-    border-radius: inherit;
-    backdrop-filter: url(#ps-liquid) saturate(160%);
-  }
 
   .island-surface--glass .ps-glass-pill {
     background: rgba(255, 255, 255, 0.1) !important;
@@ -1092,7 +1074,6 @@ html[data-window="island"] #root {
     width: 30px !important;
     height: 20px !important;
     background: rgba(255, 255, 255, 0.06) !important;
-    backdrop-filter: url(#ps-liquid) saturate(180%) brightness(1.15) !important;
     box-shadow:
       inset 1px 1px 0 rgba(255, 255, 255, 0.85),
       inset -1px -1px 1px rgba(255, 255, 255, 0.3),

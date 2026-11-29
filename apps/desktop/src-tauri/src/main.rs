@@ -538,15 +538,27 @@ fn window_icon() -> tauri::Result<tauri::image::Image<'static>> {
         .map_err(|err| tauri::Error::AssetNotFound(err.to_string()))
 }
 
+/// WebView2 switches for every window (WebView2 requires the same set on all of them).
+/// Memory: the WebView2 GPU process alone held 300-700 MB while the island was open
+/// (graphics device, shader caches and per-effect buffers), measured card by card.
+/// The island and main window are small and static, so drawing them on the CPU costs
+/// ~15 MB instead, keeps 120 fps card switches, transparency and the WebGL P.AI wave
+/// (software WebGL). Capping Chromium's GPU memory budget instead made no difference.
 fn cdp_browser_args() -> Option<String> {
+    // Tauri's defaults, which passing any switches replaces.
+    let mut args = String::from(
+        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu --disable-gpu-compositing",
+    );
     // Debug builds only: a release binary must never expose a CDP socket.
-    if !cfg!(debug_assertions) {
-        return None;
+    if cfg!(debug_assertions) {
+        if let Some(port) = std::env::var("PROTONSEARCH_CDP_PORT")
+            .ok()
+            .filter(|port| port.chars().all(|c| c.is_ascii_digit()) && !port.is_empty())
+        {
+            args.push_str(&format!(" --remote-debugging-port={port}"));
+        }
     }
-    std::env::var("PROTONSEARCH_CDP_PORT")
-        .ok()
-        .filter(|port| port.chars().all(|c| c.is_ascii_digit()) && !port.is_empty())
-        .map(|port| format!("--remote-debugging-port={port}"))
+    Some(args)
 }
 
 /// When PROTONSEARCH_DATA_DIR is set (portable install / E2E sandbox), keep

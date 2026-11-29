@@ -791,14 +791,6 @@ export default function IslandView() {
 
   return (
     <div className="island-host" data-anchor={anchor}>
-      {/* Liquid glass refraction (used by the glass style's slider lens via backdrop-filter). */}
-      <svg aria-hidden="true" width="0" height="0" style={{ position: "absolute" }}>
-        <filter id="ps-liquid" x="0" y="0" width="100%" height="100%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.03 0.05" numOctaves="2" seed="3" result="noise" />
-          <feGaussianBlur in="noise" stdDeviation="1.2" result="map" />
-          <feDisplacementMap in="SourceGraphic" in2="map" scale="9" xChannelSelector="R" yChannelSelector="G" />
-        </filter>
-      </svg>
       {/* Size and radius spring directly (not a layout/FLIP scale), so content never stretches mid-morph.
           A pill's radius is half its height; springing from 999 would hold the corners round until the end. */}
       <motion.div
