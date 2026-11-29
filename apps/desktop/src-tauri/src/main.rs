@@ -914,8 +914,9 @@ fn get_settings(state: tauri::State<'_, AppState>) -> Settings {
 fn validate_settings(settings: &Settings) -> Result<(), String> {
     use std::collections::HashSet;
     let island = &settings.launcher.island;
-    if island.cards.len() != 8 {
-        return Err("The island must keep exactly the 8 V9 cards.".into());
+    // Every known card exactly once (the list grows as cards are added).
+    if island.cards.len() != ps_ipc::default_island_cards().len() {
+        return Err("The island card list is incomplete.".into());
     }
     let mut seen = HashSet::new();
     for card in &island.cards {
@@ -2364,6 +2365,13 @@ dispatch_window_action(app, show_primary_launcher);
 #[cfg(test)]
 mod window_creation_regression_tests {
     use super::*;
+    #[test]
+    fn default_settings_pass_validation_with_every_card() {
+        // Regression: a hard-coded "8 cards" check rejected every settings save once
+        // Weather and P.AI made it 10.
+        assert_eq!(validate_settings(&Settings::default()), Ok(()));
+    }
+
     #[test]
     fn lazy_window_creation_stays_off_sync_commands_and_ui_callbacks() {
         let source = include_str!("main.rs");

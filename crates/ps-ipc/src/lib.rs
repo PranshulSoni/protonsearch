@@ -847,7 +847,7 @@ fn cards_with_new_ones<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Vec<Is
     Ok(cards)
 }
 
-fn default_island_cards() -> Vec<IslandCardConfig> {
+pub fn default_island_cards() -> Vec<IslandCardConfig> {
     [
         IslandCardId::Search,
         IslandCardId::Media,
