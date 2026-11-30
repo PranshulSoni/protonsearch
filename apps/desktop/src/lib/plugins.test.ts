@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { api } from "../bridge/api";
 import type { PluginInfo } from "../bridge/types";
-import { prelude, toResults } from "./plugins";
+import { loadPlugins, prelude, toResults } from "./plugins";
 import unitConverter from "../../src-tauri/plugins/unit-converter/main.js?raw";
 import googleSearch from "../../src-tauri/plugins/google-search/main.js?raw";
 import googleLens from "../../src-tauri/plugins/google-lens/main.js?raw";
@@ -37,6 +38,35 @@ describe("plugin runtime", () => {
     expect(online.indexedDB).toBeUndefined();
     expect(online.navigator).toBeUndefined();
     expect(online.Worker).toBeUndefined();
+  });
+
+  it("does not start stale plugin code after a newer load", async () => {
+    const installed = plugin("store-plugin");
+    let finishOld!: (source: string) => void;
+    const stale = new Promise<string>((resolve) => { finishOld = resolve; });
+    const source = vi.spyOn(api, "pluginSource").mockReturnValueOnce(stale).mockResolvedValueOnce("// new");
+    const list = vi.spyOn(api, "pluginsList").mockResolvedValue([installed]);
+    const started: string[] = [];
+    vi.stubGlobal("URL", { createObjectURL: () => "blob:plugin", revokeObjectURL: () => undefined });
+    vi.stubGlobal("Worker", class {
+      constructor(url: string) { started.push(url); }
+      terminate() {}
+    });
+    try {
+      const first = loadPlugins();
+      await Promise.resolve();
+      expect(source).toHaveBeenCalledTimes(1);
+      await loadPlugins();
+      finishOld("// old");
+      await first;
+      expect(started).toEqual(["blob:plugin"]);
+    } finally {
+      list.mockResolvedValue([]);
+      await loadPlugins();
+      source.mockRestore();
+      list.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("keeps only safe actions from plugin results", () => {

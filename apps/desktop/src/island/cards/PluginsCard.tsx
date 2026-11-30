@@ -68,12 +68,12 @@ export function PluginsCard() {
         </div>
       ) : null}
       <iframe
-        key={current.manifest.id}
+        key={`${current.manifest.id}@${current.manifest.version}`}
         title={current.manifest.name}
         sandbox="allow-scripts"
         className="min-h-[260px] w-full flex-1 rounded-xl border-0 bg-transparent"
         {...(isTauriRuntime()
-          ? { src: `http://pscard.localhost/${current.manifest.id}/${current.manifest.card}` }
+          ? { src: `http://pscard.localhost/${current.manifest.id}/${current.manifest.card}?v=${encodeURIComponent(current.manifest.version)}` }
           : { srcDoc: srcdoc ?? "" })}
       />
     </div>

@@ -54,6 +54,7 @@ interface Running {
 
 let running: Running[] = [];
 let loading: Promise<void> | null = null;
+let loadGeneration = 0;
 
 /** Turns what a plugin returned into launcher results; anything malformed is dropped. */
 export function toResults(plugin: PluginInfo, raw: unknown[]): SearchResult[] {
@@ -87,9 +88,10 @@ function stop(entry: Running) {
   running = running.filter((r) => r !== entry);
 }
 
-async function start(plugin: PluginInfo): Promise<void> {
+async function start(plugin: PluginInfo, generation: number): Promise<void> {
   if (!plugin.manifest.main) return;
   const code = await api.pluginSource(plugin.manifest.id, plugin.manifest.main);
+  if (generation !== loadGeneration) return;
   const url = URL.createObjectURL(new Blob([prelude(plugin), "\n", code], { type: "text/javascript" }));
   const worker = new Worker(url);
   URL.revokeObjectURL(url);
@@ -111,13 +113,13 @@ async function start(plugin: PluginInfo): Promise<void> {
 
 /** (Re)starts every enabled, runnable plugin that has a main.js. */
 export function loadPlugins(): Promise<void> {
-  running.forEach((entry) => entry.worker.terminate());
-  running = [];
+  const generation = ++loadGeneration;
+  running.forEach(stop);
   loading = api
     .pluginsList()
     .then((list) =>
       Promise.all(
-        list.filter((p) => p.enabled && p.runnable && p.manifest.main).map((p) => start(p).catch(() => undefined)),
+        list.filter((p) => p.enabled && p.runnable && p.manifest.main).map((p) => start(p, generation).catch(() => undefined)),
       ),
     )
     .then(() => undefined)
