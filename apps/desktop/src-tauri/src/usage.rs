@@ -2,8 +2,9 @@
 //! install id, the app version and timings are kept: never file names or contents,
 //! search text, clipboard, browser history, prompts or keys. Stored in usage.json in the
 //! data folder; uploaded only when the user turned on usage stats AND this build has an
-//! endpoint (PS_ANALYTICS_URL at build time). DAU/WAU/MAU, retention and new vs
-//! returning installs are derived from install id + active days on the server side.
+//! insert-only Supabase table (url + publishable key from oauth.local.json at build time).
+//! DAU/WAU/MAU, retention and new vs
+//! returning installs come from the analytics.* views in that project.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -12,7 +13,9 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-const ENDPOINT: Option<&str> = option_env!("PS_ANALYTICS_URL");
+const SUPABASE_URL: Option<&str> = option_env!("PS_SUPABASE_URL");
+/// Publishable key: it can only insert into usage_days (no reads, see the migration).
+const SUPABASE_KEY: Option<&str> = option_env!("PS_SUPABASE_KEY");
 const KEEP_DAYS: usize = 60;
 
 /// Events the app may count. Anything else is dropped, so no free text can slip in.
@@ -170,32 +173,53 @@ pub fn flush() {
     }
 }
 
-/// Sends finished days (before today) once, when allowed and this build has an endpoint.
+/// One Supabase row: what the app sends for a finished day.
+fn row(install_id: &str, first_seen: &str, day: &str, d: &Day) -> serde_json::Value {
+    serde_json::json!({
+        "install_id": install_id,
+        "day": day,
+        "first_seen": first_seen,
+        "version": d.version,
+        "events": d.events,
+        "startup_ms_total": d.startup_ms_total,
+        "startups": d.startups,
+        "search_ms_total": d.search_ms_total,
+        "searches": d.searches,
+    })
+}
+
+/// Sends finished days (before today), one row each, when allowed and this build has
+/// the Supabase table. A row that is already there (409) counts as sent.
 pub fn upload_if_allowed(enabled: bool) {
-    let (Some(endpoint), true) = (ENDPOINT, enabled) else { return };
+    let (Some(url), Some(key), true) = (SUPABASE_URL, SUPABASE_KEY, enabled) else { return };
     let today = today();
-    let payload = {
+    let pending: Vec<(String, serde_json::Value)> = {
         let guard = STORE.lock().unwrap();
         let Some(store) = guard.as_ref() else { return };
         let after = store.usage.uploaded_through.clone().unwrap_or_default();
-        let days: BTreeMap<_, _> =
-            store.usage.days.iter().filter(|(d, _)| **d > after && **d < today).map(|(d, v)| (d.clone(), v.clone())).collect();
-        if days.is_empty() {
-            return;
-        }
-        let last = days.keys().last().cloned();
-        (
-            serde_json::json!({ "installId": store.usage.install_id, "firstSeen": store.usage.first_seen, "days": days }),
-            last,
-        )
+        store
+            .usage
+            .days
+            .iter()
+            .filter(|(d, _)| **d > after && **d < today)
+            .map(|(d, v)| (d.clone(), row(&store.usage.install_id, &store.usage.first_seen, d, v)))
+            .collect()
     };
-    let sent = ureq::post(endpoint)
-        .header("Content-Type", "application/json")
-        .send(payload.0.to_string())
-        .is_ok();
-    if sent {
+    for (day, body) in pending {
+        let sent = match ureq::post(&format!("{url}/rest/v1/usage_days"))
+            .header("apikey", key)
+            .header("Content-Type", "application/json")
+            .header("Prefer", "return=minimal")
+            .send(body.to_string())
+        {
+            Ok(_) | Err(ureq::Error::StatusCode(409)) => true,
+            Err(_) => false,
+        };
+        if !sent {
+            return; // offline or refused: try again next time
+        }
         if let Some(store) = STORE.lock().unwrap().as_mut() {
-            store.usage.uploaded_through = payload.1;
+            store.usage.uploaded_through = Some(day);
             store.dirty = true;
         }
     }
@@ -236,6 +260,27 @@ mod tests {
         assert!(!allowed("search_scope:my secret file.docx"));
         assert!(!allowed("C:\\Users\\me\\taxes.pdf"));
         assert!(!allowed("card_open:"));
+    }
+
+    /// Live: cargo test -p protonsearch-v2 live_supabase -- --ignored (then delete the
+    /// all-zero install id row in Supabase).
+    #[test]
+    #[ignore]
+    fn live_supabase_upload() {
+        *STORE.lock().unwrap() = Some(Store {
+            path: std::env::temp_dir().join("ps-usage-live.json"),
+            usage: Usage {
+                install_id: "0".repeat(32),
+                first_seen: "2026-11-28".into(),
+                days: BTreeMap::from([("2026-11-28".to_string(), Day { version: "live-test".into(), ..Day::default() })]),
+                uploaded_through: None,
+            },
+            dirty: false,
+        });
+        upload_if_allowed(true);
+        upload_if_allowed(true); // nothing left to send
+        let through = STORE.lock().unwrap().as_ref().unwrap().usage.uploaded_through.clone();
+        assert_eq!(through.as_deref(), Some("2026-11-28"));
     }
 
     #[test]
