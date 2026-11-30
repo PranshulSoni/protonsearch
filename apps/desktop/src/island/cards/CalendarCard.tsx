@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CalendarDays } from "lucide-react";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { TearOffCalendar, type CalendarNotes } from "@/components/ui/tear-off-calendar";
 import { api } from "../../bridge/api";
 import type { CalendarEvent, CalendarStatus } from "../../bridge/types";
@@ -157,7 +158,10 @@ export function CalendarCard() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
+    // ScrollArea, not a plain overflow div: the island re-measures cards when their DOM
+    // changes and restores only ScrollArea viewports, so a plain div jumped back to the top.
+    <ScrollArea className="min-h-0 flex-1">
+    <div className="flex flex-col gap-2 p-3">
       {/* The paper grain is an SVG noise filter painted on every sheet: costly in the island. */}
       <style>{".toc-paper::before{content:none}"}</style>
       <TearOffCalendar
@@ -169,5 +173,6 @@ export function CalendarCard() {
       />
       {error ? <p role="alert" className="line-clamp-2 px-2 text-[12px] text-danger">{error}</p> : null}
     </div>
+    </ScrollArea>
   );
 }
