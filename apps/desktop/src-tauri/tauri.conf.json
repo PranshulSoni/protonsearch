@@ -12,7 +12,7 @@
   "app": {
     "windows": [],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' https://api.github.com https://api.open-meteo.com https://geocoding-api.open-meteo.com; img-src 'self' asset: http://asset.localhost data:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'"
+      "csp": "default-src 'self'; connect-src 'self' https://api.github.com https://api.open-meteo.com https://geocoding-api.open-meteo.com; img-src 'self' asset: http://asset.localhost data:; media-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; worker-src blob:; frame-src http://pscard.localhost pscard:"
     }
   },
   "bundle": {

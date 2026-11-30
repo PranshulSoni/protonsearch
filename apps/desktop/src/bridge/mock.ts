@@ -275,6 +275,19 @@ function status(): EngineStatus {
   };
 }
 
+/** Browser-preview plugins: the real built-in manifests and files. */
+const MOCK_PLUGIN_FILES = import.meta.glob("../../src-tauri/plugins/*/*", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+const mockPluginState = { disabled: new Set<string>(), config: {} as Record<string, Record<string, unknown>> };
+function mockPlugins(): import("./types").PluginInfo[] {
+  return Object.entries(MOCK_PLUGIN_FILES)
+    .filter(([path]) => path.endsWith("/manifest.json"))
+    .map(([, text]) => {
+      const manifest = { permissions: [], config: [], dependencies: {}, description: "", author: "", ...JSON.parse(text) };
+      const config = Object.fromEntries(manifest.config.map((f: { key: string; default: unknown }) => [f.key, mockPluginState.config[manifest.id]?.[f.key] ?? f.default]));
+      return { manifest, builtin: true, enabled: !mockPluginState.disabled.has(manifest.id), runnable: true, issues: [], config };
+    });
+}
+
 /** Browser-preview calendar: starts disconnected; Connect fills in two events today. */
 const mockToday = new Date().toLocaleDateString("sv-SE");
 const mockCalendar = {
@@ -575,6 +588,29 @@ export const mockBridge = {
   async setDarkMode(): Promise<void> {},
   async ttsSpeak(): Promise<string> {
     throw new Error("No natural voice in the browser preview.");
+  },
+  async pluginsList() {
+    return mockPlugins();
+  },
+  async pluginSource(id: string, file: string) {
+    const entry = Object.entries(MOCK_PLUGIN_FILES).find(([path]) => path.endsWith(`/${id}/${file}`));
+    if (!entry) throw new Error("Missing file.");
+    return entry[1];
+  },
+  async pluginSetEnabled(id: string, enabled: boolean) {
+    if (enabled) mockPluginState.disabled.delete(id);
+    else mockPluginState.disabled.add(id);
+    return mockPlugins();
+  },
+  async pluginSetConfig(id: string, values: Record<string, unknown>) {
+    mockPluginState.config[id] = { ...mockPluginState.config[id], ...values };
+    return mockPlugins();
+  },
+  async pluginInstall(_folder: string): Promise<import("./types").PluginInfo[]> {
+    throw new Error("Installing plugins needs the desktop app.");
+  },
+  async pluginUninstall(_id: string): Promise<import("./types").PluginInfo[]> {
+    throw new Error("Built-in plugins can be turned off but not removed.");
   },
   async calendarStatus() {
     return { available: true, connected: mockCalendar.connected };

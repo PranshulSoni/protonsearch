@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../bridge/api";
+import { searchWithPlugins } from "../lib/plugins";
 import { SEARCH_LIMIT } from "../launcher/launcherLayout";
 import type {
   AgentStatus,
@@ -171,8 +172,7 @@ export function useIslandSearch(
           : current,
       );
     }, STALE_RESULTS_MS);
-    void api
-      .search({ requestId: Date.now() + token, query, scope, limit: SEARCH_LIMIT })
+    void searchWithPlugins({ requestId: Date.now() + token, query, scope, limit: SEARCH_LIMIT })
       .then((response) => {
         if (token !== tokenRef.current) return;
         window.clearTimeout(staleTimer);

@@ -35,6 +35,7 @@ import type {
   CalendarEvent,
   CalendarStatus,
   NewCalendarEvent,
+  PluginInfo,
 } from "./types";
 
 export function isTauriRuntime(): boolean {
@@ -107,6 +108,13 @@ type Bridge = {
   setDarkMode(on: boolean): Promise<void>;
   /** MP3 (base64) of `text` in an Azure neural voice; fails when no key is set up. */
   ttsSpeak(text: string, voice: string): Promise<string>;
+  pluginsList(): Promise<PluginInfo[]>;
+  pluginSource(id: string, file: string): Promise<string>;
+  pluginSetEnabled(id: string, enabled: boolean): Promise<PluginInfo[]>;
+  pluginSetConfig(id: string, values: Record<string, unknown>): Promise<PluginInfo[]>;
+  /** Installs or updates a plugin from a folder holding its manifest.json. */
+  pluginInstall(folder: string): Promise<PluginInfo[]>;
+  pluginUninstall(id: string): Promise<PluginInfo[]>;
   calendarStatus(): Promise<CalendarStatus>;
   /** Opens Google sign-in in the browser; resolves once it finishes (up to 5 minutes). */
   calendarConnect(): Promise<CalendarStatus>;
@@ -165,6 +173,12 @@ const tauriBridge: Bridge = {
   openSettingsUri: (page) => invoke<void>("system_open_settings_uri", { page }),
   setDarkMode: (on) => invoke<void>("system_set_dark_mode", { on }),
   ttsSpeak: (text, voice) => invoke<string>("tts_speak", { text, voice }),
+  pluginsList: () => invoke<PluginInfo[]>("plugins_list"),
+  pluginSource: (id, file) => invoke<string>("plugin_source", { id, file }),
+  pluginSetEnabled: (id, enabled) => invoke<PluginInfo[]>("plugin_set_enabled", { id, enabled }),
+  pluginSetConfig: (id, values) => invoke<PluginInfo[]>("plugin_set_config", { id, values }),
+  pluginInstall: (folder) => invoke<PluginInfo[]>("plugin_install", { folder }),
+  pluginUninstall: (id) => invoke<PluginInfo[]>("plugin_uninstall", { id }),
   calendarStatus: () => invoke<CalendarStatus>("calendar_status"),
   calendarConnect: () => invoke<CalendarStatus>("calendar_connect"),
   calendarDisconnect: () => invoke<CalendarStatus>("calendar_disconnect"),

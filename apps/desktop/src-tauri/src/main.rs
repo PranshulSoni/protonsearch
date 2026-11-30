@@ -1857,6 +1857,30 @@ fn plugin_source(state: tauri::State<'_, AppState>, id: String, file: String) ->
     plugins::source(&state.data_dir, &id, &file)
 }
 
+/// Serves a plugin's card page at http://pscard.localhost/<id>/<file>. It gets its own
+/// strict policy: inline script and style only, no network, no other origins. The island
+/// shows it in an iframe sandboxed without same-origin, so it can't reach the app.
+fn plugin_card_response(app: &AppHandle, path: &str) -> tauri::http::Response<Vec<u8>> {
+    let mut parts = path.trim_start_matches('/').splitn(2, '/');
+    let (id, file) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    let page = if file.ends_with(".html") {
+        app.try_state::<AppState>().ok_or_else(|| "starting".to_string()).and_then(|state| plugins::source(&state.data_dir, id, file))
+    } else {
+        Err("not a card".to_string())
+    };
+    match page {
+        Ok(html) => tauri::http::Response::builder()
+            .header("Content-Type", "text/html; charset=utf-8")
+            .header(
+                "Content-Security-Policy",
+                "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:",
+            )
+            .body(html.into_bytes())
+            .unwrap(),
+        Err(error) => tauri::http::Response::builder().status(404).body(error.into_bytes()).unwrap(),
+    }
+}
+
 /// Every window reloads its plugins on plugins:changed.
 fn plugins_changed(app: &AppHandle, result: Result<Vec<plugins::PluginInfo>, String>) -> Result<Vec<plugins::PluginInfo>, String> {
     if result.is_ok() {
@@ -2415,6 +2439,7 @@ fn usage_track(event: String) {
 fn main() {
     let _ = PROCESS_START.set(std::time::Instant::now());
     tauri::Builder::default()
+        .register_uri_scheme_protocol("pscard", |ctx, request| plugin_card_response(ctx.app_handle(), request.uri().path()))
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
 dispatch_window_action(app, show_primary_launcher);
         }))

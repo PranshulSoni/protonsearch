@@ -327,6 +327,32 @@ export interface NewCalendarEvent {
   allDay: boolean;
 }
 
+/** A plugin manifest (see apps/desktop/src-tauri/src/plugins.rs). */
+export interface PluginManifest {
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  author: string;
+  apiVersion: number;
+  permissions: string[];
+  main?: string | null;
+  card?: string | null;
+  /** Built-in island card this plugin is (calendar, notes, weather). */
+  nativeCard?: string | null;
+  config: { key: string; label: string; type: "text" | "number" | "boolean"; default: unknown }[];
+  dependencies: Record<string, string>;
+}
+
+export interface PluginInfo {
+  manifest: PluginManifest;
+  builtin: boolean;
+  enabled: boolean;
+  runnable: boolean;
+  issues: string[];
+  config: Record<string, unknown>;
+}
+
 export interface IslandCardConfig {
   id: IslandCardId;
   enabled: boolean;
