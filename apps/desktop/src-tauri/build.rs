@@ -1,4 +1,5 @@
 fn main() {
+    println!("cargo:rerun-if-changed=../dist");
     // Google Calendar client from the gitignored oauth.local.json (Google's "Desktop app"
     // client download). Without it the build still works; Calendar asks for the file.
     println!("cargo:rerun-if-changed=oauth.local.json");

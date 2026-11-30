@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../../bridge/api";
 import type { PluginStoreListing } from "../../bridge/types";
 import { SECTION_EYEBROWS } from "../sections";
-import { Panel, RouteHeading, StateNotice } from "../ui";
+import { Icon, RouteHeading, StateNotice } from "../ui";
 import "./settings.css";
 
 export default function PluginStoreView({ onManage }: { onManage: () => void }) {
@@ -70,29 +70,29 @@ export default function PluginStoreView({ onManage }: { onManage: () => void }) 
 
   return (
     <div className="view">
-      <RouteHeading eyebrow={SECTION_EYEBROWS["plugin-store"]}>Plugin Store</RouteHeading>
-      <Panel
-        id="plugin-store-catalog"
-        title="Catalog"
-        actions={
-          <>
-            <button type="button" className="btn btn-ghost" onClick={onManage}>Manage installed</button>
-            <button type="button" className="btn" onClick={refreshCatalog} disabled={loading || installing}>Refresh</button>
-          </>
-        }
-      >
-        <div className="plugin-store-filters">
-          <input
-            className="input"
-            type="search"
-            aria-label="Search plugins"
-            placeholder="Search plugins"
-            disabled={installing}
-            value={query}
-            onChange={(event) => { setQuery(event.target.value); setSelected(null); }}
-          />
+      <div className="plugin-store-heading">
+        <RouteHeading eyebrow={SECTION_EYEBROWS["plugin-store"]}>Plugin Store</RouteHeading>
+        <button type="button" className="btn" onClick={onManage}>
+          <Icon name="grid" size={16} />
+          Installed plugins
+        </button>
+      </div>
+      <section className="panel plugin-store-catalog" aria-label="Plugin catalog">
+        <div className="plugin-store-toolbar">
+          <div className="plugin-store-search">
+            <Icon name="search" size={16} />
+            <input
+              className="input input-sm"
+              type="search"
+              aria-label="Search plugins"
+              placeholder="Search plugins"
+              disabled={installing}
+              value={query}
+              onChange={(event) => { setQuery(event.target.value); setSelected(null); }}
+            />
+          </div>
           <select
-            className="input"
+            className="input input-sm"
             aria-label="Plugin category"
             disabled={installing}
             value={category}
@@ -101,14 +101,19 @@ export default function PluginStoreView({ onManage }: { onManage: () => void }) 
             <option value="">All categories</option>
             {categories.map((name) => <option key={name} value={name}>{name}</option>)}
           </select>
+          <button type="button" className="btn" onClick={refreshCatalog} disabled={loading || installing}>
+            <Icon name="restart" size={16} />
+            Refresh
+          </button>
         </div>
-        {error ? <StateNotice role="alert" title="Plugin Store" body={error} /> : null}
+        {error ? <StateNotice tone="error" role="alert" title="Plugin Store request failed" body={error} /> : null}
         {notice ? <p className="inline-note" role="status">{notice}</p> : null}
-        {loading ? <p className="inline-note" role="status">Loading plugins from GitHub…</p> : null}
-        {!loading && !error && filtered.length === 0 ? (
-          <p className="inline-note">{listings.length ? "No plugins match your search." : "No plugins have been published yet."}</p>
+        {loading || (!error && filtered.length === 0) ? (
+          <p className="plugin-store-status" role="status">
+            {loading ? "Loading plugins from GitHub…" : listings.length ? "No plugins match your search." : "No plugins have been published yet."}
+          </p>
         ) : null}
-        <ul className="plugin-list">
+        <ul className="plugin-list" aria-label="Available plugins">
           {filtered.map((listing) => {
             const { manifest, category: group, issue, installedVersion, updateAvailable } = listing;
             const verb = updateAvailable ? "Update" : "Install";
@@ -142,7 +147,6 @@ export default function PluginStoreView({ onManage }: { onManage: () => void }) 
                     {[manifest.author, group, issue ?? `Compatible · API ${manifest.apiVersion}`, installedVersion && `Installed ${installedVersion}`]
                       .filter(Boolean).join(" · ")}
                   </p>
-                  {review}
                 </div>
                 <div className="plugin-actions">
                   <button
@@ -150,16 +154,17 @@ export default function PluginStoreView({ onManage }: { onManage: () => void }) 
                     type="button"
                     disabled={Boolean(issue) || loading || installing || (Boolean(installedVersion) && !updateAvailable)}
                     aria-expanded={Boolean(review)}
-                    onClick={() => setSelected(manifest.id)}
+                    onClick={() => setSelected((previous) => previous === manifest.id ? null : manifest.id)}
                   >
                     {installedVersion && !updateAvailable ? "Installed" : verb}
                   </button>
                 </div>
+                {review}
               </li>
             );
           })}
         </ul>
-      </Panel>
+      </section>
     </div>
   );
 }
