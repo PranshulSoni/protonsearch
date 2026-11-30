@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
+import { api } from "../bridge/api";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -36,6 +37,7 @@ afterEach(async () => {
     root.unmount();
   });
   container.remove();
+  vi.restoreAllMocks();
 });
 
 async function flush(times = 6) {
@@ -47,7 +49,7 @@ async function flush(times = 6) {
 }
 
 describe("desktop app shell smoke", () => {
-  it("renders all seven routes from real mock-bridge data without crashing", async () => {
+  it("renders all eight routes from real mock-bridge data without crashing", async () => {
     await act(async () => {
       root.render(<App view="main" />);
     });
@@ -61,6 +63,7 @@ describe("desktop app shell smoke", () => {
       "AI",
       "Appearance",
       "Plugins",
+      "Plugin Store",
       "Reminders",
       "Settings",
     ]);
@@ -73,8 +76,9 @@ describe("desktop app shell smoke", () => {
       { navIndex: 2, heading: "AI" },
       { navIndex: 3, heading: "Appearance" },
       { navIndex: 4, heading: "Plugins" },
-      { navIndex: 5, heading: "Reminders" },
-      { navIndex: 6, heading: "Settings" },
+      { navIndex: 5, heading: "Plugin Store" },
+      { navIndex: 6, heading: "Reminders" },
+      { navIndex: 7, heading: "Settings" },
     ];
     for (const route of routes) {
       await act(async () => {
@@ -83,6 +87,52 @@ describe("desktop app shell smoke", () => {
       await flush(3);
       expect(container.querySelector("#main h1")?.textContent).toBe(route.heading);
     }
+  });
+
+  it("reviews catalog permissions before installing and preserves the listing on failure", async () => {
+    const manifest = {
+      id: "dictionary", name: "Dictionary", version: "1.2.0", description: "Look up words",
+      author: "Publisher", apiVersion: 1, permissions: ["network"], main: "main.js", config: [], dependencies: {},
+    };
+    vi.spyOn(api, "pluginStoreList").mockResolvedValue([
+      { manifest, category: "Reference", approval: "approved-listing", installedVersion: "1.1.0", updateAvailable: true, issue: null },
+      { manifest: { ...manifest, id: "unit-tool", name: "Unit Tool" }, category: "Utilities",
+        approval: "other-listing", installedVersion: null, updateAvailable: false, issue: null },
+    ]);
+    const install = vi.spyOn(api, "pluginStoreInstall")
+      .mockRejectedValueOnce("The download failed its SHA-256 integrity check.")
+      .mockResolvedValueOnce([{ manifest, enabled: true, runnable: true, builtin: false, issues: [], config: {} }]);
+    const button = (label: string) => [...container.querySelectorAll("button")].find((item) => item.textContent?.trim() === label)!;
+    await act(async () => root.render(<App view="main" />));
+    await flush();
+    await act(async () => button("Plugin Store").click());
+    expect(container.textContent).toContain("Unit Tool");
+    const search = container.querySelector<HTMLInputElement>('[aria-label="Search plugins"]')!;
+    const searchFor = async (value: string) => {
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(search, value);
+        search.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+    await searchFor("unit");
+    expect(container.textContent).not.toContain("Dictionary");
+    await searchFor("");
+    const category = container.querySelector<HTMLSelectElement>('[aria-label="Plugin category"]')!;
+    await act(async () => {
+      category.value = "Reference";
+      category.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(container.textContent).not.toContain("Unit Tool");
+    await act(async () => button("Update").click());
+    expect(install).not.toHaveBeenCalled();
+    expect(container.textContent).toContain("send launcher queries over the network");
+    await act(async () => button("Approve and update").click());
+    expect(install).toHaveBeenCalledWith("dictionary", "approved-listing");
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("integrity check");
+    expect(container.textContent).toContain("Installed 1.1.0");
+    await act(async () => button("Approve and update").click());
+    expect(container.textContent).toContain("Installed 1.2.0");
+    expect(container.textContent).toContain("Dictionary updated.");
   });
 
   it("plays the window-open animation once and not on route changes", async () => {
@@ -124,7 +174,7 @@ describe("desktop app shell smoke", () => {
     });
     await flush(8);
     await act(async () => {
-      container.querySelectorAll<HTMLButtonElement>(".navbtn")[6].click();
+      container.querySelectorAll<HTMLButtonElement>(".navbtn")[7].click();
     });
     await flush(4);
     const text = container.textContent ?? "";

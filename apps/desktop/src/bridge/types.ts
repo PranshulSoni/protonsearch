@@ -345,6 +345,15 @@ export interface PluginManifest {
   dependencies: Record<string, string>;
 }
 
+export interface PluginStoreListing {
+  manifest: PluginManifest;
+  category: string;
+  approval: string;
+  installedVersion: string | null;
+  updateAvailable: boolean;
+  issue: string | null;
+}
+
 export interface PluginInfo {
   manifest: PluginManifest;
   builtin: boolean;

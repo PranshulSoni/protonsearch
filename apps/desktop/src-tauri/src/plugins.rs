@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +15,7 @@ use serde::{Deserialize, Serialize};
 pub const API_VERSION: u32 = 1;
 const PERMISSIONS: &[&str] = &["network", "clipboard"];
 const MAX_FILE_BYTES: u64 = 512 * 1024;
+static MUTATION: Mutex<()> = Mutex::new(());
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -119,7 +121,7 @@ fn valid_id(id: &str) -> bool {
 }
 
 /// "1.2.3" to (1, 2, 3); missing parts are 0.
-fn version(text: &str) -> Option<(u32, u32, u32)> {
+pub fn version(text: &str) -> Option<(u32, u32, u32)> {
     let mut parts = text.trim().split('.').map(|p| p.parse::<u32>().ok());
     let major = parts.next()??;
     let minor = parts.next().unwrap_or(Some(0))?;
@@ -266,6 +268,7 @@ pub fn source(data_dir: &Path, id: &str, file: &str) -> Result<String, String> {
 }
 
 pub fn set_enabled(data_dir: &Path, id: &str, enabled: bool) -> Result<Vec<PluginInfo>, String> {
+    let _lock = MUTATION.lock().map_err(|e| e.to_string())?;
     let mut state = load_state(data_dir);
     state.disabled.retain(|d| d != id);
     if !enabled {
@@ -277,6 +280,7 @@ pub fn set_enabled(data_dir: &Path, id: &str, enabled: bool) -> Result<Vec<Plugi
 
 /// Saves config values; keys the manifest doesn't declare, or values of the wrong type, are refused.
 pub fn set_config(data_dir: &Path, id: &str, values: BTreeMap<String, serde_json::Value>) -> Result<Vec<PluginInfo>, String> {
+    let _lock = MUTATION.lock().map_err(|e| e.to_string())?;
     let plugin = list(data_dir).into_iter().find(|p| p.manifest.id == id).ok_or("Unknown plugin.")?;
     for (key, value) in &values {
         let field = plugin.manifest.config.iter().find(|f| &f.key == key).ok_or(format!("Unknown setting \"{key}\"."))?;
@@ -298,41 +302,132 @@ pub fn set_config(data_dir: &Path, id: &str, values: BTreeMap<String, serde_json
 /// Copies a plugin folder in (install or update). The manifest must be valid and the
 /// version must not be older than what is installed.
 pub fn install(data_dir: &Path, folder: &Path) -> Result<Vec<PluginInfo>, String> {
-    let text = std::fs::read_to_string(folder.join("manifest.json")).map_err(|_| "That folder has no manifest.json.")?;
-    let manifest: Manifest = serde_json::from_str(&text).map_err(|e| format!("manifest.json can't be read: {e}"))?;
-    if let Some(issue) = problems(&manifest).into_iter().next() {
+    let path = folder.join("manifest.json");
+    if std::fs::metadata(&path).map_err(|_| "That folder has no manifest.json.")?.len() > MAX_FILE_BYTES {
+        return Err("manifest.json is too large.".into());
+    }
+    let text = std::fs::read_to_string(path).map_err(|_| "Couldn't read manifest.json.")?;
+    let manifest: Manifest =
+        serde_json::from_str(&text).map_err(|e| format!("manifest.json can't be read: {e}"))?;
+    validate_install(&manifest)?;
+    let files = required_files(&manifest)
+        .map(|file| {
+            let path = folder.join(file);
+            if std::fs::metadata(&path)
+                .map_err(|_| format!("{file} is missing."))?
+                .len()
+                > MAX_FILE_BYTES
+            {
+                return Err(format!("{file} is too large."));
+            }
+            let body = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+            Ok((file.to_owned(), body))
+        })
+        .collect::<Result<BTreeMap<_, _>, String>>()?;
+    install_files(data_dir, &manifest, &files, false)
+}
+
+pub fn validate_install(manifest: &Manifest) -> Result<(), String> {
+    if let Some(issue) = problems(manifest).into_iter().next() {
         return Err(issue);
     }
     if manifest.native_card.is_some() {
         return Err("Only built-in plugins can be native island cards.".into());
     }
-    let existing = list(data_dir).into_iter().find(|p| p.manifest.id == manifest.id);
-    if existing.as_ref().is_some_and(|p| p.builtin) {
-        return Err("A built-in plugin already uses that id.".into());
+    Ok(())
+}
+
+fn required_files(manifest: &Manifest) -> impl Iterator<Item = &str> {
+    manifest
+        .main
+        .as_deref()
+        .into_iter()
+        .chain(manifest.card.as_deref())
+}
+
+pub fn install_files(
+    data_dir: &Path,
+    manifest: &Manifest,
+    files: &BTreeMap<String, String>,
+    from_store: bool,
+) -> Result<Vec<PluginInfo>, String> {
+    let _lock = MUTATION.lock().map_err(|e| e.to_string())?;
+    validate_install(manifest)?;
+    if required_files(manifest).count() != files.len() {
+        return Err("The package has an unexpected set of files.".into());
     }
-    if let Some(old) = &existing {
-        if version(&old.manifest.version) > version(&manifest.version) {
-            return Err(format!("Version {} is older than the installed {}.", manifest.version, old.manifest.version));
-        }
-    }
-    let target = plugins_dir(data_dir).join(&manifest.id);
-    let staging = plugins_dir(data_dir).join(format!(".{}-new", manifest.id));
-    let _ = std::fs::remove_dir_all(&staging);
-    std::fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
-    for file in std::iter::once("manifest.json").chain(manifest.main.as_deref()).chain(manifest.card.as_deref()) {
-        let from = folder.join(file);
-        if std::fs::metadata(&from).map_err(|_| format!("{file} is missing."))?.len() > MAX_FILE_BYTES {
+    for file in required_files(manifest) {
+        let body = files.get(file).ok_or_else(|| format!("{file} is missing."))?;
+        if body.len() as u64 > MAX_FILE_BYTES {
             return Err(format!("{file} is too large."));
         }
-        std::fs::copy(&from, staging.join(file)).map_err(|e| e.to_string())?;
     }
-    let _ = std::fs::remove_dir_all(&target);
-    std::fs::rename(&staging, &target).map_err(|e| e.to_string())?;
+    let text = serde_json::to_vec(manifest).map_err(|e| e.to_string())?;
+    if text.len() as u64 > MAX_FILE_BYTES {
+        return Err("manifest.json is too large.".into());
+    }
+    let target = plugins_dir(data_dir).join(&manifest.id);
+    let work = data_dir.join("plugin-staging");
+    let staging = work.join(format!("{}-new", manifest.id));
+    let backup = work.join(format!("{}-old", manifest.id));
+    std::fs::create_dir_all(plugins_dir(data_dir)).map_err(|e| e.to_string())?;
+    // Recover a previous update interrupted between the two directory renames.
+    if backup.exists() {
+        if target.exists() {
+            std::fs::remove_dir_all(&backup).map_err(|e| e.to_string())?;
+        } else {
+            std::fs::rename(&backup, &target).map_err(|e| e.to_string())?;
+        }
+    }
+    let existing = list(data_dir).into_iter().find(|p| p.manifest.id == manifest.id);
+    if let Some(old) = existing {
+        if old.builtin {
+            return Err("A built-in plugin already uses that id.".into());
+        }
+        let (previous, next) = (version(&old.manifest.version), version(&manifest.version));
+        if previous > next || (from_store && previous == next) {
+            return Err(format!(
+                "Version {} is already installed or newer.",
+                old.manifest.version
+            ));
+        }
+    }
+    if staging.exists() {
+        std::fs::remove_dir_all(&staging).map_err(|e| e.to_string())?;
+    }
+    std::fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
+    let result = (|| -> Result<(), String> {
+        std::fs::write(staging.join("manifest.json"), &text).map_err(|e| e.to_string())?;
+        for (file, body) in files {
+            std::fs::write(staging.join(file), body).map_err(|e| e.to_string())?;
+        }
+        if target.exists() {
+            std::fs::rename(&target, &backup).map_err(|e| e.to_string())?;
+        }
+        if let Err(error) = std::fs::rename(&staging, &target) {
+            if backup.exists() {
+                std::fs::rename(&backup, &target).map_err(|restore| {
+                    format!(
+                        "Install failed: {error}. The previous version is in {}: {restore}",
+                        backup.display()
+                    )
+                })?;
+            }
+            return Err(error.to_string());
+        }
+        let _ = std::fs::remove_dir_all(&backup);
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_dir_all(&staging);
+    }
+    result?;
     Ok(list(data_dir))
 }
 
 /// Removes an installed plugin's folder and its saved state. Built-ins can only be disabled.
 pub fn uninstall(data_dir: &Path, id: &str) -> Result<Vec<PluginInfo>, String> {
+    let _lock = MUTATION.lock().map_err(|e| e.to_string())?;
     if !valid_id(id) {
         return Err("Unknown plugin.".into());
     }

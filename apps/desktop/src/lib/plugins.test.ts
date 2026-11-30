@@ -31,9 +31,12 @@ describe("plugin runtime", () => {
     expect(self.importScripts).toBeUndefined();
     expect(self.XMLHttpRequest).toBeUndefined();
 
-    const online = Object.create({ fetch() {} }) as Record<string, unknown>;
+    const online = Object.create({ fetch() {}, indexedDB: {}, navigator: {}, Worker() {} }) as Record<string, unknown>;
     new Function("self", prelude(plugin("online", ["network"])))(online);
     expect(typeof online.fetch).toBe("function");
+    expect(online.indexedDB).toBeUndefined();
+    expect(online.navigator).toBeUndefined();
+    expect(online.Worker).toBeUndefined();
   });
 
   it("keeps only safe actions from plugin results", () => {

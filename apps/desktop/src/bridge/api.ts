@@ -36,6 +36,7 @@ import type {
   CalendarStatus,
   NewCalendarEvent,
   PluginInfo,
+  PluginStoreListing,
 } from "./types";
 
 export function isTauriRuntime(): boolean {
@@ -114,6 +115,8 @@ type Bridge = {
   pluginSetConfig(id: string, values: Record<string, unknown>): Promise<PluginInfo[]>;
   /** Installs or updates a plugin from a folder holding its manifest.json. */
   pluginInstall(folder: string): Promise<PluginInfo[]>;
+  pluginStoreList(): Promise<PluginStoreListing[]>;
+  pluginStoreInstall(id: string, approval: string): Promise<PluginInfo[]>;
   pluginUninstall(id: string): Promise<PluginInfo[]>;
   calendarStatus(): Promise<CalendarStatus>;
   /** Opens Google sign-in in the browser; resolves once it finishes (up to 5 minutes). */
@@ -178,6 +181,8 @@ const tauriBridge: Bridge = {
   pluginSetEnabled: (id, enabled) => invoke<PluginInfo[]>("plugin_set_enabled", { id, enabled }),
   pluginSetConfig: (id, values) => invoke<PluginInfo[]>("plugin_set_config", { id, values }),
   pluginInstall: (folder) => invoke<PluginInfo[]>("plugin_install", { folder }),
+  pluginStoreList: () => invoke<PluginStoreListing[]>("plugin_store_list"),
+  pluginStoreInstall: (id, approval) => invoke<PluginInfo[]>("plugin_store_install", { id, approval }),
   pluginUninstall: (id) => invoke<PluginInfo[]>("plugin_uninstall", { id }),
   calendarStatus: () => invoke<CalendarStatus>("calendar_status"),
   calendarConnect: () => invoke<CalendarStatus>("calendar_connect"),

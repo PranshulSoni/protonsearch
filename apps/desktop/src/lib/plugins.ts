@@ -16,11 +16,13 @@ export function prelude(plugin: PluginInfo): string {
   const network = plugin.manifest.permissions.includes("network");
   return `"use strict";
 (() => {
-  if (!${network}) {
-    // No network permission: remove every way to reach the network, on the object and its prototypes.
-    for (let o = self; o; o = Object.getPrototypeOf(o)) {
-      for (const k of ["fetch", "XMLHttpRequest", "WebSocket", "EventSource", "importScripts", "WebTransport"]) {
-        try { if (Object.prototype.hasOwnProperty.call(o, k)) delete o[k]; } catch {}
+  // Workers share their window's origin. Keep app storage and child workers out of the plugin API.
+  const blocked = ["indexedDB", "caches", "navigator", "BroadcastChannel", "Worker", "SharedWorker"];
+  if (!${network}) blocked.push("fetch", "XMLHttpRequest", "WebSocket", "EventSource", "importScripts", "WebTransport");
+  for (let o = self; o; o = Object.getPrototypeOf(o)) {
+    for (const key of blocked) {
+      if (Object.prototype.hasOwnProperty.call(o, key) && !Reflect.deleteProperty(o, key)) {
+        throw new Error("The plugin runtime could not restrict " + key);
       }
     }
   }

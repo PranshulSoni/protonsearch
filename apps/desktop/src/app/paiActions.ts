@@ -144,7 +144,7 @@ export function onPai<T>(name: string, handler: (payload: T) => void): () => voi
 
 const percent = (value: unknown) => Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
 const oneOf = (value: unknown, allowed: string[]) => (allowed.includes(String(value)) ? String(value) : null);
-const PAGES = ["home", "indexes", "workflows", "appearance", "plugins", "todo", "preferences", "activity"];
+const PAGES = ["home", "indexes", "workflows", "appearance", "plugins", "plugin-store", "todo", "preferences", "activity"];
 // "ai" is the page's shown name; its route id stays "workflows".
 const PAGE_ALIASES: Record<string, string> = { ai: "workflows" };
 

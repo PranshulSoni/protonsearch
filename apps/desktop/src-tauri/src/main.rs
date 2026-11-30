@@ -7,6 +7,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod calendar;
+mod plugin_store;
 mod plugins;
 mod usage;
 mod tts;
@@ -1911,6 +1912,24 @@ fn plugin_install(app: AppHandle, state: tauri::State<'_, AppState>, folder: Str
 }
 
 #[tauri::command]
+async fn plugin_store_list(state: tauri::State<'_, AppState>) -> Result<Vec<plugin_store::Listing>, String> {
+    let data_dir = state.data_dir.clone();
+    run_blocking(move || plugin_store::list(&data_dir)).await?
+}
+
+#[tauri::command]
+async fn plugin_store_install(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+    id: String,
+    approval: String,
+) -> Result<Vec<plugins::PluginInfo>, String> {
+    let data_dir = state.data_dir.clone();
+    let result = run_blocking(move || plugin_store::install(&data_dir, &id, &approval)).await?;
+    plugins_changed(&app, result)
+}
+
+#[tauri::command]
 fn plugin_uninstall(app: AppHandle, state: tauri::State<'_, AppState>, id: String) -> Result<Vec<plugins::PluginInfo>, String> {
     plugins_changed(&app, plugins::uninstall(&state.data_dir, &id))
 }
@@ -2614,6 +2633,8 @@ dispatch_window_action(app, show_primary_launcher);
             plugin_set_enabled,
             plugin_set_config,
             plugin_install,
+            plugin_store_list,
+            plugin_store_install,
             plugin_uninstall,
             usage_track,
             calendar_connect,

@@ -10,6 +10,7 @@ import HomeView from "./views/HomeView";
 import IndexesView from "./views/IndexesView";
 import WorkflowsView from "./views/WorkflowsView";
 import AppearanceView from "./views/AppearanceView";
+import PluginStoreView from "./views/PluginStoreView";
 import PluginsView from "./views/PluginsView";
 import TodoView from "./views/TodoView";
 import PreferencesView from "./views/PreferencesView";
@@ -31,6 +32,7 @@ const NAV: NavItem[] = [
   { id: "workflows", label: "AI", icon: "workflows" },
   { id: "appearance", label: "Appearance", icon: "palette" },
   { id: "plugins", label: "Plugins", icon: "grid" },
+  { id: "plugin-store", label: "Plugin Store", icon: "download" },
   { id: "todo", label: "Reminders", icon: "todo" },
   { id: "preferences", label: "Settings", icon: "settings" },
 ];
@@ -177,6 +179,7 @@ export default function DesktopApp() {
           {section === "workflows" ? <WorkflowsView /> : null}
           {section === "appearance" ? <AppearanceView /> : null}
           {section === "plugins" ? <PluginsView /> : null}
+          {section === "plugin-store" ? <PluginStoreView onManage={() => navigate("plugins")} /> : null}
           {section === "todo" ? <TodoView /> : null}
           {section === "preferences" ? <PreferencesView onNavigate={navigate} /> : null}
         </motion.div>

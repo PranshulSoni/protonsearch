@@ -609,6 +609,12 @@ export const mockBridge = {
   async pluginInstall(_folder: string): Promise<import("./types").PluginInfo[]> {
     throw new Error("Installing plugins needs the desktop app.");
   },
+  async pluginStoreList(): Promise<import("./types").PluginStoreListing[]> {
+    throw new Error("The online Plugin Store is available in the desktop app.");
+  },
+  async pluginStoreInstall(_id: string, _approval: string): Promise<import("./types").PluginInfo[]> {
+    throw new Error("Installing plugins needs the desktop app.");
+  },
   async pluginUninstall(_id: string): Promise<import("./types").PluginInfo[]> {
     throw new Error("Built-in plugins can be turned off but not removed.");
   },

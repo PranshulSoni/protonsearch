@@ -30,6 +30,7 @@ export type IconName =
   | "trash"
   | "settings"
   | "terminal"
+  | "download"
   | "grid"
   | "browser"
   | "clipboard"
@@ -139,6 +140,7 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="m7.5 9 3 3-3 3M13 15h4" />
     </>
   ),
+  download: <path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4" />,
   grid: (
     <>
       <rect x="4" y="4" width="7" height="7" rx="1" />
