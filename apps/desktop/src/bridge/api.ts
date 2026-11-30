@@ -114,6 +114,8 @@ type Bridge = {
   calendarEvents(timeMin: string, timeMax: string): Promise<CalendarEvent[]>;
   calendarAdd(event: NewCalendarEvent): Promise<CalendarEvent>;
   calendarDelete(id: string): Promise<void>;
+  /** Counts an allow-listed usage event (e.g. "card_open:notes"); others are ignored. */
+  usageTrack(event: string): Promise<void>;
   ttsStatus(): Promise<{ configured: boolean; region: string | null }>;
   ttsKeySave(region: string, key: string): Promise<{ configured: boolean; region: string | null }>;
   setResolution(width: number, height: number): Promise<void>;
@@ -169,6 +171,7 @@ const tauriBridge: Bridge = {
   calendarEvents: (timeMin, timeMax) => invoke<CalendarEvent[]>("calendar_events", { timeMin, timeMax }),
   calendarAdd: (event) => invoke<CalendarEvent>("calendar_add", { event }),
   calendarDelete: (id) => invoke<void>("calendar_delete", { id }),
+  usageTrack: (event) => invoke<void>("usage_track", { event }),
   ttsStatus: () => invoke("tts_status"),
   ttsKeySave: (region, key) => invoke("tts_key_save", { region, key }),
   setResolution: (width, height) => invoke<void>("system_set_resolution", { width, height }),

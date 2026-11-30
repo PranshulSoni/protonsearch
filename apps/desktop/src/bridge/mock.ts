@@ -57,6 +57,7 @@ let settings: Settings = {
     applications: true,
     recentFiles: true,
     telemetry: false,
+    usageStats: false,
   },
   agent: { enabled: false, piPath: null, allowWrites: false, workspace: null, thinking: null, provider: null, model: null, sidecarPath: null },
   launcher: {
@@ -597,6 +598,7 @@ export const mockBridge = {
   async calendarDelete(id: string) {
     mockCalendar.events = mockCalendar.events.filter((e) => e.id !== id);
   },
+  async usageTrack(_event: string): Promise<void> {},
   async ttsStatus() {
     return { configured: false, region: null };
   },

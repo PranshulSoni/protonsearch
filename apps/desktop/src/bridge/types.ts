@@ -265,6 +265,8 @@ export interface PrivacySettings {
   applications: boolean;
   recentFiles: boolean;
   telemetry: boolean;
+  /** Opt-in anonymous usage stats (counts and timings only). */
+  usageStats: boolean;
 }
 
 export interface AgentSettings {

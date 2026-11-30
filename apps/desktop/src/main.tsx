@@ -29,6 +29,9 @@ const view = resolveView();
 
 // This is an app, not a browser: no WebView context menu (Save image, Inspect...) and no
 // browser shortcuts (reload, print, find, view source). Text fields keep Cut/Copy/Paste.
+// Usage stats count uncaught errors (the count only; never the message).
+window.addEventListener("error", () => void api.usageTrack("error").catch(() => undefined));
+window.addEventListener("unhandledrejection", () => void api.usageTrack("error").catch(() => undefined));
 window.addEventListener("contextmenu", (event) => {
   const target = event.target as HTMLElement | null;
   if (!target?.closest("input, textarea, [contenteditable='true']")) event.preventDefault();

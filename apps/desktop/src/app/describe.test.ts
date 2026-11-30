@@ -52,6 +52,7 @@ function makeSettings(overrides: Partial<Settings> = {}): Settings {
       applications: true,
       recentFiles: true,
       telemetry: false,
+    usageStats: false,
     },
     agent: { enabled: false, provider: null, model: null, sidecarPath: null },
     semantic: { enabled: false, model: null },
@@ -195,6 +196,7 @@ describe("sources", () => {
           applications: true,
           recentFiles: true,
           telemetry: false,
+    usageStats: false,
         },
       }),
     );

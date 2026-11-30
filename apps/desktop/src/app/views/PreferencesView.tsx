@@ -239,6 +239,16 @@ export default function PreferencesView({ onNavigate }: { onNavigate: (section: 
                 <h3 className="prefs-group-title">Accounts</h3>
                 <div className="prefs-rows">
                   <CalendarAccountRow onStatus={flash} />
+                  <PrefRow
+                    title="Share anonymous usage stats"
+                    description="Counts and timings only. Never files, searches, clipboard, browsing, prompts or keys."
+                  >
+                    <Switch
+                      checked={settings.privacy.usageStats}
+                      label="Share anonymous usage stats"
+                      onChange={(next) => void apply({ privacy: { ...settings.privacy, usageStats: next } })}
+                    />
+                  </PrefRow>
                 </div>
               </div>
               <div className="prefs-group">

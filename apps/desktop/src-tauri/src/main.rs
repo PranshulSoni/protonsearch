@@ -7,6 +7,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod calendar;
+mod usage;
 mod tts;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -175,6 +176,7 @@ fn place_launcher(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64)
 }
 
 fn show_launcher_window(app: &AppHandle) {
+    usage::track("launcher_open");
     let win = match ensure_launcher_window(app) {
         Ok(win) => win,
         Err(err) => {
@@ -330,6 +332,7 @@ fn hide_island_window(app: &AppHandle) {
 }
 
 fn show_island_window(app: &AppHandle) {
+    usage::track("island_open");
     let win = match ensure_island_window(app) {
         Ok(win) => win,
         Err(err) => {
@@ -889,14 +892,26 @@ async fn run_native<T: Send + 'static>(job: impl FnOnce() -> T + Send + 'static)
 #[tauri::command]
 async fn search(state: tauri::State<'_, AppState>, req: SearchRequest) -> Result<SearchResponse, String> {
     let engine = state.engine.clone();
-    tauri::async_runtime::spawn_blocking(move || engine.search(&req))
+    let response = tauri::async_runtime::spawn_blocking(move || engine.search(&req))
         .await
-        .map_err(|e| format!("search task failed: {e}"))
+        .map_err(|e| format!("search task failed: {e}"))?;
+    usage::search_latency(response.took_ms);
+    Ok(response)
 }
 
 #[tauri::command]
 async fn open_result(state: tauri::State<'_, AppState>, action: ActionSpec) -> Result<OpenOutcome, String> {
     let engine = state.engine.clone();
+    usage::track("result_open");
+    usage::track(match &action {
+        ActionSpec::OpenPath { .. } | ActionSpec::RevealPath { .. } => "result_kind:file",
+        ActionSpec::OpenUrl { .. } => "result_kind:url",
+        ActionSpec::LaunchApp { .. } => "result_kind:app",
+        ActionSpec::CopyText { .. } | ActionSpec::CopyImage { .. } => "result_kind:clipboard",
+        ActionSpec::RunNative { .. } => "result_kind:native",
+        ActionSpec::RunWorkflow { .. } => "result_kind:action",
+        _ => "result_kind:other",
+    });
     Ok(
         tauri::async_runtime::spawn_blocking(move || engine.execute_action(action))
             .await
@@ -1043,6 +1058,7 @@ fn complete_onboarding(
     state: tauri::State<'_, AppState>,
     input: OnboardingInput,
 ) -> Result<Settings, String> {
+    usage::track(if input.skipped { "onboarding_skip" } else { "onboarding_complete" });
     let settings = state
         .engine
         .complete_onboarding(input)
@@ -1436,6 +1452,8 @@ async fn agent_start(
     request: AgentRunRequest,
     parent_id: Option<String>,
 ) -> Result<(), String> {
+    // P.AI questions run as agent runs whose prompt starts with "P.AI".
+    usage::track(if request.prompt.starts_with("P.AI") { "pai_ask" } else { "agent_start" });
     run_blocking(move || agent_start_blocking(&app, &app.state::<AppState>(), request, parent_id)).await?
 }
 
@@ -1865,6 +1883,7 @@ async fn calendar_events(
 #[tauri::command]
 async fn calendar_add(state: tauri::State<'_, AppState>, event: calendar::NewEvent) -> Result<calendar::CalendarEvent, String> {
     let data_dir = state.data_dir.clone();
+    usage::track("calendar_event_add");
     run_blocking(move || calendar::add(&data_dir, &event)).await?
 }
 
@@ -2339,7 +2358,17 @@ fn os_user_name() -> Option<String> {
     Some(first.to_uppercase().chain(chars).collect())
 }
 
+/// When main() began, for the startup-time stat.
+static PROCESS_START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
+/// Counts an allow-listed usage event from the UI (card opens, errors).
+#[tauri::command]
+fn usage_track(event: String) {
+    usage::track(&event);
+}
+
 fn main() {
+    let _ = PROCESS_START.set(std::time::Instant::now());
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
 dispatch_window_action(app, show_primary_launcher);
@@ -2421,6 +2450,10 @@ dispatch_window_action(app, show_primary_launcher);
                         let _ = agent_task_app.emit("agent:task", task);
                     })),
             );
+            usage::init(&data_dir);
+            usage::install_panic_hook();
+            let usage_engine = engine.clone();
+            usage::spawn_loop(move || usage_engine.settings().privacy.usage_stats);
             app.manage(AppState {
                 engine: engine.clone(),
                 data_dir,
@@ -2480,6 +2513,7 @@ dispatch_window_action(app, show_primary_launcher);
             });
             #[cfg(windows)]
             trim_idle_memory_loop(app.handle().clone());
+            usage::startup(PROCESS_START.get().map(|t| t.elapsed().as_millis() as u64).unwrap_or(0));
             step("setup: complete");
 
             // Start scanners after windows exist so the launcher is usable while
@@ -2505,6 +2539,7 @@ dispatch_window_action(app, show_primary_launcher);
             open_windows_language_settings,
             pick_folder,
             calendar_status,
+            usage_track,
             calendar_connect,
             calendar_disconnect,
             calendar_events,
