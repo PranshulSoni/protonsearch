@@ -27,6 +27,7 @@ const NOMINAL_WIDTH: Record<IslandCardId, number> = {
   weather: 500,
   notes: 500,
   calendar: 550,
+  plugins: 500,
   proton: 520,
 };
 
@@ -46,6 +47,7 @@ const HEIGHTS: Record<IslandCardView, number> = {
   weather: 258,
   notes: 300,
   calendar: 660,
+  plugins: 380,
   proton: 290,
 };
 
@@ -126,6 +128,7 @@ export const ISLAND_CARD_LABEL: Record<IslandCardId, string> = {
   weather: "Weather",
   notes: "Notes",
   calendar: "Calendar",
+  plugins: "Plugins",
   proton: "P.AI",
 };
 

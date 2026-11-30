@@ -10,6 +10,7 @@ import HomeView from "./views/HomeView";
 import IndexesView from "./views/IndexesView";
 import WorkflowsView from "./views/WorkflowsView";
 import AppearanceView from "./views/AppearanceView";
+import PluginsView from "./views/PluginsView";
 import TodoView from "./views/TodoView";
 import PreferencesView from "./views/PreferencesView";
 import { SECTION_TITLES, type Section } from "./sections";
@@ -29,6 +30,7 @@ const NAV: NavItem[] = [
   { id: "indexes", label: "Search & Indexing", icon: "search" },
   { id: "workflows", label: "AI", icon: "workflows" },
   { id: "appearance", label: "Appearance", icon: "palette" },
+  { id: "plugins", label: "Plugins", icon: "grid" },
   { id: "todo", label: "Reminders", icon: "todo" },
   { id: "preferences", label: "Settings", icon: "settings" },
 ];
@@ -174,6 +176,7 @@ export default function DesktopApp() {
           {section === "indexes" ? <IndexesView /> : null}
           {section === "workflows" ? <WorkflowsView /> : null}
           {section === "appearance" ? <AppearanceView /> : null}
+          {section === "plugins" ? <PluginsView /> : null}
           {section === "todo" ? <TodoView /> : null}
           {section === "preferences" ? <PreferencesView onNavigate={navigate} /> : null}
         </motion.div>

@@ -155,7 +155,7 @@ export async function searchWithPlugins(req: SearchRequest): Promise<SearchRespo
     api.search(req),
     req.scope === "all" || req.scope === undefined ? searchPlugins(req.query) : Promise.resolve([]),
   ]);
-  return extra.length ? { ...response, results: [...extra, ...response.results] } : response;
+  return extra.length ? { ...response, results: [...extra, ...response.results], total: response.total + extra.length } : response;
 }
 
 // Installing, removing or changing a plugin anywhere reloads it here.

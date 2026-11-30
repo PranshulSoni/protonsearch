@@ -47,7 +47,7 @@ async function flush(times = 6) {
 }
 
 describe("desktop app shell smoke", () => {
-  it("renders all six routes from real mock-bridge data without crashing", async () => {
+  it("renders all seven routes from real mock-bridge data without crashing", async () => {
     await act(async () => {
       root.render(<App view="main" />);
     });
@@ -60,6 +60,7 @@ describe("desktop app shell smoke", () => {
       "Search & Indexing",
       "AI",
       "Appearance",
+      "Plugins",
       "Reminders",
       "Settings",
     ]);
@@ -71,8 +72,9 @@ describe("desktop app shell smoke", () => {
       { navIndex: 1, heading: "Search & Indexing" },
       { navIndex: 2, heading: "AI" },
       { navIndex: 3, heading: "Appearance" },
-      { navIndex: 4, heading: "Reminders" },
-      { navIndex: 5, heading: "Settings" },
+      { navIndex: 4, heading: "Plugins" },
+      { navIndex: 5, heading: "Reminders" },
+      { navIndex: 6, heading: "Settings" },
     ];
     for (const route of routes) {
       await act(async () => {
@@ -122,7 +124,7 @@ describe("desktop app shell smoke", () => {
     });
     await flush(8);
     await act(async () => {
-      container.querySelectorAll<HTMLButtonElement>(".navbtn")[5].click();
+      container.querySelectorAll<HTMLButtonElement>(".navbtn")[6].click();
     });
     await flush(4);
     const text = container.textContent ?? "";

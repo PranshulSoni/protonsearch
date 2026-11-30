@@ -301,6 +301,7 @@ export type IslandCardId =
   | "weather"
   | "notes"
   | "calendar"
+  | "plugins"
   | "proton";
 
 /** Google Calendar connection. available = this build has a Google client. */

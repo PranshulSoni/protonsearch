@@ -769,6 +769,7 @@ pub enum IslandCardId {
     Proton,
     Notes,
     Calendar,
+    Plugins,
 }
 
 impl IslandCardId {
@@ -785,6 +786,7 @@ impl IslandCardId {
             IslandCardId::Weather => "Weather",
             IslandCardId::Notes => "Notes",
             IslandCardId::Calendar => "Calendar",
+            IslandCardId::Plugins => "Plugins",
             IslandCardId::Proton => "P.AI",
         }
     }
@@ -876,6 +878,7 @@ pub fn default_island_cards() -> Vec<IslandCardConfig> {
         IslandCardId::Proton,
         IslandCardId::Notes,
         IslandCardId::Calendar,
+        IslandCardId::Plugins,
     ]
     .into_iter()
     .map(|id| IslandCardConfig { id, enabled: true })
@@ -1655,7 +1658,7 @@ mod tests {
         let settings: Settings = serde_json::from_str(legacy).unwrap();
         assert_eq!(settings.launcher.primary_mode, LauncherMode::Normal);
         assert!(settings.launcher.island.enabled);
-        assert_eq!(settings.launcher.island.cards.len(), 12);
+        assert_eq!(settings.launcher.island.cards.len(), 13);
         assert_eq!(settings.launcher.island.default_card, IslandCardId::Search);
         assert!(settings.clipboard.capture_images);
         assert_eq!(settings.clipboard.retention_days, 30);
