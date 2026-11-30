@@ -7,6 +7,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod calendar;
+mod plugins;
 mod usage;
 mod tts;
 use std::path::{Path, PathBuf};
@@ -1847,6 +1848,50 @@ async fn tts_speak(state: tauri::State<'_, AppState>, text: String, voice: Strin
 }
 
 #[tauri::command]
+fn plugins_list(state: tauri::State<'_, AppState>) -> Vec<plugins::PluginInfo> {
+    plugins::list(&state.data_dir)
+}
+
+#[tauri::command]
+fn plugin_source(state: tauri::State<'_, AppState>, id: String, file: String) -> Result<String, String> {
+    plugins::source(&state.data_dir, &id, &file)
+}
+
+/// Every window reloads its plugins on plugins:changed.
+fn plugins_changed(app: &AppHandle, result: Result<Vec<plugins::PluginInfo>, String>) -> Result<Vec<plugins::PluginInfo>, String> {
+    if result.is_ok() {
+        let _ = app.emit("plugins:changed", ());
+    }
+    result
+}
+
+#[tauri::command]
+fn plugin_set_enabled(app: AppHandle, state: tauri::State<'_, AppState>, id: String, enabled: bool) -> Result<Vec<plugins::PluginInfo>, String> {
+    plugins_changed(&app, plugins::set_enabled(&state.data_dir, &id, enabled))
+}
+
+#[tauri::command]
+fn plugin_set_config(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+    id: String,
+    values: std::collections::BTreeMap<String, serde_json::Value>,
+) -> Result<Vec<plugins::PluginInfo>, String> {
+    plugins_changed(&app, plugins::set_config(&state.data_dir, &id, values))
+}
+
+/// Installs or updates a plugin from a folder the user picked.
+#[tauri::command]
+fn plugin_install(app: AppHandle, state: tauri::State<'_, AppState>, folder: String) -> Result<Vec<plugins::PluginInfo>, String> {
+    plugins_changed(&app, plugins::install(&state.data_dir, Path::new(&folder)))
+}
+
+#[tauri::command]
+fn plugin_uninstall(app: AppHandle, state: tauri::State<'_, AppState>, id: String) -> Result<Vec<plugins::PluginInfo>, String> {
+    plugins_changed(&app, plugins::uninstall(&state.data_dir, &id))
+}
+
+#[tauri::command]
 fn calendar_status(state: tauri::State<'_, AppState>) -> calendar::CalendarStatus {
     calendar::status(&state.data_dir)
 }
@@ -2539,6 +2584,12 @@ dispatch_window_action(app, show_primary_launcher);
             open_windows_language_settings,
             pick_folder,
             calendar_status,
+            plugins_list,
+            plugin_source,
+            plugin_set_enabled,
+            plugin_set_config,
+            plugin_install,
+            plugin_uninstall,
             usage_track,
             calendar_connect,
             calendar_disconnect,

@@ -1,0 +1,10 @@
+{
+  "id": "weather",
+  "name": "Weather",
+  "version": "1.0.0",
+  "description": "Current weather and the forecast for your city in the island.",
+  "author": "ProtonSearch",
+  "apiVersion": 1,
+  "permissions": ["network"],
+  "nativeCard": "weather"
+}

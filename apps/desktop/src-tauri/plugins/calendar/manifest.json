@@ -1,0 +1,10 @@
+{
+  "id": "calendar",
+  "name": "Calendar",
+  "version": "1.0.0",
+  "description": "Google Calendar in the island on the tear-off pad: events show as pinned notes, and pinning a note adds an event.",
+  "author": "ProtonSearch",
+  "apiVersion": 1,
+  "permissions": ["network"],
+  "nativeCard": "calendar"
+}

@@ -1,0 +1,431 @@
+//! Plugins (objective 10). A plugin is a folder in <data>/plugins/<id>/ with a
+//! manifest.json, an optional main.js (search results and commands, run in a Web
+//! Worker) and an optional card.html (an island card, run in a sandboxed iframe).
+//! Built-in plugins ship inside the app and can be disabled but not uninstalled.
+//! The Rust side only reads files and keeps enabled/config state; plugin code never
+//! runs here.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+/// Plugin API the app implements. A manifest asking for another version is incompatible.
+pub const API_VERSION: u32 = 1;
+const PERMISSIONS: &[&str] = &["network", "clipboard"];
+const MAX_FILE_BYTES: u64 = 512 * 1024;
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfigField {
+    pub key: String,
+    pub label: String,
+    /// "text", "number" or "boolean".
+    #[serde(rename = "type")]
+    pub kind: String,
+    #[serde(default)]
+    pub default: serde_json::Value,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Manifest {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    #[serde(default)]
+    pub description: String,
+    #[serde(default)]
+    pub author: String,
+    pub api_version: u32,
+    #[serde(default)]
+    pub permissions: Vec<String>,
+    /// Worker script: search results and commands.
+    #[serde(default)]
+    pub main: Option<String>,
+    /// Island card page, shown in the island's Plugins card.
+    #[serde(default)]
+    pub card: Option<String>,
+    /// Built-in island card this plugin is (calendar, notes, weather). Its on/off state is
+    /// the island card's switch; it has no main or card file.
+    #[serde(default)]
+    pub native_card: Option<String>,
+    #[serde(default)]
+    pub config: Vec<ConfigField>,
+    /// Other plugin id to minimum version, e.g. {"unit-converter": "1.0.0"}.
+    #[serde(default)]
+    pub dependencies: BTreeMap<String, String>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginInfo {
+    pub manifest: Manifest,
+    pub builtin: bool,
+    pub enabled: bool,
+    /// Ready to run: compatible, valid and its dependencies are present and enabled.
+    pub runnable: bool,
+    /// Why it can't run, in plain words (empty when runnable).
+    pub issues: Vec<String>,
+    pub config: BTreeMap<String, serde_json::Value>,
+}
+
+#[derive(Serialize, Deserialize, Default)]
+struct State {
+    #[serde(default)]
+    disabled: Vec<String>,
+    #[serde(default)]
+    config: BTreeMap<String, BTreeMap<String, serde_json::Value>>,
+}
+
+/// Built-in plugins: (manifest, files).
+const BUILTIN: &[(&str, &[(&str, &str)])] = &[
+    (
+        include_str!("../plugins/unit-converter/manifest.json"),
+        &[
+            ("main.js", include_str!("../plugins/unit-converter/main.js")),
+            ("card.html", include_str!("../plugins/unit-converter/card.html")),
+        ],
+    ),
+    (include_str!("../plugins/google-search/manifest.json"), &[("main.js", include_str!("../plugins/google-search/main.js"))]),
+    (include_str!("../plugins/google-lens/manifest.json"), &[("main.js", include_str!("../plugins/google-lens/main.js"))]),
+    (include_str!("../plugins/calendar/manifest.json"), &[]),
+    (include_str!("../plugins/notes/manifest.json"), &[]),
+    (include_str!("../plugins/weather/manifest.json"), &[]),
+];
+
+fn plugins_dir(data_dir: &Path) -> PathBuf {
+    data_dir.join("plugins")
+}
+
+fn state_file(data_dir: &Path) -> PathBuf {
+    data_dir.join("plugins.json")
+}
+
+fn load_state(data_dir: &Path) -> State {
+    std::fs::read_to_string(state_file(data_dir)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+fn save_state(data_dir: &Path, state: &State) -> Result<(), String> {
+    std::fs::create_dir_all(data_dir).map_err(|e| e.to_string())?;
+    let text = serde_json::to_string_pretty(state).map_err(|e| e.to_string())?;
+    std::fs::write(state_file(data_dir), text).map_err(|e| e.to_string())
+}
+
+fn valid_id(id: &str) -> bool {
+    (2..=40).contains(&id.len())
+        && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && !id.starts_with('-')
+}
+
+/// "1.2.3" to (1, 2, 3); missing parts are 0.
+fn version(text: &str) -> Option<(u32, u32, u32)> {
+    let mut parts = text.trim().split('.').map(|p| p.parse::<u32>().ok());
+    let major = parts.next()??;
+    let minor = parts.next().unwrap_or(Some(0))?;
+    let patch = parts.next().unwrap_or(Some(0))?;
+    Some((major, minor, patch))
+}
+
+/// A file a manifest may point at: a plain name in the plugin folder.
+fn valid_file(name: &str, ext: &str) -> bool {
+    name.ends_with(ext) && name.len() <= 60 && !name.contains(['/', '\\', ':']) && !name.starts_with('.')
+}
+
+fn problems(manifest: &Manifest) -> Vec<String> {
+    let mut issues = Vec::new();
+    if !valid_id(&manifest.id) {
+        issues.push("The plugin id must be 2-40 lowercase letters, digits or dashes.".into());
+    }
+    if version(&manifest.version).is_none() {
+        issues.push(format!("Version \"{}\" isn't a valid version.", manifest.version));
+    }
+    if manifest.api_version != API_VERSION {
+        issues.push(format!("Needs plugin API {}; this ProtonSearch has API {API_VERSION}.", manifest.api_version));
+    }
+    for permission in &manifest.permissions {
+        if !PERMISSIONS.contains(&permission.as_str()) {
+            issues.push(format!("Unknown permission \"{permission}\"."));
+        }
+    }
+    if manifest.main.as_deref().is_some_and(|m| !valid_file(m, ".js")) || manifest.card.as_deref().is_some_and(|c| !valid_file(c, ".html")) {
+        issues.push("main must be a .js file and card a .html file in the plugin folder.".into());
+    }
+    if manifest.main.is_none() && manifest.card.is_none() && manifest.native_card.is_none() {
+        issues.push("The plugin provides neither main nor card.".into());
+    }
+    issues
+}
+
+/// Every plugin: built-in ones, then installed folders (a folder with a built-in's id is skipped).
+pub fn list(data_dir: &Path) -> Vec<PluginInfo> {
+    let state = load_state(data_dir);
+    let mut found: Vec<(Manifest, bool, Vec<String>)> = Vec::new();
+    for (text, _) in BUILTIN {
+        if let Ok(manifest) = serde_json::from_str::<Manifest>(text) {
+            found.push((manifest, true, Vec::new()));
+        }
+    }
+    if let Ok(entries) = std::fs::read_dir(plugins_dir(data_dir)) {
+        for entry in entries.flatten() {
+            let path = entry.path().join("manifest.json");
+            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            match serde_json::from_str::<Manifest>(&text) {
+                Ok(manifest) if found.iter().any(|(m, _, _)| m.id == manifest.id) => {}
+                Ok(manifest) => {
+                    let folder = entry.file_name().to_string_lossy().to_string();
+                    let mut issues = Vec::new();
+                    if manifest.native_card.is_some() {
+                        issues.push("Only built-in plugins can be native island cards.".into());
+                    }
+                    if folder != manifest.id {
+                        issues.push(format!("Folder \"{folder}\" doesn't match the plugin id."));
+                    }
+                    found.push((manifest, false, issues));
+                }
+                Err(error) => {
+                    let folder = entry.file_name().to_string_lossy().to_string();
+                    found.push((
+                        Manifest {
+                            id: folder.clone(),
+                            name: folder,
+                            version: "0".into(),
+                            description: String::new(),
+                            author: String::new(),
+                            api_version: 0,
+                            permissions: Vec::new(),
+                            main: None,
+                            card: None,
+                            native_card: None,
+                            config: Vec::new(),
+                            dependencies: BTreeMap::new(),
+                        },
+                        false,
+                        vec![format!("manifest.json can't be read: {error}")],
+                    ));
+                }
+            }
+        }
+    }
+    let enabled = |id: &str| !state.disabled.iter().any(|d| d == id);
+    let versions: BTreeMap<String, (String, bool)> =
+        found.iter().map(|(m, _, _)| (m.id.clone(), (m.version.clone(), enabled(&m.id)))).collect();
+    found
+        .into_iter()
+        .map(|(manifest, builtin, mut issues)| {
+            if issues.is_empty() {
+                issues.extend(problems(&manifest));
+            }
+            for (dep, min) in &manifest.dependencies {
+                match versions.get(dep) {
+                    None => issues.push(format!("Needs the \"{dep}\" plugin.")),
+                    Some((have, on)) => {
+                        if version(have) < version(min) {
+                            issues.push(format!("Needs \"{dep}\" {min} or newer (installed {have})."));
+                        } else if !on {
+                            issues.push(format!("Needs the \"{dep}\" plugin turned on."));
+                        }
+                    }
+                }
+            }
+            let mut config: BTreeMap<String, serde_json::Value> =
+                manifest.config.iter().map(|f| (f.key.clone(), f.default.clone())).collect();
+            if let Some(saved) = state.config.get(&manifest.id) {
+                for (key, value) in saved {
+                    if config.contains_key(key) {
+                        config.insert(key.clone(), value.clone());
+                    }
+                }
+            }
+            PluginInfo { enabled: enabled(&manifest.id), runnable: issues.is_empty(), issues, builtin, config, manifest }
+        })
+        .collect()
+}
+
+/// A plugin's main.js or card.html. Only the files its manifest names can be read.
+pub fn source(data_dir: &Path, id: &str, file: &str) -> Result<String, String> {
+    let plugin = list(data_dir).into_iter().find(|p| p.manifest.id == id).ok_or("Unknown plugin.")?;
+    if !plugin.runnable || !plugin.enabled {
+        return Err("That plugin isn't running.".into());
+    }
+    if plugin.manifest.main.as_deref() != Some(file) && plugin.manifest.card.as_deref() != Some(file) {
+        return Err("That file isn't part of the plugin.".into());
+    }
+    if plugin.builtin {
+        let (_, files) = BUILTIN
+            .iter()
+            .find(|(text, _)| serde_json::from_str::<Manifest>(text).is_ok_and(|m| m.id == id))
+            .ok_or("Unknown plugin.")?;
+        return files.iter().find(|(name, _)| *name == file).map(|(_, body)| body.to_string()).ok_or("Missing file.".into());
+    }
+    let path = plugins_dir(data_dir).join(id).join(file);
+    if std::fs::metadata(&path).map_err(|_| "Missing file.")?.len() > MAX_FILE_BYTES {
+        return Err("The plugin file is too large.".into());
+    }
+    std::fs::read_to_string(path).map_err(|e| e.to_string())
+}
+
+pub fn set_enabled(data_dir: &Path, id: &str, enabled: bool) -> Result<Vec<PluginInfo>, String> {
+    let mut state = load_state(data_dir);
+    state.disabled.retain(|d| d != id);
+    if !enabled {
+        state.disabled.push(id.to_string());
+    }
+    save_state(data_dir, &state)?;
+    Ok(list(data_dir))
+}
+
+/// Saves config values; keys the manifest doesn't declare, or values of the wrong type, are refused.
+pub fn set_config(data_dir: &Path, id: &str, values: BTreeMap<String, serde_json::Value>) -> Result<Vec<PluginInfo>, String> {
+    let plugin = list(data_dir).into_iter().find(|p| p.manifest.id == id).ok_or("Unknown plugin.")?;
+    for (key, value) in &values {
+        let field = plugin.manifest.config.iter().find(|f| &f.key == key).ok_or(format!("Unknown setting \"{key}\"."))?;
+        let ok = match field.kind.as_str() {
+            "number" => value.is_number(),
+            "boolean" => value.is_boolean(),
+            _ => value.as_str().is_some_and(|s| s.len() <= 500),
+        };
+        if !ok {
+            return Err(format!("\"{}\" needs a {}.", field.label, field.kind));
+        }
+    }
+    let mut state = load_state(data_dir);
+    state.config.entry(id.to_string()).or_default().extend(values);
+    save_state(data_dir, &state)?;
+    Ok(list(data_dir))
+}
+
+/// Copies a plugin folder in (install or update). The manifest must be valid and the
+/// version must not be older than what is installed.
+pub fn install(data_dir: &Path, folder: &Path) -> Result<Vec<PluginInfo>, String> {
+    let text = std::fs::read_to_string(folder.join("manifest.json")).map_err(|_| "That folder has no manifest.json.")?;
+    let manifest: Manifest = serde_json::from_str(&text).map_err(|e| format!("manifest.json can't be read: {e}"))?;
+    if let Some(issue) = problems(&manifest).into_iter().next() {
+        return Err(issue);
+    }
+    if manifest.native_card.is_some() {
+        return Err("Only built-in plugins can be native island cards.".into());
+    }
+    let existing = list(data_dir).into_iter().find(|p| p.manifest.id == manifest.id);
+    if existing.as_ref().is_some_and(|p| p.builtin) {
+        return Err("A built-in plugin already uses that id.".into());
+    }
+    if let Some(old) = &existing {
+        if version(&old.manifest.version) > version(&manifest.version) {
+            return Err(format!("Version {} is older than the installed {}.", manifest.version, old.manifest.version));
+        }
+    }
+    let target = plugins_dir(data_dir).join(&manifest.id);
+    let staging = plugins_dir(data_dir).join(format!(".{}-new", manifest.id));
+    let _ = std::fs::remove_dir_all(&staging);
+    std::fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
+    for file in std::iter::once("manifest.json").chain(manifest.main.as_deref()).chain(manifest.card.as_deref()) {
+        let from = folder.join(file);
+        if std::fs::metadata(&from).map_err(|_| format!("{file} is missing."))?.len() > MAX_FILE_BYTES {
+            return Err(format!("{file} is too large."));
+        }
+        std::fs::copy(&from, staging.join(file)).map_err(|e| e.to_string())?;
+    }
+    let _ = std::fs::remove_dir_all(&target);
+    std::fs::rename(&staging, &target).map_err(|e| e.to_string())?;
+    Ok(list(data_dir))
+}
+
+/// Removes an installed plugin's folder and its saved state. Built-ins can only be disabled.
+pub fn uninstall(data_dir: &Path, id: &str) -> Result<Vec<PluginInfo>, String> {
+    if !valid_id(id) {
+        return Err("Unknown plugin.".into());
+    }
+    if list(data_dir).iter().any(|p| p.builtin && p.manifest.id == id) {
+        return Err("Built-in plugins can be turned off but not removed.".into());
+    }
+    std::fs::remove_dir_all(plugins_dir(data_dir).join(id)).map_err(|e| e.to_string())?;
+    let mut state = load_state(data_dir);
+    state.disabled.retain(|d| d != id);
+    state.config.remove(id);
+    save_state(data_dir, &state)?;
+    Ok(list(data_dir))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("ps-plugins-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn write_plugin(dir: &Path, id: &str, version: &str, extra: &str) {
+        std::fs::create_dir_all(dir.join(id)).unwrap();
+        std::fs::write(
+            dir.join(id).join("manifest.json"),
+            format!(r#"{{"id":"{id}","name":"{id}","version":"{version}","apiVersion":1,"main":"main.js"{extra}}}"#),
+        )
+        .unwrap();
+        std::fs::write(dir.join(id).join("main.js"), "// plugin").unwrap();
+    }
+
+    #[test]
+    fn builtins_are_valid_and_runnable() {
+        let data = temp("builtin");
+        let all = list(&data);
+        assert!(all.len() >= 6);
+        assert!(all.iter().any(|p| p.manifest.native_card.as_deref() == Some("calendar")));
+        for plugin in &all {
+            assert!(plugin.builtin && plugin.runnable, "{} {:?}", plugin.manifest.id, plugin.issues);
+        }
+        assert!(source(&data, "unit-converter", "card.html").unwrap().contains("<"));
+        assert!(source(&data, "unit-converter", "../manifest.json").is_err());
+        assert!(uninstall(&data, "google-search").is_err());
+    }
+
+    #[test]
+    fn install_update_dependencies_config_and_uninstall() {
+        let data = temp("data");
+        let src = temp("src");
+        write_plugin(&src, "hello", "1.0.0", r#","config":[{"key":"greeting","label":"Greeting","type":"text","default":"hi"}]"#);
+        let all = install(&data, &src.join("hello")).unwrap();
+        let hello = all.iter().find(|p| p.manifest.id == "hello").unwrap();
+        assert!(hello.runnable && hello.enabled);
+        assert_eq!(hello.config["greeting"], "hi");
+
+        // Config: declared keys with the right type only.
+        let all = set_config(&data, "hello", BTreeMap::from([("greeting".into(), "yo".into())])).unwrap();
+        assert_eq!(all.iter().find(|p| p.manifest.id == "hello").unwrap().config["greeting"], "yo");
+        assert!(set_config(&data, "hello", BTreeMap::from([("greeting".into(), 3.into())])).is_err());
+        assert!(set_config(&data, "hello", BTreeMap::from([("other".into(), "x".into())])).is_err());
+
+        // Older versions are refused; newer ones update in place.
+        write_plugin(&src, "hello", "0.9.0", "");
+        assert!(install(&data, &src.join("hello")).is_err());
+
+        // A dependency that is missing or turned off stops the dependent plugin.
+        write_plugin(&src, "needs-hello", "1.0.0", r#","dependencies":{"hello":"1.0"}"#);
+        install(&data, &src.join("needs-hello")).unwrap();
+        let all = set_enabled(&data, "hello", false).unwrap();
+        assert!(!all.iter().find(|p| p.manifest.id == "needs-hello").unwrap().runnable);
+        assert!(source(&data, "hello", "main.js").is_err(), "disabled plugins don't load");
+
+        let all = uninstall(&data, "hello").unwrap();
+        assert!(all.iter().all(|p| p.manifest.id != "hello"));
+        assert!(!all.iter().find(|p| p.manifest.id == "needs-hello").unwrap().runnable);
+    }
+
+    #[test]
+    fn bad_manifests_are_reported_not_loaded() {
+        let data = temp("bad");
+        std::fs::create_dir_all(plugins_dir(&data).join("evil")).unwrap();
+        std::fs::write(
+            plugins_dir(&data).join("evil").join("manifest.json"),
+            r#"{"id":"evil","name":"Evil","version":"1","apiVersion":9,"permissions":["filesystem"],"main":"../../x.js"}"#,
+        )
+        .unwrap();
+        let evil = list(&data).into_iter().find(|p| p.manifest.id == "evil").unwrap();
+        assert!(!evil.runnable);
+        assert!(evil.issues.len() >= 3, "{:?}", evil.issues);
+        assert!(source(&data, "evil", "../../x.js").is_err());
+    }
+}

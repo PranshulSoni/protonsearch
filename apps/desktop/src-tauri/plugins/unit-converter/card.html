@@ -1,0 +1,58 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  :root { color-scheme: light dark; font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+  body { margin: 0; padding: 14px; font-size: 13px; background: transparent; color: CanvasText; }
+  h1 { margin: 0 0 10px; font-size: 15px; font-weight: 600; }
+  .row { display: flex; gap: 8px; margin-bottom: 8px; }
+  input, select { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid color-mix(in srgb, CanvasText 18%, transparent);
+    border-radius: 10px; background: color-mix(in srgb, CanvasText 5%, transparent); color: inherit; font: inherit; }
+  .out { margin-top: 6px; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+  <h1>Unit converter</h1>
+  <div class="row">
+    <input id="value" type="number" value="1" aria-label="Value" />
+    <select id="kind" aria-label="Kind"></select>
+  </div>
+  <div class="row">
+    <select id="from" aria-label="From"></select>
+    <select id="to" aria-label="To"></select>
+  </div>
+  <div class="out" id="out" role="status"></div>
+<script>
+  const KINDS = {
+    Length: { m: 1, km: 1000, cm: 0.01, mm: 0.001, mi: 1609.344, ft: 0.3048, in: 0.0254, yd: 0.9144 },
+    Weight: { kg: 1000, g: 1, lb: 453.59237, oz: 28.349523125 },
+    Volume: { l: 1, ml: 0.001, gal: 3.785411784, cup: 0.2365882365 },
+    Data: { MB: 1e6, GB: 1e9, KB: 1e3, TB: 1e12, MiB: 1048576, GiB: 1073741824 },
+    Temperature: { c: 0, f: 0, k: 0 },
+  };
+  const $ = (id) => document.getElementById(id);
+  const fill = (select, names) => (select.innerHTML = names.map((n) => `<option>${n}</option>`).join(""));
+  function temp(v, a, b) {
+    const c = a === "c" ? v : a === "f" ? ((v - 32) * 5) / 9 : v - 273.15;
+    return b === "c" ? c : b === "f" ? (c * 9) / 5 + 32 : c + 273.15;
+  }
+  function update() {
+    const kind = $("kind").value, v = Number($("value").value), a = $("from").value, b = $("to").value;
+    const r = kind === "Temperature" ? temp(v, a, b) : (v * KINDS[kind][a]) / KINDS[kind][b];
+    $("out").textContent = Number.isFinite(r) ? `${Number(r.toFixed(4))} ${b}` : "";
+  }
+  function setKind() {
+    const names = Object.keys(KINDS[$("kind").value]);
+    fill($("from"), names);
+    fill($("to"), names);
+    $("to").selectedIndex = 1;
+    update();
+  }
+  fill($("kind"), Object.keys(KINDS));
+  $("kind").onchange = setKind;
+  $("value").oninput = $("from").onchange = $("to").onchange = update;
+  setKind();
+</script>
+</body>
+</html>
