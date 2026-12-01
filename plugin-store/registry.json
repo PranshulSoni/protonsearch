@@ -1,4 +1,18 @@
 {
   "schema_version": 1,
-  "plugins": []
+  "plugins": [
+    {
+      "manifest": {
+        "id": "color-converter",
+        "name": "Color Converter",
+        "version": "1.0.0",
+        "description": "Type a color like \"#ff8800\", \"rgb(255, 136, 0)\" or \"hsl(32, 100%, 50%)\" to see it in the other formats; Enter copies one.",
+        "author": "ProtonSearch",
+        "apiVersion": 1,
+        "main": "main.js"
+      },
+      "category": "Developer",
+      "sha256": "b3ef63ffcb8a87b21728d2a9cb31b27420195bb7920701b6ef60e1ad386c7d79"
+    }
+  ]
 }
