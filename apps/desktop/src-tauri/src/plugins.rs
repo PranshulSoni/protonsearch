@@ -46,7 +46,7 @@ pub struct Manifest {
     /// Worker script: search results and commands.
     #[serde(default)]
     pub main: Option<String>,
-    /// Island card page, shown in the island's Plugins card.
+    /// Island card page: the plugin gets its own island card (id plugin:<id>).
     #[serde(default)]
     pub card: Option<String>,
     /// Built-in island card this plugin is (calendar, notes, weather). Its on/off state is

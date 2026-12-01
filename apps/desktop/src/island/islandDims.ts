@@ -27,7 +27,6 @@ const NOMINAL_WIDTH: Record<IslandCardId, number> = {
   weather: 500,
   notes: 500,
   calendar: 550,
-  plugins: 500,
   proton: 520,
 };
 
@@ -47,7 +46,6 @@ const HEIGHTS: Record<IslandCardView, number> = {
   weather: 258,
   notes: 300,
   calendar: 660,
-  plugins: 380,
   proton: 290,
 };
 
@@ -99,9 +97,10 @@ export function islandCardDims(input: {
   if (card === "search" && compact) {
     return { width: clampIslandWidth(520, stageWidth), height: 66, radius: 999 };
   }
-  const baseWidth = card === "search" ? SEARCH_EXPANDED_WIDTH : NOMINAL_WIDTH[card];
+  // Plugin cards (plugin:<id>) use one shared size.
+  const baseWidth = card === "search" ? SEARCH_EXPANDED_WIDTH : (NOMINAL_WIDTH[card] ?? 500);
   const height =
-    card === "search" ? expandedSearchHeight(input.searchMatches ?? 0, input.searchLabels ?? 1) : HEIGHTS[card];
+    card === "search" ? expandedSearchHeight(input.searchMatches ?? 0, input.searchLabels ?? 1) : (HEIGHTS[card] ?? 380);
   return {
     width: clampIslandWidth(baseWidth, stageWidth),
     height: Math.min(MAX_ISLAND_HEIGHT, height),
@@ -116,6 +115,9 @@ export function visibleIslandCards(settings: IslandSettings | null): IslandCardI
   return enabled.length > 0 ? enabled : ["search"];
 }
 
+/** Names of plugin cards (plugin:<id> to the plugin's name), set by the island when plugins load. */
+export const pluginCardNames = new Map<string, string>();
+
 export const ISLAND_CARD_LABEL: Record<IslandCardId, string> = {
   search: "Search",
   media: "Media",
@@ -128,10 +130,9 @@ export const ISLAND_CARD_LABEL: Record<IslandCardId, string> = {
   weather: "Weather",
   notes: "Notes",
   calendar: "Calendar",
-  plugins: "Plugins",
   proton: "P.AI",
 };
 
 export function islandCardLabel(card: IslandCardId): string {
-  return ISLAND_CARD_LABEL[card] ?? "Card";
+  return ISLAND_CARD_LABEL[card] ?? pluginCardNames.get(card) ?? "Card";
 }

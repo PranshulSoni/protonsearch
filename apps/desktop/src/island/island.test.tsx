@@ -54,6 +54,8 @@ async function settle(ms = 500): Promise<void> {
 }
 
 beforeEach(() => {
+  // Plugin cards (plugin:<id>) are covered separately; these tests count the built-in cards.
+  vi.spyOn(api, "pluginsList").mockResolvedValue([]);
   vi.stubGlobal("ResizeObserver", ResizeObserverStub);
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
@@ -176,6 +178,22 @@ describe("V9 island surface", () => {
     expect(
       element.querySelector(".island-dot-button.is-active")?.getAttribute("aria-label"),
     ).toBe("Go to Search card");
+  });
+
+  it("gives each card plugin its own island card, not a shared Plugins card", async () => {
+    const manifest = (id: string, name: string, card: string | null) => ({
+      id, name, version: "1.0.0", description: "", author: "", apiVersion: 1, permissions: [], main: null, card, config: [], dependencies: {},
+    });
+    vi.spyOn(api, "pluginsList").mockResolvedValue([
+      { manifest: manifest("unit-converter", "Unit Converter", "card.html"), builtin: true, enabled: true, runnable: true, issues: [], config: {} },
+      { manifest: manifest("world-clock", "World Clock", "card.html"), builtin: false, enabled: false, runnable: true, issues: [], config: {} },
+      { manifest: manifest("google-search", "Google Search", null), builtin: true, enabled: true, runnable: true, issues: [], config: {} },
+    ]);
+    const element = await renderIsland();
+    await waitFor(() => element.querySelectorAll(".island-dot-button").length === 9);
+    const labels = [...element.querySelectorAll(".island-dot-button")].map((dot) => dot.getAttribute("aria-label"));
+    expect(labels).toContain("Go to Unit Converter card");
+    expect(labels.some((label) => /Plugins|World Clock|Google Search/.test(label ?? ""))).toBe(false);
   });
 
   it("keeps blank Search compact on focus and clicks, expands for a query, and collapses when cleared", async () => {

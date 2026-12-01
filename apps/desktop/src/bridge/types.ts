@@ -301,8 +301,9 @@ export type IslandCardId =
   | "weather"
   | "notes"
   | "calendar"
-  | "plugins"
-  | "proton";
+  | "proton"
+  /** A card plugin's own island card. */
+  | `plugin:${string}`;
 
 /** Google Calendar connection. available = this build has a Google client. */
 export interface CalendarStatus {

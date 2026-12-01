@@ -61,8 +61,8 @@ describe("island card model", () => {
       { id: "nope" as never, enabled: true },
       ...V9_CARD_ORDER.filter((id) => id !== "media").map((id) => ({ id, enabled: false })),
     ]);
-    expect(cards).toHaveLength(13);
-    expect(new Set(cards.map((card) => card.id)).size).toBe(13);
+    expect(cards).toHaveLength(12);
+    expect(new Set(cards.map((card) => card.id)).size).toBe(12);
     expect(cards[0].id).toBe("media");
     expect(cards.find((card) => card.id === "media")?.enabled).toBe(true);
     expect(cards.find((card) => card.id === "search")?.enabled).toBe(true);

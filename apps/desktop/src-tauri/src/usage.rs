@@ -35,7 +35,7 @@ const EVENTS: &[&str] = &[
 ];
 /// Events with one fixed qualifier, e.g. "card_open:calendar" or "search_scope:files".
 const QUALIFIED: &[(&str, &[&str])] = &[
-    ("card_open", &["search", "media", "clipboard", "agent", "controls", "browser", "git", "bell", "weather", "notes", "calendar", "plugins", "proton"]),
+    ("card_open", &["search", "media", "clipboard", "agent", "controls", "browser", "git", "bell", "weather", "notes", "calendar", "proton"]),
     ("search_scope", &["all", "files", "folders", "apps", "browser", "actions", "ocr"]),
     ("result_kind", &["file", "folder", "app", "url", "action", "native", "clipboard", "git", "other"]),
 ];

@@ -769,6 +769,7 @@ pub enum IslandCardId {
     Proton,
     Notes,
     Calendar,
+    /// Retired shared plugins card: still parsed so older settings load, dropped on load.
     Plugins,
 }
 
@@ -856,6 +857,7 @@ impl Default for IslandPlacement {
 /// Saved card lists predate cards added later; those are appended, enabled.
 fn cards_with_new_ones<'de, D: serde::Deserializer<'de>>(de: D) -> Result<Vec<IslandCardConfig>, D::Error> {
     let mut cards = Vec::<IslandCardConfig>::deserialize(de)?;
+    cards.retain(|card| card.id != IslandCardId::Plugins);
     for card in default_island_cards() {
         if !cards.iter().any(|saved| saved.id == card.id) {
             cards.push(card);
@@ -878,7 +880,6 @@ pub fn default_island_cards() -> Vec<IslandCardConfig> {
         IslandCardId::Proton,
         IslandCardId::Notes,
         IslandCardId::Calendar,
-        IslandCardId::Plugins,
     ]
     .into_iter()
     .map(|id| IslandCardConfig { id, enabled: true })
@@ -1638,6 +1639,14 @@ mod tests {
     use super::*;
 
     #[test]
+    fn retired_plugins_card_is_dropped_on_load() {
+        let island: IslandSettings =
+            serde_json::from_str(r#"{"cards":[{"id":"search","enabled":true},{"id":"plugins","enabled":true}]}"#).unwrap();
+        assert!(island.cards.iter().all(|card| card.id != IslandCardId::Plugins));
+        assert_eq!(island.cards.len(), default_island_cards().len());
+    }
+
+    #[test]
     fn legacy_settings_without_v10_fields_parse_with_defaults() {
         let legacy = r#"{
             "schemaVersion": 1,
@@ -1658,7 +1667,7 @@ mod tests {
         let settings: Settings = serde_json::from_str(legacy).unwrap();
         assert_eq!(settings.launcher.primary_mode, LauncherMode::Normal);
         assert!(settings.launcher.island.enabled);
-        assert_eq!(settings.launcher.island.cards.len(), 13);
+        assert_eq!(settings.launcher.island.cards.len(), 12);
         assert_eq!(settings.launcher.island.default_card, IslandCardId::Search);
         assert!(settings.clipboard.capture_images);
         assert_eq!(settings.clipboard.retention_days, 30);

@@ -2,7 +2,8 @@ import { WeatherCard } from "./cards/WeatherCard";
 import { NotesCard } from "./cards/NotesCard";
 import { openWithPlugins } from "../lib/plugins";
 import { CalendarCard } from "./cards/CalendarCard";
-import { PluginsCard } from "./cards/PluginsCard";
+import type { PluginInfo } from "../bridge/types";
+import { PluginCard } from "./cards/PluginCard";
 import { ProtonCard } from "./cards/ProtonCard";
 import { ReminderAlert, useReminderAlerts } from "./cards/ReminderAlert";
 import type { TodoItem } from "../lib/todoStore";
@@ -33,6 +34,7 @@ import {
   ISLAND_VISIBLE_ROWS,
   islandWindowWidth,
   visibleIslandCards,
+  pluginCardNames,
   type IslandVariant,
 } from "./islandDims";
 import { markTyping, recordFrames } from "../lib/perfProbe";
@@ -53,7 +55,7 @@ const MemoTodoCard = memo(TodoCard);
 const MemoWeatherCard = memo(WeatherCard);
 const MemoNotesCard = memo(NotesCard);
 const MemoCalendarCard = memo(CalendarCard);
-const MemoPluginsCard = memo(PluginsCard);
+const MemoPluginCard = memo(PluginCard);
 const MemoProtonCard = memo(ProtonCard);
 
 /**
@@ -84,7 +86,26 @@ function prefersReducedMotion(): boolean {
 export default function IslandView() {
   const bootstrap = useIslandBootstrap();
   const settings = bootstrap.settings?.launcher?.island ?? null;
-  const cards = useMemo(() => visibleIslandCards(settings), [settings]);
+  // Every enabled plugin with a card gets its own island card after the built-in ones.
+  const [cardPlugins, setCardPlugins] = useState<PluginInfo[]>([]);
+  useEffect(() => {
+    const load = () =>
+      api.pluginsList().then(
+        (list) => {
+          const withCards = list.filter((p) => p.enabled && p.runnable && p.manifest.card);
+          pluginCardNames.clear();
+          withCards.forEach((p) => pluginCardNames.set("plugin:" + p.manifest.id, p.manifest.name));
+          setCardPlugins(withCards);
+        },
+        () => setCardPlugins([]),
+      );
+    void load();
+    return onPai("plugins:changed", () => void load());
+  }, []);
+  const cards = useMemo(
+    () => [...visibleIslandCards(settings), ...cardPlugins.map((p) => `plugin:${p.manifest.id}` as IslandCardId)],
+    [settings, cardPlugins],
+  );
   // Until the bootstrap settings arrive, the look cached by the settings page
   // paints the first frame, so the surface never flashes the default style.
   const [cachedLook] = useState(readIslandLook);
@@ -751,8 +772,6 @@ export default function IslandView() {
         return <MemoNotesCard newNote={quickNote} />;
       case "calendar":
         return <MemoCalendarCard />;
-      case "plugins":
-        return <MemoPluginsCard />;
       case "proton":
         return <MemoProtonCard key={paiSession} mini={paiMini} onWidth={setPaiWidth} />;
       case "media":
@@ -780,6 +799,9 @@ export default function IslandView() {
           />
         );
       default:
+        if (cardId.startsWith("plugin:")) {
+          return <MemoPluginCard plugin={cardPlugins.find((p) => "plugin:" + p.manifest.id === cardId)} />;
+        }
         return (
           <UnsupportedCard
             card={cardId}

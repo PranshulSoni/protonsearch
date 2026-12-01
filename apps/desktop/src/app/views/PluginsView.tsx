@@ -15,7 +15,7 @@ function provides(p: PluginInfo): string[] {
   return [
     p.manifest.nativeCard ? "Island card" : null,
     p.manifest.main ? "Search results" : null,
-    p.manifest.card ? "Plugins card" : null,
+    p.manifest.card ? "Own island card" : null,
   ].filter((x): x is string => Boolean(x));
 }
 

@@ -25,7 +25,6 @@ const CARD_ICON: Record<IslandCardId, IslandIconName> = {
   weather: "brightness",
   notes: "clipboard",
   calendar: "bell",
-  plugins: "controls",
   proton: "agent",
 };
 
@@ -41,7 +40,7 @@ function CardHead({
   return (
     <header className="island-card-head">
       <span className="island-icon-tile">
-        <IslandIcon name={CARD_ICON[card]} size={23} />
+        <IslandIcon name={CARD_ICON[card] ?? "controls"} size={23} />
       </span>
       <div className="island-card-heading">
         <h2>{title}</h2>
@@ -273,7 +272,7 @@ export function UnsupportedCard({
       <div className="island-divider" />
       <div className="island-unsupported" role="status">
         <span className="island-unsupported-icon">
-          <IslandIcon name={CARD_ICON[card]} size={23} />
+          <IslandIcon name={CARD_ICON[card] ?? "controls"} size={23} />
         </span>
         <strong>Not available yet</strong>
         <span>{reason}</span>

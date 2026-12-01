@@ -24,7 +24,6 @@ export const V9_CARD_ORDER: IslandCardId[] = [
   "weather",
   "notes",
   "calendar",
-  "plugins",
   "proton",
 ];
 
@@ -45,7 +44,6 @@ export const CARD_META: Record<IslandCardId, CardMeta> = {
   git: { title: "Git", description: "Repository status, branches and changes.", icon: "git" },
   bell: { title: "Reminders", description: "Reminders with due times, repeats and alerts.", icon: "todo" },
   notes: { title: "Notes", description: "Quick notes, saved on this PC.", icon: "todo" },
-  plugins: { title: "Plugins", description: "Cards from your plugins, like the unit converter.", icon: "grid" },
   calendar: { title: "Calendar", description: "Your Google Calendar: month view, agenda, quick add.", icon: "todo" },
   weather: { title: "Weather", description: "Current weather and forecast for your city.", icon: "home" },
   proton: { title: "P.AI", description: "Talk to ProtonSearch and let it run the app for you.", icon: "workflows" },
