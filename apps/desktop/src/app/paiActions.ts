@@ -43,7 +43,7 @@ export function describePai(action: PaiAction): string {
     case "search":
       return (action.open ? "Open " : "Find ") + "“" + v("query") + "”";
     case "card":
-      return "Show " + (v("card") === "pai" ? "P.AI" : v("card")) + " card";
+      return "Show " + (v("card") === "pai" ? "assistant" : v("card")) + " card";
     case "app":
       return "Open " + v("page") + " page";
     case "volume":

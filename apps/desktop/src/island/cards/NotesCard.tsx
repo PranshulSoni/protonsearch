@@ -1,3 +1,4 @@
+import { currentAssistantName } from "../islandDims";
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, Pin, SquarePen, StickyNote, Trash2 } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -75,7 +76,7 @@ export function NotesCard({ newNote = 0 }: { newNote?: number }) {
       {error ? <p role="alert" className="line-clamp-2 text-[12px] text-danger">{error}</p> : null}
 
       {notes.length === 0 ? (
-        <CardEmpty title="No notes yet" hint="Press New note, or ask P.AI to note something." />
+        <CardEmpty title="No notes yet" hint={`Press New note, or ask ${currentAssistantName()} to note something.`} />
       ) : (
         <ScrollArea className="min-h-0 flex-1">
           <div role="list" aria-label="Notes" className="flex flex-col gap-0.5">

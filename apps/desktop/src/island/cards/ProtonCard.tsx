@@ -7,6 +7,7 @@ import { buildAgentRunRequest, createAgentRunId } from "../../app/agentRun";
 import { describePai, parsePai, runPaiActions, type PaiAction } from "../../app/paiActions";
 import { plainSpeech, speak, stopSpeaking } from "../../lib/paiVoice";
 import { listNotes } from "../../lib/notesStore";
+import { currentAssistantName } from "../islandDims";
 
 /**
  * P.AI: the voice assistant that runs the app. It listens as soon as the card opens, sends
@@ -258,7 +259,7 @@ function SiriWave({
     <button
       type="button"
       onClick={onClick}
-      aria-label="Talk to P.AI"
+      aria-label={"Talk to " + currentAssistantName()}
       className={className + " cursor-pointer rounded-[16px] outline-none focus-visible:ring-2 focus-visible:ring-hi"}
     >
       <canvas ref={canvasRef} aria-hidden="true" className={"pai-wave " + canvasClassName} />
@@ -280,6 +281,17 @@ interface Recognizer {
 }
 
 const VOICE_KEY = "ps.pai.voice";
+/** Silence in the voice pill puts the assistant back to sleep after this long. */
+const IDLE_DISMISS_MS = 8_000;
+
+/**
+ * The conversation outlives the card: a spoken search swaps the island to its search
+ * card, and Escape brings the assistant back on the same thread. Hiding the island ends it.
+ */
+let sessionThread: string | null = null;
+export function endPaiSession(): void {
+  sessionThread = null;
+}
 /** P.AI is a voice assistant: past this it answers and leaves the run going in the Agents card. */
 const ANSWER_TIMEOUT_MS = 60_000;
 
@@ -307,7 +319,7 @@ async function waitForAnswer(runId: string, alive: () => boolean, onStep: (step:
     if (tool) onStep("Using " + tool.message.slice(6).split(/\s/)[0] + "…");
     if (!task || task.state === "queued" || task.state === "running") continue;
     if (task.state === "completed") return task.answer?.trim() || "Done.";
-    throw new Error(task.error?.message || "P.AI couldn't finish that.");
+    throw new Error(task.error?.message || currentAssistantName() + " couldn't finish that.");
   }
   return "This is taking a while, so I left it running in the Agents card.";
 }
@@ -324,9 +336,11 @@ export function ProtonCard({ onWidth, mini = false }: { onWidth?: (width: number
   const [voice, setVoice] = useState(() => localStorage.getItem(VOICE_KEY) !== "off");
   const { bands, denied } = useVoiceBands(phase === "listening");
   const recognizerRef = useRef<Recognizer | null>(null);
-  const threadRef = useRef<string | null>(null);
   const aliveRef = useRef(true);
   const voiceRef = useRef(voice);
+  const miniRef = useRef(mini);
+  miniRef.current = mini;
+  const idleTimerRef = useRef<number | null>(null);
   voiceRef.current = voice;
 
   const ask = async (prompt: string) => {
@@ -360,10 +374,10 @@ export function ProtonCard({ onWidth, mini = false }: { onWidth?: (width: number
         context += `\n\nThe user's Google Calendar, next 7 days:\n${events === null ? "(not connected)" : text || "(nothing scheduled)"}`;
       }
       await api.agentStart(
-        buildAgentRunRequest(runId, `P.AI (now ${localNow()}): ${prompt}${context}`, null, "off"),
-        threadRef.current,
+        buildAgentRunRequest(runId, `P.AI (your name: ${currentAssistantName()}; now ${localNow()}): ${prompt}${context}`, null, "off"),
+        sessionThread,
       );
-      threadRef.current ??= runId;
+      sessionThread ??= runId;
       const { speech, actions } = parsePai(await waitForAnswer(runId, () => aliveRef.current, setStep));
       setDone(actions);
       void runPaiActions(actions);
@@ -405,6 +419,8 @@ export function ProtonCard({ onWidth, mini = false }: { onWidth?: (width: number
   };
 
   const listen = () => {
+    if (idleTimerRef.current != null) window.clearTimeout(idleTimerRef.current);
+    idleTimerRef.current = null;
     stopSpeaking();
     recognizerRef.current?.abort();
     const recognizer = makeRecognizer();
@@ -432,7 +448,11 @@ export function ProtonCard({ onWidth, mini = false }: { onWidth?: (width: number
     recognizer.onend = () => {
       if (recognizerRef.current !== recognizer) return;
       if (final.trim()) void askRef.current(final.trim());
-      else setPhase((current) => (current === "listening" ? "idle" : current));
+      else {
+        setPhase((current) => (current === "listening" ? "idle" : current));
+        // Nothing said: the pill (wake word / shortcut) goes back to sleep on its own.
+        if (miniRef.current) idleTimerRef.current = window.setTimeout(() => void runPaiActions([{ do: "hide" }]), IDLE_DISMISS_MS);
+      }
     };
     setPhase("listening");
     try {
@@ -447,9 +467,13 @@ export function ProtonCard({ onWidth, mini = false }: { onWidth?: (width: number
   // P.AI starts listening as soon as its card opens.
   useEffect(() => {
     aliveRef.current = true;
+    // Open = busy: the wake-word listener ignores "Hey <name>" (and this card's own voice).
+    void api.wakeSetBusy(true).catch(() => undefined);
     listenRef.current();
     return () => {
       aliveRef.current = false;
+      void api.wakeSetBusy(false).catch(() => undefined);
+      if (idleTimerRef.current != null) window.clearTimeout(idleTimerRef.current);
       const recognizer = recognizerRef.current;
       recognizerRef.current = null;
       recognizer?.abort();
@@ -492,7 +516,7 @@ export function ProtonCard({ onWidth, mini = false }: { onWidth?: (width: number
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2 p-4">
       <div className="flex items-center justify-between">
-        <span className="text-[13px] font-semibold text-fg">P.AI</span>
+        <span className="text-[13px] font-semibold text-fg">{currentAssistantName()}</span>
         <button
           type="button"
           onClick={() => {

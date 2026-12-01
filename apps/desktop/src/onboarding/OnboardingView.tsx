@@ -16,6 +16,7 @@ import { Icon, SegmentedControl, StateNotice, Switch } from "../app/ui";
 import { AppearanceControls } from "../app/views/AppearanceView";
 import { SourceSwitches } from "../app/views/HomeView";
 import AgentsSection from "../app/views/AgentsSection";
+import AssistantSettings, { assistantName } from "../app/views/AssistantSettings";
 import { rootDisplayName, samePath } from "../app/roots";
 import { searchWithPlugins } from "../lib/plugins";
 import {
@@ -57,7 +58,7 @@ const COPY: Record<OnboardingStepId, { title: string; lead?: string }> = {
     lead: "It reads text in screenshots and scans. Filename search works while it sets up.",
   },
   ai: {
-    title: "P.AI and Agents",
+    title: "Your assistant and Agents",
     lead: "Optional. Search never needs an AI account.",
   },
   appearance: {
@@ -381,9 +382,14 @@ export default function OnboardingView() {
         return (
           <div className="onboard-rows">
             <p className="onboard-note">
-              <strong>P.AI</strong> is the assistant in the Dynamic Island: ask it by voice or text to find files, change
-              settings, add notes and reminders. Voice uses your microphone only while P.AI is open; Windows asks for
-              microphone access the first time.
+              <strong>{assistantName(settings)}</strong> is the assistant in the Dynamic Island: ask by voice or text to
+              find files, change settings, add notes and reminders. Name it anything; Windows asks for microphone access
+              the first time.
+            </p>
+            <AssistantSettings />
+            <p className="onboard-note">
+              Listening for the wake phrase is off unless you turn it on. When on, Windows listens on this PC for that
+              phrase only; nothing is recorded or sent until the assistant opens.
             </p>
             <p className="onboard-note">
               <strong>Agents</strong> work on longer tasks on their own. They run with your Windows permissions and send
@@ -464,7 +470,7 @@ export default function OnboardingView() {
           <div className="onboard-shortcut">
             <HotkeyCapture value={settings.hotkey} onCommit={applyHotkey} />
             <p className="onboard-note">
-              {displayHotkey(settings.paiHotkey)} talks to P.AI and {displayHotkey(settings.noteHotkey)} starts a quick note.
+              {displayHotkey(settings.paiHotkey)} talks to {assistantName(settings)} and {displayHotkey(settings.noteHotkey)} starts a quick note.
               Change them in Settings.
             </p>
           </div>

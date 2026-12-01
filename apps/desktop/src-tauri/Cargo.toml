@@ -46,4 +46,7 @@ windows = { version = "0.58", features = [
     "Win32_System_Com",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",
+    "Foundation_Collections",
+    "Media_SpeechRecognition",
+    "implement",
 ] }

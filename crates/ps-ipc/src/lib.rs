@@ -788,7 +788,7 @@ impl IslandCardId {
             IslandCardId::Notes => "Notes",
             IslandCardId::Calendar => "Calendar",
             IslandCardId::Plugins => "Plugins",
-            IslandCardId::Proton => "P.AI",
+            IslandCardId::Proton => "Donna",
         }
     }
 }
@@ -1265,6 +1265,12 @@ pub struct Settings {
     /// Opens the island on a new blank note.
     #[serde(default = "default_note_hotkey")]
     pub note_hotkey: String,
+    /// The voice assistant's name (default Donna); the wake phrase is "Hey <name>".
+    #[serde(default = "default_assistant_name")]
+    pub assistant_name: String,
+    /// Listen in the background for "Hey <name>" (opt-in, off by default).
+    #[serde(default)]
+    pub wake_word: bool,
     /// Check GitHub for a new stable version after start (Settings > General). Off by default.
     #[serde(default)]
     pub auto_update_check: bool,
@@ -1311,6 +1317,29 @@ pub fn default_note_hotkey() -> String {
     "Alt+Shift+N".to_string()
 }
 
+pub fn default_assistant_name() -> String {
+    "Donna".to_string()
+}
+
+/// A name that works as a spoken wake word: one or two words of letters, 2 to 20
+/// characters, e.g. Donna, Friday, Saturday. Returns the tidied name or why not.
+pub fn normalize_assistant_name(name: &str) -> Result<String, String> {
+    let words: Vec<&str> = name.split_whitespace().collect();
+    let joined = words.join(" ");
+    let letters = joined.chars().filter(|c| *c != ' ').count();
+    if words.is_empty() || words.len() > 2 || !(2..=20).contains(&letters) || !joined.chars().all(|c| c.is_alphabetic() || c == ' ') {
+        return Err("Use one or two words of letters, 2 to 20 characters (for example Donna or Friday).".to_string());
+    }
+    Ok(words
+        .iter()
+        .map(|w| {
+            let mut c = w.chars();
+            c.next().map(|f| f.to_uppercase().chain(c.flat_map(|x| x.to_lowercase())).collect()).unwrap_or_default()
+        })
+        .collect::<Vec<String>>()
+        .join(" "))
+}
+
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -1319,6 +1348,8 @@ impl Default for Settings {
             hotkey: "Alt+Space".to_string(),
             pai_hotkey: default_pai_hotkey(),
             note_hotkey: default_note_hotkey(),
+            assistant_name: default_assistant_name(),
+            wake_word: false,
             auto_update_check: false,
             theme: ThemeMode::System,
             density: Density::Comfortable,
@@ -1353,6 +1384,10 @@ pub struct SettingsPatch {
     pub pai_hotkey: Option<String>,
     #[serde(default)]
     pub note_hotkey: Option<String>,
+    #[serde(default)]
+    pub assistant_name: Option<String>,
+    #[serde(default)]
+    pub wake_word: Option<bool>,
     #[serde(default)]
     pub auto_update_check: Option<bool>,
     #[serde(default)]
@@ -1402,6 +1437,15 @@ impl Settings {
         }
         if let Some(v) = &patch.note_hotkey {
             self.note_hotkey = v.clone();
+        }
+        if let Some(v) = &patch.assistant_name {
+            // Callers validate first (engine.update_settings); a bad name here keeps the old one.
+            if let Ok(name) = normalize_assistant_name(v) {
+                self.assistant_name = name;
+            }
+        }
+        if let Some(v) = patch.wake_word {
+            self.wake_word = v;
         }
         if let Some(v) = patch.auto_update_check {
             self.auto_update_check = v;
@@ -1646,6 +1690,22 @@ pub struct AgentApprovalResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn assistant_names_are_checked_and_tidied() {
+        assert_eq!(normalize_assistant_name("  friday ").unwrap(), "Friday");
+        assert_eq!(normalize_assistant_name("mary  jane").unwrap(), "Mary Jane");
+        for bad in ["", "x", "R2D2", "hey you there", "Donna!", "abcdefghijklmnopqrstu"] {
+            assert!(normalize_assistant_name(bad).is_err(), "{bad}");
+        }
+        let mut value = serde_json::to_value(Settings::default()).unwrap();
+        value.as_object_mut().unwrap().retain(|key, _| key != "assistantName" && key != "wakeWord");
+        let old: Settings = serde_json::from_value(value).unwrap();
+        assert_eq!((old.assistant_name.as_str(), old.wake_word), ("Donna", false));
+        let mut settings = Settings::default();
+        settings.apply(&SettingsPatch { assistant_name: Some("R2D2".into()), ..Default::default() });
+        assert_eq!(settings.assistant_name, "Donna");
+    }
 
     #[test]
     fn retired_plugins_card_is_dropped_on_load() {

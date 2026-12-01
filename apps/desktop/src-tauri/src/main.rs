@@ -12,6 +12,7 @@ mod plugin_store;
 mod plugins;
 mod usage;
 mod tts;
+mod wake;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -989,6 +990,9 @@ async fn update_settings(
     if previous.launch_at_login != settings.launch_at_login {
         sync_launch_at_login(settings.launch_at_login);
     }
+    if (previous.wake_word, &previous.assistant_name) != (settings.wake_word, &settings.assistant_name) {
+        sync_wake(&app, &settings);
+    }
     // The island window is prewarmed and keeps its own copy; it re-reads on this event.
     let _ = app.emit("settings:changed", settings.clone());
     // The Pi launcher path may have changed; drop the cached probe.
@@ -1260,6 +1264,28 @@ fn register_extra_hotkeys(app: &AppHandle, launcher_hotkey: &str, settings: &Set
 
 fn open_pai_voice(app: &AppHandle) {
     open_island_card(app, serde_json::json!({ "do": "card", "card": "pai", "mini": true }));
+}
+
+/// "Hey <name>" heard: the same voice pill, but never toggled shut if it's already open.
+fn open_pai_wake(app: &AppHandle) {
+    open_island_card(app, serde_json::json!({ "do": "card", "card": "pai", "mini": true, "wake": true }));
+}
+
+/// Starts, restarts or stops the wake-word listener to match the settings.
+fn sync_wake(app: &AppHandle, settings: &Settings) {
+    let app = app.clone();
+    wake::configure(settings.wake_word, &settings.assistant_name, std::sync::Arc::new(move || dispatch_window_action(&app, open_pai_wake)));
+}
+
+#[tauri::command]
+fn wake_status() -> wake::WakeStatus {
+    wake::status()
+}
+
+/// The assistant card reports when it's open, so its own voice can't wake it.
+#[tauri::command]
+fn wake_set_busy(busy: bool) {
+    wake::set_busy(busy);
 }
 
 /// Quick note: the island opens on a new blank note.
@@ -2632,6 +2658,7 @@ dispatch_window_action(app, show_primary_launcher);
             }
 
             register_extra_hotkeys(app.handle(), &active_hotkey, &app.state::<AppState>().engine.settings());
+            sync_wake(app.handle(), &app.state::<AppState>().engine.settings());
             step("tray: building");
             if let Err(err) = build_tray(app.handle(), &active_hotkey) {
                 eprintln!("[setup] warning: could not create system tray icon: {err}");
@@ -2695,6 +2722,8 @@ dispatch_window_action(app, show_primary_launcher);
             plugin_store_install,
             plugin_uninstall,
             usage_track,
+            wake_status,
+            wake_set_busy,
             calendar_connect,
             calendar_disconnect,
             calendar_events,

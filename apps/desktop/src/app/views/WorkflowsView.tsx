@@ -8,6 +8,8 @@ import type { NativeCommand } from "../../bridge/types";
 import { SECTION_EYEBROWS } from "../sections";
 import { Icon, Panel, RouteHeading, type IconName } from "../ui";
 import AgentsSection from "./AgentsSection";
+import AssistantSettings, { assistantName } from "./AssistantSettings";
+import { useApp } from "../../App";
 import PaiVoiceSettings from "./PaiVoiceSettings";
 import "./settings.css";
 
@@ -173,19 +175,21 @@ function CommandRow({ doc }: { doc: CommandDoc }) {
 }
 
 export default function WorkflowsView() {
+  const name = assistantName(useApp().settings);
   const [voiceNotice, setVoiceNotice] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
   return (
     <div className="view">
       <RouteHeading eyebrow={SECTION_EYEBROWS.workflows}>AI</RouteHeading>
       <p className="page-lead">
-        P.AI answers you in the island. Agents work on longer tasks on their own.
+        {name} answers you in the island. Agents work on longer tasks on their own.
       </p>
 
       <Panel
         id="workflows-pai"
-        title="P.AI"
-        hint="Ask in the island by voice or text. P.AI can open pages and cards, change ProtonSearch and Windows settings, search, add notes and reminders, and start agents."
+        title={name}
+        hint={`Ask in the island by voice or text, or say “Hey ${name}”. ${name} can open pages and cards, change ProtonSearch and Windows settings, search, add notes and reminders, and start agents.`}
       >
+        <AssistantSettings />
         <PaiVoiceSettings onStatus={(text, tone = "ok") => setVoiceNotice({ text, tone })} />
         {voiceNotice ? (
           <p role={voiceNotice.tone === "error" ? "alert" : "status"} className={voiceNotice.tone === "error" ? "agent-notice" : "inline-note"}>

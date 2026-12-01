@@ -3,6 +3,7 @@
 
 import { useCallback, useState, type CSSProperties } from "react";
 import { useApp } from "../../App";
+import { assistantName } from "./AssistantSettings";
 import type { ThemeMode } from "../../bridge/types";
 import { useResolvedTheme } from "../../lib/islandLook";
 import { SECTION_EYEBROWS } from "../sections";
@@ -174,7 +175,7 @@ export function AppearanceControls() {
               }
               style={{ "--glass": glassLevel / 100 } as CSSProperties}
             >
-              <div className="ap-island-search">Ask P.AI or search</div>
+              <div className="ap-island-search">Ask {assistantName(settings)} or search</div>
               <div className="ap-island-row" />
               <div className="ap-island-row ap-island-row--short" />
               {island.showDots ? (

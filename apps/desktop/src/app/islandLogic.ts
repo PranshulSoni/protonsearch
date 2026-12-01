@@ -46,7 +46,7 @@ export const CARD_META: Record<IslandCardId, CardMeta> = {
   notes: { title: "Notes", description: "Quick notes, saved on this PC.", icon: "todo" },
   calendar: { title: "Calendar", description: "Your Google Calendar: month view, agenda, quick add.", icon: "todo" },
   weather: { title: "Weather", description: "Current weather and forecast for your city.", icon: "home" },
-  proton: { title: "P.AI", description: "Talk to ProtonSearch and let it run the app for you.", icon: "workflows" },
+  proton: { title: "Donna", description: "Talk to ProtonSearch and let it run the app for you.", icon: "workflows" },
 };
 
 export interface AnchorMeta {

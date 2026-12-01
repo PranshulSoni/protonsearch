@@ -1,3 +1,4 @@
+import { currentAssistantName } from "../islandDims";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowLeft, BellRing, Check, Pin, Plus, Repeat as RepeatIcon, Trash2, X } from "lucide-react";
 import { useTodos, type TodoItem } from "../../lib/todoStore";
@@ -221,7 +222,7 @@ export function TodoCard({ onOpenMain: _onOpenMain }: { onOpenMain?: () => void 
       {visible.length === 0 ? (
         <CardEmpty
           title={todos.length === 0 ? "No reminders yet" : `Nothing in ${FILTER_TABS.find((tab) => tab.id === filter)?.label}`}
-          hint={todos.length === 0 ? "Type above, or ask P.AI to remind you." : "Switch tabs above or add a reminder."}
+          hint={todos.length === 0 ? `Type above, or ask ${currentAssistantName()} to remind you.` : "Switch tabs above or add a reminder."}
         />
       ) : (
         <ScrollArea className="min-h-0 flex-1">

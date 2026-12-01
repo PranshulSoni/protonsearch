@@ -3,6 +3,8 @@
 
 import { useEffect, useState } from "react";
 import { api } from "../../bridge/api";
+import { useApp } from "../../App";
+import { assistantName } from "./AssistantSettings";
 import { getPaiVoice, setPaiVoice, speak, type PaiVoice } from "../../lib/paiVoice";
 import { SegmentedControl } from "../ui";
 import { PrefRow } from "./PrefRow";
@@ -15,6 +17,7 @@ const VOICES = [
 ];
 
 export default function PaiVoiceSettings({ onStatus }: { onStatus: (text: string, tone?: "ok" | "error") => void }) {
+  const name = assistantName(useApp().settings);
   const [voice, setVoice] = useState<PaiVoice>(getPaiVoice);
   const [natural, setNatural] = useState<{ configured: boolean; region: string | null } | null>(null);
   const [region, setRegion] = useState("eastus");
@@ -37,10 +40,10 @@ export default function PaiVoiceSettings({ onStatus }: { onStatus: (text: string
   return (
     <div className="prefs-group">
       <div className="prefs-rows">
-        <PrefRow title="Voice" description="How P.AI sounds when it talks back.">
+        <PrefRow title="Voice" description={`How ${name} sounds when it talks back.`}>
           <div style={ROW}>
             <SegmentedControl
-              label="P.AI voice"
+              label={`${name} voice`}
               value={voice}
               options={VOICES}
               onChange={(next) => {
@@ -51,7 +54,7 @@ export default function PaiVoiceSettings({ onStatus }: { onStatus: (text: string
             <button
               type="button"
               className="btn"
-              onClick={() => void speak("Hi, I'm P.A.I. How can I help?", () => undefined, () => undefined)}
+              onClick={() => void speak(`Hi, I'm ${name}. How can I help?`, () => undefined, () => undefined)}
             >
               Preview
             </button>
@@ -62,7 +65,7 @@ export default function PaiVoiceSettings({ onStatus }: { onStatus: (text: string
           description={
             natural?.configured
               ? `On (Azure Speech, ${natural.region}). Replies are sent to Azure to be spoken.`
-              : "Optional lifelike Azure Speech voices (free tier: 500k characters a month). Without a key, P.AI uses the standard Windows voice."
+              : `Optional lifelike Azure Speech voices (free tier: 500k characters a month). Without a key, ${name} uses the standard Windows voice.`
           }
         >
           {natural?.configured ? (

@@ -1,6 +1,7 @@
 // The only module allowed to talk to the Tauri shell (or the browser mock).
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  WakeStatus,
   SearchResult,
   ActionSpec,
   AgentApprovalResponse,
@@ -132,6 +133,10 @@ type Bridge = {
   calendarDelete(id: string): Promise<void>;
   /** Counts an allow-listed usage event (e.g. "card_open:notes"); others are ignored. */
   usageTrack(event: string): Promise<void>;
+  /** The "Hey <name>" listener: off, starting, listening or error (with why). */
+  wakeStatus(): Promise<WakeStatus>;
+  /** The assistant card is open: the listener ignores the wake phrase meanwhile. */
+  wakeSetBusy(busy: boolean): Promise<void>;
   ttsStatus(): Promise<{ configured: boolean; region: string | null }>;
   ttsKeySave(region: string, key: string): Promise<{ configured: boolean; region: string | null }>;
   setResolution(width: number, height: number): Promise<void>;
@@ -198,6 +203,8 @@ const tauriBridge: Bridge = {
   calendarAdd: (event) => invoke<CalendarEvent>("calendar_add", { event }),
   calendarDelete: (id) => invoke<void>("calendar_delete", { id }),
   usageTrack: (event) => invoke<void>("usage_track", { event }),
+  wakeStatus: () => invoke<WakeStatus>("wake_status"),
+  wakeSetBusy: (busy) => invoke<void>("wake_set_busy", { busy }),
   ttsStatus: () => invoke("tts_status"),
   ttsKeySave: (region, key) => invoke("tts_key_save", { region, key }),
   setResolution: (width, height) => invoke<void>("system_set_resolution", { width, height }),

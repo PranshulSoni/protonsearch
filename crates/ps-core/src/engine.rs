@@ -1536,6 +1536,9 @@ impl Engine {
     }
 
     pub fn update_settings(&self, patch: SettingsPatch) -> anyhow::Result<Settings> {
+        if let Some(name) = &patch.assistant_name {
+            ps_ipc::normalize_assistant_name(name).map_err(anyhow::Error::msg)?;
+        }
         if let Some(engine) = patch.ocr_engine {
             ensure_ocr_engine_available(engine, &self.config.data_dir, &self.settings_snapshot())?;
         }

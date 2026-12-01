@@ -4,7 +4,7 @@ import { openWithPlugins } from "../lib/plugins";
 import { CalendarCard } from "./cards/CalendarCard";
 import type { PluginInfo } from "../bridge/types";
 import { PluginCard } from "./cards/PluginCard";
-import { ProtonCard } from "./cards/ProtonCard";
+import { endPaiSession, ProtonCard } from "./cards/ProtonCard";
 import { ReminderAlert, useReminderAlerts } from "./cards/ReminderAlert";
 import type { TodoItem } from "../lib/todoStore";
 import { onPai, PAI_ISLAND_EVENT, type PaiAction } from "../app/paiActions";
@@ -35,6 +35,7 @@ import {
   islandWindowWidth,
   visibleIslandCards,
   pluginCardNames,
+  setAssistantName,
   type IslandVariant,
 } from "./islandDims";
 import { markTyping, recordFrames } from "../lib/perfProbe";
@@ -111,6 +112,7 @@ export default function IslandView() {
   const [cachedLook] = useState(readIslandLook);
   const look = bootstrap.settings ? lookFrom(bootstrap.settings.launcher.island, bootstrap.settings.theme) : cachedLook;
   const resolvedTheme = useResolvedTheme(look.theme);
+  useEffect(() => setAssistantName(bootstrap.settings?.assistantName ?? ""), [bootstrap.settings?.assistantName]);
   useEffect(() => {
     if (bootstrap.settings) {
       writeIslandLook(lookFrom(bootstrap.settings.launcher.island, bootstrap.settings.theme));
@@ -133,6 +135,8 @@ export default function IslandView() {
   const [paiMini, setPaiMini] = useState(false);
   // Bumped each time the voice island opens, so P.AI starts a fresh conversation.
   const [paiSession, setPaiSession] = useState(0);
+  // Set when the assistant showed search results: Escape returns to it (pill or full).
+  const paiReturnRef = useRef<boolean | null>(null);
   const [quickNote, setQuickNote] = useState(0);
   // Alert state: a due reminder shown as a short, wide pill instead of a card.
   const [alertItem, setAlertItem] = useState<TodoItem | null>(null);
@@ -320,6 +324,8 @@ export default function IslandView() {
   const requestHide = useCallback(() => {
     if (visibility === "closing" || visibility === "hidden") return;
     const finish = () => {
+      paiReturnRef.current = null;
+      endPaiSession();
       setVisibility("hidden");
       void api.hideIsland().catch(() => undefined);
     };
@@ -363,6 +369,7 @@ export default function IslandView() {
     const scopes: SearchScope[] = ["all", "files", "folders", "apps", "browser", "actions", "ocr"];
     setScope(scopes.includes(action.scope as SearchScope) ? (action.scope as SearchScope) : "all");
     setQuery(text);
+    if (activeCard === "proton") paiReturnRef.current = paiMini;
     setPaiMini(false);
     setPaiPick({ query: text, open: action.open === true });
     setActiveCard("search");
@@ -382,7 +389,7 @@ export default function IslandView() {
   useEffect(
     () =>
       onPai<PaiAction>(PAI_ISLAND_EVENT, (action) => {
-        if (action.mini === true && visibilityRef.current !== "hidden" && paiMiniRef.current) return hideRef.current();
+        if (action.mini === true && action.wake !== true && visibilityRef.current !== "hidden" && paiMiniRef.current) return hideRef.current();
         if (visibilityRef.current !== "hidden" || action.do === "hide") return applyPaiRef.current(action);
         pendingPaiRef.current = action;
         void api.showIsland().catch(() => undefined);
@@ -407,6 +414,7 @@ export default function IslandView() {
   const switchCard = useCallback(
     (card: IslandCardId, nextVariant: IslandVariant = "default") => {
       if (!cards.includes(card)) return;
+      paiReturnRef.current = null;
       if (card !== activeCard) void api.usageTrack("card_open:" + (card.startsWith("plugin:") ? "plugin" : card)).catch(() => undefined);
       setPaiMini(false);
       setAlertItem(null);
@@ -473,6 +481,19 @@ export default function IslandView() {
     if (switchTimerRef.current != null) window.clearTimeout(switchTimerRef.current);
     switchTimerRef.current = null;
     pendingSwitchRef.current = null;
+    // Results the assistant opened: Escape goes back to it, same conversation, listening.
+    if (activeCard === "search" && paiReturnRef.current !== null) {
+      const mini = paiReturnRef.current;
+      paiReturnRef.current = null;
+      setQuery("");
+      setScope("all");
+      setVariant("default");
+      setPaiMini(mini);
+      setPaiSession((n) => n + 1);
+      setActiveCard("proton");
+      setCompact(false);
+      return;
+    }
     if (variant !== "default") {
       const target = islandCardDims({
         card: activeCard,
@@ -531,6 +552,7 @@ export default function IslandView() {
         // Listen exactly once: re-subscribing on every render previously caused
         // duplicate island:shown handlers and duplicate island-open perf marks.
         const offShown = await listen("island:shown", () => {
+          paiReturnRef.current = null;
           setClipboardRevision((r) => r + 1);
           if (switchTimerRef.current != null) window.clearTimeout(switchTimerRef.current);
           switchTimerRef.current = null;

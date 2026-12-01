@@ -130,8 +130,18 @@ export const ISLAND_CARD_LABEL: Record<IslandCardId, string> = {
   weather: "Weather",
   notes: "Notes",
   calendar: "Calendar",
-  proton: "P.AI",
+  proton: "Donna",
 };
+
+/** The island window follows the saved assistant name (labels, hints). */
+let assistant = "Donna";
+export function setAssistantName(name: string): void {
+  assistant = name.trim() || "Donna";
+  ISLAND_CARD_LABEL.proton = assistant;
+}
+export function currentAssistantName(): string {
+  return assistant;
+}
 
 export function islandCardLabel(card: IslandCardId): string {
   return ISLAND_CARD_LABEL[card] ?? pluginCardNames.get(card) ?? "Card";

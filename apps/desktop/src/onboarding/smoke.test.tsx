@@ -120,7 +120,7 @@ describe("onboarding smoke", () => {
     await click(choice("Filenames"));
     expect(caption()).toBe("Step 3 of 11 · Search");
     await click(primary());
-    expect(title()).toBe("P.AI and Agents");
+    expect(title()).toBe("Your assistant and Agents");
     await click(button("Back"));
     await click(choice("Filenames + OCR"));
     expect(caption()).toBe("Step 3 of 12 · Search");
@@ -129,13 +129,28 @@ describe("onboarding smoke", () => {
     expect(container.querySelector<HTMLSelectElement>("#ocr-engine")?.value).toBe("windows");
     await click(primary());
 
-    // P.AI and Agents: optional; the switch saves at once.
-    expect(title()).toBe("P.AI and Agents");
+    // Assistant and Agents: optional; the switches and the name save at once.
+    expect(title()).toBe("Your assistant and Agents");
     const agents = container.querySelector<HTMLElement>('[role="switch"][aria-label="Agent runs"]');
     const before = agents?.getAttribute("aria-checked");
     await click(agents);
     expect(container.querySelector('[role="switch"][aria-label="Agent runs"]')?.getAttribute("aria-checked")).not.toBe(before);
     expect(container.textContent).toContain("Add a provider");
+    // The wake word is opt-in (off by default) and follows the assistant's name.
+    const wake = () => container.querySelector<HTMLElement>('[role="switch"][aria-label^="Listen for Hey"]');
+    expect(wake()?.getAttribute("aria-label")).toBe("Listen for Hey Donna");
+    expect(wake()?.getAttribute("aria-checked")).toBe("false");
+    const nameInput = container.querySelector<HTMLInputElement>('input[aria-label="Assistant name"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(nameInput, "Friday");
+      nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => {
+      nameInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+    expect(wake()?.getAttribute("aria-label")).toBe("Listen for Hey Friday");
+    await click(wake());
+    expect(wake()?.getAttribute("aria-checked")).toBe("true");
     await click(primary());
 
     // Look: the Appearance page's own controls, saved as they change.

@@ -2,6 +2,8 @@
 // the default card). The parent saves each change as it is made.
 
 import { useRef } from "react";
+import { useApp } from "../../App";
+import { assistantName } from "./AssistantSettings";
 import type { IslandCardId, IslandSettings } from "../../bridge/types";
 import { CARD_META, moveCard, resetIslandToV9, resolveDefaultCard, setCardEnabled } from "../islandLogic";
 import { Icon, Switch } from "../ui";
@@ -13,6 +15,7 @@ export default function IslandCardsSettings({
   island: IslandSettings;
   onChange: (patch: Partial<IslandSettings>) => void;
 }) {
+  const name = assistantName(useApp().settings);
   const dragFrom = useRef<number | null>(null);
   const selectedDefault = resolveDefaultCard(island.cards, island.defaultCard);
   const lastIndex = island.cards.length - 1;
@@ -40,7 +43,7 @@ export default function IslandCardsSettings({
     <>
       <ul className="prefs-card-list">
         {island.cards.map((card, index) => {
-          const meta = CARD_META[card.id];
+          const meta = card.id === "proton" ? { ...CARD_META.proton, title: name } : CARD_META[card.id];
           const isDefault = card.id === selectedDefault;
           return (
             <li
