@@ -136,10 +136,9 @@ describe("onboarding smoke", () => {
     await click(agents);
     expect(container.querySelector('[role="switch"][aria-label="Agent runs"]')?.getAttribute("aria-checked")).not.toBe(before);
     expect(container.textContent).toContain("Add a provider");
-    // The wake word is opt-in (off by default) and follows the assistant's name.
-    const wake = () => container.querySelector<HTMLElement>('[role="switch"][aria-label^="Listen for Hey"]');
-    expect(wake()?.getAttribute("aria-label")).toBe("Listen for Hey Donna");
-    expect(wake()?.getAttribute("aria-checked")).toBe("false");
+    // The assistant's name: Donna by default; Enter saves it without leaving the step.
+    const named = () => container.querySelector(".onboard-note strong")?.textContent;
+    expect(named()).toBe("Donna");
     const nameInput = container.querySelector<HTMLInputElement>('input[aria-label="Assistant name"]')!;
     await act(async () => {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(nameInput, "Friday");
@@ -148,9 +147,8 @@ describe("onboarding smoke", () => {
     await act(async () => {
       nameInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     });
-    expect(wake()?.getAttribute("aria-label")).toBe("Listen for Hey Friday");
-    await click(wake());
-    expect(wake()?.getAttribute("aria-checked")).toBe("true");
+    expect(named()).toBe("Friday");
+    expect(title()).toBe("Your assistant and Agents");
     await click(primary());
 
     // Look: the Appearance page's own controls, saved as they change.

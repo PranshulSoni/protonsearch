@@ -2,7 +2,6 @@
 // and screenshot-audited in a real browser without the Rust engine. It is not
 // shipped in the Tauri build path (the app always uses the real bridge there).
 import type {
-  WakeStatus,
   ActionSpec,
   ActivityItem,
   ActivityQuery,
@@ -33,7 +32,6 @@ let settings: Settings = {
   paiHotkey: "Alt+Shift+Space",
   noteHotkey: "Alt+Shift+N",
   assistantName: "Donna",
-  wakeWord: false,
   autoUpdateCheck: false,
   theme: (params.get("theme") as Settings["theme"]) ?? "system",
   density: "comfortable",
@@ -651,12 +649,6 @@ export const mockBridge = {
     mockCalendar.events = mockCalendar.events.filter((e) => e.id !== id);
   },
   async usageTrack(_event: string): Promise<void> {},
-  async wakeStatus(): Promise<WakeStatus> {
-    return settings.wakeWord
-      ? { state: "listening", phrase: "Hey " + settings.assistantName, message: null }
-      : { state: "off", phrase: "Hey " + settings.assistantName, message: null };
-  },
-  async wakeSetBusy(_busy: boolean): Promise<void> {},
   async ttsStatus() {
     return { configured: false, region: null };
   },

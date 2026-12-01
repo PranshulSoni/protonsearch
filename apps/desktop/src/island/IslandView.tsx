@@ -389,7 +389,7 @@ export default function IslandView() {
   useEffect(
     () =>
       onPai<PaiAction>(PAI_ISLAND_EVENT, (action) => {
-        if (action.mini === true && action.wake !== true && visibilityRef.current !== "hidden" && paiMiniRef.current) return hideRef.current();
+        if (action.mini === true && visibilityRef.current !== "hidden" && paiMiniRef.current) return hideRef.current();
         if (visibilityRef.current !== "hidden" || action.do === "hide") return applyPaiRef.current(action);
         pendingPaiRef.current = action;
         void api.showIsland().catch(() => undefined);

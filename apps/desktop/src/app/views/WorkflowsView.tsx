@@ -187,7 +187,7 @@ export default function WorkflowsView() {
       <Panel
         id="workflows-pai"
         title={name}
-        hint={`Ask in the island by voice or text, or say “Hey ${name}”. ${name} can open pages and cards, change ProtonSearch and Windows settings, search, add notes and reminders, and start agents.`}
+        hint={`Ask in the island by voice or text. ${name} can open pages and cards, change ProtonSearch and Windows settings, search, add notes and reminders, and start agents.`}
       >
         <AssistantSettings />
         <PaiVoiceSettings onStatus={(text, tone = "ok") => setVoiceNotice({ text, tone })} />

@@ -388,10 +388,6 @@ export default function OnboardingView() {
             </p>
             <AssistantSettings />
             <p className="onboard-note">
-              Listening for the wake phrase is off unless you turn it on. When on, Windows listens on this PC for that
-              phrase only; nothing is recorded or sent until the assistant opens.
-            </p>
-            <p className="onboard-note">
               <strong>Agents</strong> work on longer tasks on their own. They run with your Windows permissions and send
               your prompt and the files they read to the AI provider you connect.
             </p>

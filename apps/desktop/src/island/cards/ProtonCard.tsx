@@ -450,7 +450,7 @@ export function ProtonCard({ onWidth, mini = false }: { onWidth?: (width: number
       if (final.trim()) void askRef.current(final.trim());
       else {
         setPhase((current) => (current === "listening" ? "idle" : current));
-        // Nothing said: the pill (wake word / shortcut) goes back to sleep on its own.
+        // Nothing said: the voice pill closes on its own.
         if (miniRef.current) idleTimerRef.current = window.setTimeout(() => void runPaiActions([{ do: "hide" }]), IDLE_DISMISS_MS);
       }
     };
@@ -467,12 +467,9 @@ export function ProtonCard({ onWidth, mini = false }: { onWidth?: (width: number
   // P.AI starts listening as soon as its card opens.
   useEffect(() => {
     aliveRef.current = true;
-    // Open = busy: the wake-word listener ignores "Hey <name>" (and this card's own voice).
-    void api.wakeSetBusy(true).catch(() => undefined);
     listenRef.current();
     return () => {
       aliveRef.current = false;
-      void api.wakeSetBusy(false).catch(() => undefined);
       if (idleTimerRef.current != null) window.clearTimeout(idleTimerRef.current);
       const recognizer = recognizerRef.current;
       recognizerRef.current = null;

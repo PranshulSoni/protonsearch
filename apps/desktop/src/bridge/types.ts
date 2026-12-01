@@ -572,10 +572,8 @@ export interface Settings {
   paiHotkey: string;
   /** Opens the island on a new blank note. */
   noteHotkey: string;
-  /** The voice assistant's name (default Donna); the wake phrase is "Hey <name>". */
+  /** The voice assistant's name (default Donna). */
   assistantName: string;
-  /** Listen in the background for "Hey <name>" (opt-in). */
-  wakeWord: boolean;
   /** Check GitHub for a new stable version after start. */
   autoUpdateCheck: boolean;
   theme: ThemeMode;
@@ -599,7 +597,6 @@ export interface Settings {
 export interface SettingsPatch {
   userName?: string | null;
   assistantName?: string;
-  wakeWord?: boolean;
   hotkey?: string;
   autoUpdateCheck?: boolean;
   theme?: ThemeMode;
@@ -634,12 +631,6 @@ export interface LegacySummary {
   quicklinks: number;
   snippets: number;
   settings: number;
-}
-
-export interface WakeStatus {
-  state: "off" | "starting" | "listening" | "error";
-  phrase: string;
-  message: string | null;
 }
 
 export interface OnboardingState {

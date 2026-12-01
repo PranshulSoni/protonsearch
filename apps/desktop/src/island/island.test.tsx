@@ -534,7 +534,6 @@ geometry.mockRestore();
   });
 
   it("goes back to the assistant, listening again, when Escape closes the results it asked for", async () => {
-    const busy = vi.spyOn(api, "wakeSetBusy");
     const element = await renderIsland();
     await waitFor(() => element.querySelectorAll(".island-dot-button").length === 8);
     const pai = (detail: unknown) =>
@@ -543,25 +542,19 @@ geometry.mockRestore();
         await new Promise((resolve) => setTimeout(resolve, 200));
       });
     const talk = () => element.querySelector('[aria-label="Talk to Donna"]');
-    // "Hey Donna": the voice pill opens and tells the wake listener it's busy.
-    await pai({ do: "card", card: "pai", mini: true, wake: true });
+    // The voice shortcut opens the pill.
+    await pai({ do: "card", card: "pai", mini: true });
     await waitFor(() => talk() !== null);
-    expect(busy).toHaveBeenLastCalledWith(true);
-    // A wake while it's already open keeps it open (the shortcut would toggle it shut).
-    await pai({ do: "card", card: "pai", mini: true, wake: true });
-    expect(talk()).not.toBeNull();
     // "Search for my file called resume": the normal search card, with the query.
     await pai({ do: "search", query: "resume" });
     await waitFor(() => talk() === null);
     expect(element.querySelector<HTMLInputElement>("input")?.value).toBe("resume");
-    expect(busy).toHaveBeenLastCalledWith(false);
     // Escape once: results close and the assistant is back, ready for the next request.
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
       await new Promise((resolve) => setTimeout(resolve, 300));
     });
     await waitFor(() => talk() !== null);
-    expect(busy).toHaveBeenLastCalledWith(true);
     // A second Escape follows the normal chain again (no return loop).
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));

@@ -1265,12 +1265,9 @@ pub struct Settings {
     /// Opens the island on a new blank note.
     #[serde(default = "default_note_hotkey")]
     pub note_hotkey: String,
-    /// The voice assistant's name (default Donna); the wake phrase is "Hey <name>".
+    /// The voice assistant's name (default Donna).
     #[serde(default = "default_assistant_name")]
     pub assistant_name: String,
-    /// Listen in the background for "Hey <name>" (opt-in, off by default).
-    #[serde(default)]
-    pub wake_word: bool,
     /// Check GitHub for a new stable version after start (Settings > General). Off by default.
     #[serde(default)]
     pub auto_update_check: bool,
@@ -1321,7 +1318,7 @@ pub fn default_assistant_name() -> String {
     "Donna".to_string()
 }
 
-/// A name that works as a spoken wake word: one or two words of letters, 2 to 20
+/// A name the assistant can be called by: one or two words of letters, 2 to 20
 /// characters, e.g. Donna, Friday, Saturday. Returns the tidied name or why not.
 pub fn normalize_assistant_name(name: &str) -> Result<String, String> {
     let words: Vec<&str> = name.split_whitespace().collect();
@@ -1349,7 +1346,6 @@ impl Default for Settings {
             pai_hotkey: default_pai_hotkey(),
             note_hotkey: default_note_hotkey(),
             assistant_name: default_assistant_name(),
-            wake_word: false,
             auto_update_check: false,
             theme: ThemeMode::System,
             density: Density::Comfortable,
@@ -1386,8 +1382,6 @@ pub struct SettingsPatch {
     pub note_hotkey: Option<String>,
     #[serde(default)]
     pub assistant_name: Option<String>,
-    #[serde(default)]
-    pub wake_word: Option<bool>,
     #[serde(default)]
     pub auto_update_check: Option<bool>,
     #[serde(default)]
@@ -1443,9 +1437,6 @@ impl Settings {
             if let Ok(name) = normalize_assistant_name(v) {
                 self.assistant_name = name;
             }
-        }
-        if let Some(v) = patch.wake_word {
-            self.wake_word = v;
         }
         if let Some(v) = patch.auto_update_check {
             self.auto_update_check = v;
@@ -1699,9 +1690,9 @@ mod tests {
             assert!(normalize_assistant_name(bad).is_err(), "{bad}");
         }
         let mut value = serde_json::to_value(Settings::default()).unwrap();
-        value.as_object_mut().unwrap().retain(|key, _| key != "assistantName" && key != "wakeWord");
+        value.as_object_mut().unwrap().retain(|key, _| key != "assistantName");
         let old: Settings = serde_json::from_value(value).unwrap();
-        assert_eq!((old.assistant_name.as_str(), old.wake_word), ("Donna", false));
+        assert_eq!(old.assistant_name, "Donna");
         let mut settings = Settings::default();
         settings.apply(&SettingsPatch { assistant_name: Some("R2D2".into()), ..Default::default() });
         assert_eq!(settings.assistant_name, "Donna");

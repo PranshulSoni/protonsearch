@@ -19,7 +19,6 @@ function makeSettings(overrides: Partial<Settings> = {}): Settings {
     paiHotkey: "Alt+Shift+Space",
     noteHotkey: "Alt+Shift+N",
     assistantName: "Donna",
-    wakeWord: false,
     autoUpdateCheck: false,
     theme: "system",
     density: "comfortable",
