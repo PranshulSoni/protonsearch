@@ -1265,6 +1265,9 @@ pub struct Settings {
     /// Opens the island on a new blank note.
     #[serde(default = "default_note_hotkey")]
     pub note_hotkey: String,
+    /// Check GitHub for a new stable version after start (Settings > General). Off by default.
+    #[serde(default)]
+    pub auto_update_check: bool,
     pub theme: ThemeMode,
     pub density: Density,
     pub motion: MotionPreference,
@@ -1316,6 +1319,7 @@ impl Default for Settings {
             hotkey: "Alt+Space".to_string(),
             pai_hotkey: default_pai_hotkey(),
             note_hotkey: default_note_hotkey(),
+            auto_update_check: false,
             theme: ThemeMode::System,
             density: Density::Comfortable,
             motion: MotionPreference::System,
@@ -1349,6 +1353,8 @@ pub struct SettingsPatch {
     pub pai_hotkey: Option<String>,
     #[serde(default)]
     pub note_hotkey: Option<String>,
+    #[serde(default)]
+    pub auto_update_check: Option<bool>,
     #[serde(default)]
     pub theme: Option<ThemeMode>,
     #[serde(default)]
@@ -1396,6 +1402,9 @@ impl Settings {
         }
         if let Some(v) = &patch.note_hotkey {
             self.note_hotkey = v.clone();
+        }
+        if let Some(v) = patch.auto_update_check {
+            self.auto_update_check = v;
         }
         if let Some(v) = patch.theme {
             self.theme = v;

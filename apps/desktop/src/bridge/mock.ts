@@ -31,6 +31,7 @@ let settings: Settings = {
   hotkey: "Alt+Space",
   paiHotkey: "Alt+Shift+Space",
   noteHotkey: "Alt+Shift+N",
+  autoUpdateCheck: false,
   theme: (params.get("theme") as Settings["theme"]) ?? "system",
   density: "comfortable",
   motion: "system",
@@ -617,6 +618,12 @@ export const mockBridge = {
   },
   async pluginUninstall(_id: string): Promise<import("./types").PluginInfo[]> {
     throw new Error("Built-in plugins can be turned off but not removed.");
+  },
+  async updateCheck() {
+    return { current: "2.0.0-alpha.1", update: null };
+  },
+  async updateInstall(_version: string): Promise<void> {
+    throw new Error("Updating needs the desktop app.");
   },
   async calendarStatus() {
     return { available: true, connected: mockCalendar.connected };

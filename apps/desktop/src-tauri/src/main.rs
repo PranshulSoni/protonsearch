@@ -7,6 +7,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod calendar;
+mod updater;
 mod plugin_store;
 mod plugins;
 mod usage;
@@ -1935,6 +1936,57 @@ fn plugin_uninstall(app: AppHandle, state: tauri::State<'_, AppState>, id: Strin
 }
 
 #[tauri::command]
+async fn update_check() -> Result<updater::UpdateCheck, String> {
+    run_blocking(|| updater::check(env!("CARGO_PKG_VERSION"))).await?
+}
+
+/// Downloads and verifies the newest stable installer (progress on update:progress),
+/// starts it and closes ProtonSearch so the installer can replace the app files.
+#[tauri::command]
+async fn update_install(app: AppHandle, version: String) -> Result<(), String> {
+    let progress_app = app.clone();
+    let installer = run_blocking(move || {
+        updater::download(env!("CARGO_PKG_VERSION"), &version, |progress| {
+            let _ = progress_app.emit("update:progress", progress);
+        })
+    })
+    .await??;
+    std::process::Command::new(&installer)
+        .spawn()
+        .map_err(|_| "The installer couldn't start. Run it from the releases page instead.".to_string())?;
+    let _ = app.emit("update:installing", ());
+    let exit_app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        exit_app.exit(0);
+    });
+    Ok(())
+}
+
+/// Optional automatic check (Settings > General > Updates): once a minute after start,
+/// a Windows notification for each new stable version, never twice for the same one.
+fn auto_update_check(engine: Arc<Engine>, data_dir: PathBuf) {
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(60));
+        if !engine.settings().auto_update_check {
+            return;
+        }
+        let Ok(updater::UpdateCheck { update: Some(update), .. }) = updater::check(env!("CARGO_PKG_VERSION")) else {
+            return;
+        };
+        let marker = data_dir.join("update-notified.txt");
+        if std::fs::read_to_string(&marker).ok().as_deref() == Some(update.version.as_str()) {
+            return;
+        }
+        let _ = ps_windows::show_toast(
+            "ProtonSearch update",
+            &format!("Version {} is available. Open Settings > General to install it.", update.version),
+        );
+        let _ = std::fs::write(marker, &update.version);
+    });
+}
+
+#[tauri::command]
 fn calendar_status(state: tauri::State<'_, AppState>) -> calendar::CalendarStatus {
     calendar::status(&state.data_dir)
 }
@@ -2539,6 +2591,7 @@ dispatch_window_action(app, show_primary_launcher);
                         let _ = agent_task_app.emit("agent:task", task);
                     })),
             );
+            auto_update_check(engine.clone(), data_dir.clone());
             usage::init(&data_dir);
             usage::install_panic_hook();
             let usage_engine = engine.clone();
@@ -2628,6 +2681,8 @@ dispatch_window_action(app, show_primary_launcher);
             open_windows_language_settings,
             pick_folder,
             calendar_status,
+            update_check,
+            update_install,
             plugins_list,
             plugin_source,
             plugin_set_enabled,

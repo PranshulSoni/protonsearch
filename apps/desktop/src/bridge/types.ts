@@ -364,6 +364,21 @@ export interface PluginInfo {
   config: Record<string, unknown>;
 }
 
+/** A newer stable ProtonSearch release (see src-tauri/src/updater.rs). */
+export interface AvailableUpdate {
+  version: string;
+  title: string;
+  notes: string;
+  publishedAt?: string | null;
+  page: string;
+  size: number;
+}
+
+export interface UpdateCheckResult {
+  current: string;
+  update: AvailableUpdate | null;
+}
+
 export interface IslandCardConfig {
   id: IslandCardId;
   enabled: boolean;
@@ -557,6 +572,8 @@ export interface Settings {
   paiHotkey: string;
   /** Opens the island on a new blank note. */
   noteHotkey: string;
+  /** Check GitHub for a new stable version after start. */
+  autoUpdateCheck: boolean;
   theme: ThemeMode;
   density: Density;
   motion: MotionPreference;
@@ -578,6 +595,7 @@ export interface Settings {
 export interface SettingsPatch {
   userName?: string | null;
   hotkey?: string;
+  autoUpdateCheck?: boolean;
   theme?: ThemeMode;
   density?: Density;
   motion?: MotionPreference;

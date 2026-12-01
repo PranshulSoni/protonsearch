@@ -187,6 +187,32 @@ describe("desktop app shell smoke", () => {
     expect(radios).toEqual(expect.arrayContaining(["Google", "Bing", "DuckDuckGo", "YouTube"]));
   });
 
+  it("offers a newer stable release with notes and keeps the old one when the download fails", async () => {
+    const update = { version: "2.1.0", title: "ProtonSearch 2.1.0", notes: "Faster search.", publishedAt: null, page: "", size: 1048576 };
+    const checkSpy = vi.spyOn(api, "updateCheck").mockResolvedValue({ current: "2.0.0", update });
+    const installSpy = vi.spyOn(api, "updateInstall").mockRejectedValue("The download failed its integrity check, so it wasn't installed. Try again.");
+    await act(async () => {
+      root.render(<App view="main" />);
+    });
+    await flush(8);
+    await act(async () => {
+      container.querySelectorAll<HTMLButtonElement>(".navbtn")[7].click();
+    });
+    await flush(4);
+    const button = (label: string) => [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === label);
+    await act(async () => button("Check now")!.click());
+    await flush(4);
+    expect(container.textContent).toContain("Version 2.1.0 is available (1.0 MB)");
+    expect(container.querySelector(".update-notes")?.textContent).toContain("Faster search.");
+    await act(async () => button("Download and install")!.click());
+    await flush(4);
+    expect(installSpy).toHaveBeenCalledWith("2.1.0");
+    expect(container.textContent).toContain("integrity check");
+    expect(button("Try again")).toBeDefined();
+    checkSpy.mockRestore();
+    installSpy.mockRestore();
+  });
+
   it("shows the working OCR engine and marks unavailable alternatives", async () => {
     await act(async () => {
       root.render(<App view="main" />);

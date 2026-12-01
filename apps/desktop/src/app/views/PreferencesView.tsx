@@ -6,13 +6,13 @@ import { useApp } from "../../App";
 import { api, type HotkeyKind } from "../../bridge/api";
 import type { AppInfo, SettingsPatch, WebSearchEngine } from "../../bridge/types";
 import { formatNumber } from "../../lib/format";
-import { checkForUpdate, RELEASES_PAGE, type UpdateCheck } from "../../lib/updates";
 import { indexCountText, relativeTime, stateLabel } from "../describe";
 import { HotkeyCapture } from "../HotkeyInput";
 import { SECTION_EYEBROWS, type Section } from "../sections";
 import { useIslandSettings } from "../useIslandSettings";
 import { RouteHeading, SegmentedControl, StateNotice, Switch } from "../ui";
 import CalendarAccountRow from "./CalendarAccountRow";
+import UpdateRows from "./UpdateRows";
 import IntegrationsSettings from "./IntegrationsSettings";
 import IslandCardsSettings from "./IslandSettingsView";
 import { PrefRow } from "./PrefRow";
@@ -51,52 +51,6 @@ function ValueRow({ title, value }: { title: string; value: string }) {
 }
 
 // GitHub is asked only when the button is clicked.
-function UpdateRow({ version }: { version?: string }) {
-  const [check, setCheck] = useState<UpdateCheck | { kind: "checking" } | null>(null);
-
-  const run = async () => {
-    if (!version) return;
-    setCheck({ kind: "checking" });
-    setCheck(await checkForUpdate(version));
-  };
-
-  const download = async () => {
-    const outcome = await api.openResult({ type: "open_url", url: RELEASES_PAGE }).catch(() => null);
-    if (!outcome?.ok) setCheck({ kind: "error", text: "Couldn't open the download page." });
-  };
-
-  const text = !check
-    ? ""
-    : check.kind === "checking"
-      ? "Checking…"
-      : check.kind === "current"
-        ? "You're up to date"
-        : check.kind === "available"
-          ? `Version ${check.version} is available`
-          : check.text;
-
-  return (
-    <PrefRow title="Check for updates" description={"Current version " + (version ?? "unknown")}>
-      <span className="prefs-row-value" role="status">
-        {text}
-      </span>
-      {check?.kind === "available" ? (
-        <button type="button" className="btn btn-primary" onClick={() => void download()}>
-          Download
-        </button>
-      ) : (
-        <button
-          type="button"
-          className="btn"
-          disabled={!version || check?.kind === "checking"}
-          onClick={() => void run()}
-        >
-          Check now
-        </button>
-      )}
-    </PrefRow>
-  );
-}
 
 export default function PreferencesView({ onNavigate }: { onNavigate: (section: Section) => void }) {
   const { settings, status, updateSettings, indexCommand } = useApp();
@@ -254,7 +208,7 @@ export default function PreferencesView({ onNavigate }: { onNavigate: (section: 
               <div className="prefs-group">
                 <h3 className="prefs-group-title">Updates</h3>
                 <div className="prefs-rows">
-                  <UpdateRow version={appInfo?.version ?? status?.version} />
+                  <UpdateRows version={appInfo?.version ?? status?.version} />
                 </div>
               </div>
             </>

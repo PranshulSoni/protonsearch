@@ -457,3 +457,30 @@
     grid-column: 1 / -1;
   }
 }
+
+/* Updates */
+.update-progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--ps-accent);
+}
+
+.update-notes {
+  margin: var(--space-2) 0;
+  color: var(--ps-ink-2);
+  font-size: var(--ps-text-meta);
+}
+
+.update-notes summary {
+  cursor: pointer;
+  color: var(--ps-ink);
+}
+
+.update-notes p {
+  margin: var(--space-2) 0 0;
+  white-space: pre-wrap;
+}
+
+.update-notes-meta {
+  color: var(--ps-ink-3);
+}
