@@ -27,6 +27,7 @@ import type {
 import LauncherView from "./launcher/LauncherView";
 import DesktopApp from "./app/DesktopApp";
 import OnboardingView from "./onboarding/OnboardingView";
+import { rememberStep } from "./onboarding/logic";
 import { Logo } from "./components/Logo";
 
 // Lazy: the island's Tailwind preflight CSS loads only in the island window.
@@ -42,6 +43,7 @@ export interface AppContextValue {
   isMock: boolean;
   updateSettings: (patch: SettingsPatch) => Promise<Settings>;
   completeOnboarding: (input: OnboardingInput) => Promise<Settings>;
+  replayOnboarding: () => Promise<void>;
   openResult: (action: ActionSpec) => Promise<OpenOutcome>;
   refreshStatus: () => Promise<void>;
   getActivity: (query?: ActivityQuery) => Promise<ActivityItem[]>;
@@ -191,6 +193,13 @@ export default function App({ view }: { view: ViewKind }) {
     return next;
   }, [refreshStatus]);
 
+  /** Settings > Run setup again: the wizard from its first step, on the current settings. */
+  const replayOnboarding = useCallback(async () => {
+    rememberStep(null);
+    const next = await api.getOnboarding();
+    setOnboarding({ ...next, complete: false });
+  }, []);
+
   const openResult = useCallback(async (action: ActionSpec) => {
     const outcome = await api.openResult(action);
     // Only dismiss on a completed action: destructive commands first return a
@@ -233,6 +242,7 @@ export default function App({ view }: { view: ViewKind }) {
       isMock: !isTauriRuntime(),
       updateSettings,
       completeOnboarding,
+      replayOnboarding,
       openResult,
       refreshStatus,
       getActivity,
@@ -248,6 +258,7 @@ export default function App({ view }: { view: ViewKind }) {
     onboarding,
     updateSettings,
     completeOnboarding,
+    replayOnboarding,
     openResult,
     refreshStatus,
     getActivity,

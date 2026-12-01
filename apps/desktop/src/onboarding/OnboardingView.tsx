@@ -15,6 +15,7 @@ import { OcrEngineSelector } from "../app/OcrEngineSelector";
 import { Icon, SegmentedControl, StateNotice, Switch } from "../app/ui";
 import { AppearanceControls } from "../app/views/AppearanceView";
 import { SourceSwitches } from "../app/views/HomeView";
+import AgentsSection from "../app/views/AgentsSection";
 import { rootDisplayName, samePath } from "../app/roots";
 import { searchWithPlugins } from "../lib/plugins";
 import {
@@ -388,15 +389,8 @@ export default function OnboardingView() {
               <strong>Agents</strong> work on longer tasks on their own. They run with your Windows permissions and send
               your prompt and the files they read to the AI provider you connect.
             </p>
-            <div className="onboard-row">
-              <span>Allow agents to run</span>
-              <Switch
-                checked={settings.agent.enabled}
-                label="Allow agents to run"
-                onChange={(enabled) => void save({ agent: { ...settings.agent, enabled } })}
-              />
-            </div>
-            <p className="onboard-note">Connect an AI provider and model later on the AI page. Skip this to use search only.</p>
+            <AgentsSection />
+            <p className="onboard-note">Continue without a provider to use search only; you can connect one later on the AI page.</p>
           </div>
         );
 

@@ -53,7 +53,7 @@ function ValueRow({ title, value }: { title: string; value: string }) {
 // GitHub is asked only when the button is clicked.
 
 export default function PreferencesView({ onNavigate }: { onNavigate: (section: Section) => void }) {
-  const { settings, status, updateSettings, indexCommand } = useApp();
+  const { settings, status, updateSettings, indexCommand, replayOnboarding } = useApp();
   const [section, setSection] = useState<SectionId>("general");
   const [notice, setNotice] = useState<Notice | null>(null);
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
@@ -209,6 +209,16 @@ export default function PreferencesView({ onNavigate }: { onNavigate: (section: 
                 <h3 className="prefs-group-title">Updates</h3>
                 <div className="prefs-rows">
                   <UpdateRows version={appInfo?.version ?? status?.version} />
+                </div>
+              </div>
+              <div className="prefs-group">
+                <h3 className="prefs-group-title">Setup</h3>
+                <div className="prefs-rows">
+                  <PrefRow title="Run setup again" description="Walk through first-run setup with your current settings.">
+                    <button type="button" className="btn" onClick={() => void replayOnboarding()}>
+                      Run setup
+                    </button>
+                  </PrefRow>
                 </div>
               </div>
             </>

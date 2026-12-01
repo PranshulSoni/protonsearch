@@ -131,10 +131,11 @@ describe("onboarding smoke", () => {
 
     // P.AI and Agents: optional; the switch saves at once.
     expect(title()).toBe("P.AI and Agents");
-    const agents = container.querySelector<HTMLElement>('[role="switch"][aria-label="Allow agents to run"]');
+    const agents = container.querySelector<HTMLElement>('[role="switch"][aria-label="Agent runs"]');
     const before = agents?.getAttribute("aria-checked");
     await click(agents);
-    expect(container.querySelector('[role="switch"][aria-label="Allow agents to run"]')?.getAttribute("aria-checked")).not.toBe(before);
+    expect(container.querySelector('[role="switch"][aria-label="Agent runs"]')?.getAttribute("aria-checked")).not.toBe(before);
+    expect(container.textContent).toContain("Add a provider");
     await click(primary());
 
     // Look: the Appearance page's own controls, saved as they change.
