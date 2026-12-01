@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import { api, isTauriRuntime } from "../bridge/api";
-import { searchWithPlugins } from "../lib/plugins";
+import { openWithPlugins, searchWithPlugins } from "../lib/plugins";
 import { useApp } from "../App";
 import LauncherSurface, { type LauncherSurfaceHandle } from "./LauncherSurface";
 
@@ -78,7 +78,7 @@ export default function LauncherView() {
       /* Use the bridge directly: App.openResult hides the launcher even when the
          engine returns a confirmation challenge, which would hide this bar. The
          surface owns hide-after-execute for every action type. */
-      openResult={api.openResult}
+      openResult={openWithPlugins}
       confirmNativeAction={api.confirmNativeAction}
       hideLauncher={hideLauncher}
       showMain={showMain}

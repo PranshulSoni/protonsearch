@@ -69,6 +69,25 @@ describe("plugin runtime", () => {
     }
   });
 
+  it("runs plugin commands through onCommand inside the worker", async () => {
+    const posted: unknown[] = [];
+    const self = Object.create({}) as Record<string, unknown>;
+    self.postMessage = (message: unknown) => posted.push(message);
+    const code = "protonsearch.onCommand((id) => ({ copy: 'ran ' + id, message: 'Done' }));";
+    new Function("self", prelude(plugin("cmd")))(self);
+    new Function("protonsearch", code)(self.protonsearch);
+    await (self.onmessage as (e: { data: unknown }) => Promise<void>)({ data: { id: 7, run: "hello" } });
+    expect(posted).toEqual([{ id: 7, answer: { copy: "ran hello", message: "Done" } }]);
+  });
+
+  it("turns run results into plugin commands and rejects odd command ids", () => {
+    const results = toResults(plugin("p"), [
+      { title: "Run it", run: "go-1" },
+      { title: "Bad id", run: "../../x y" },
+    ]);
+    expect(results.map((r) => r.action)).toEqual([{ type: "run_workflow", id: "plugin-run:p:go-1" }]);
+  });
+
   it("keeps only safe actions from plugin results", () => {
     const results = toResults(plugin("p"), [
       { title: "Docs", url: "https://example.com" },

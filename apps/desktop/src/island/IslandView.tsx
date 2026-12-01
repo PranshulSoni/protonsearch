@@ -1,5 +1,6 @@
 import { WeatherCard } from "./cards/WeatherCard";
 import { NotesCard } from "./cards/NotesCard";
+import { openWithPlugins } from "../lib/plugins";
 import { CalendarCard } from "./cards/CalendarCard";
 import { PluginsCard } from "./cards/PluginsCard";
 import { ProtonCard } from "./cards/ProtonCard";
@@ -373,7 +374,7 @@ export default function IslandView() {
     const top = searchState.results[0];
     setPaiPick(null);
     if (!top) return;
-    if (paiPick.open) void api.openResult(top.action).then(() => hideRef.current(), () => undefined);
+    if (paiPick.open) void openWithPlugins(top.action).then(() => hideRef.current(), () => undefined);
     else setFlashId(top.id);
   }, [paiPick, activeCard, searchState]);
   useEffect(() => {
@@ -580,7 +581,8 @@ export default function IslandView() {
   const openResult = useCallback(
     async (result: SearchResult) => {
       try {
-        await api.openResult(result.action);
+        const outcome = await openWithPlugins(result.action);
+        if (!outcome.ok) return;
       } catch {
         return;
       }

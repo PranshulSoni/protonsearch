@@ -8,6 +8,7 @@ import { upsertReminder } from "../lib/todoStore";
 import { addNoteNow } from "../lib/notesStore";
 import { buildAgentRunRequest, createAgentRunId } from "./agentRun";
 import { localIso } from "../island/cards/CalendarCard";
+import { openWithPlugins } from "../lib/plugins";
 
 export interface PaiAction {
   do: string;
@@ -81,6 +82,8 @@ export function describePai(action: PaiAction): string {
       return "Set " + v("key") + " to " + v("value");
     case "launcher":
       return "Launcher" + (action.query ? ": “" + v("query") + "”" : "");
+    case "plugin":
+      return "Plugin: " + v("command");
     default:
       return action.do;
   }
@@ -234,6 +237,12 @@ export async function runPaiAction(action: PaiAction): Promise<void> {
       return;
     case "setting":
       return changeSetting(String(action.key ?? ""), action.value);
+    case "plugin": {
+      // A plugin command P.AI saw in "Results from the user's plugins" (pai permission only).
+      const id = String(action.command ?? "");
+      if (id.startsWith("plugin-run:")) await openWithPlugins({ type: "run_workflow", id });
+      return;
+    }
     case "launcher": {
       await api.showLauncher();
       const query = String(action.query ?? "").trim();

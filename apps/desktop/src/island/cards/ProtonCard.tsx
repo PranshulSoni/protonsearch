@@ -1,3 +1,4 @@
+import { pluginContextForPai } from "../../lib/plugins";
 import { localIso } from "./CalendarCard";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Volume2, VolumeX } from "lucide-react";
@@ -347,6 +348,9 @@ export function ProtonCard({ onWidth, mini = false }: { onWidth?: (width: number
         const text = notes.map((note) => "- " + note.body.replace(/\n/g, " / ")).join("\n").slice(0, 3000);
         context = `\n\nThe user's notes:\n${text || "(none yet)"}`;
       }
+      // Plugins with the "pai" permission answer too; P.AI can run their commands.
+      const pluginText = await pluginContextForPai(prompt).catch(() => "");
+      if (pluginText) context += `\n\nResults from the user's plugins:\n${pluginText}`;
       // Asking about the schedule? P.AI gets the next 7 days of Google Calendar events.
       if (/\b(calendar|schedule|events?|meetings?|agenda|free|busy)\b/i.test(prompt)) {
         const from = new Date();

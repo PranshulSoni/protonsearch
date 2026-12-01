@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 
 /// Plugin API the app implements. A manifest asking for another version is incompatible.
 pub const API_VERSION: u32 = 1;
-const PERMISSIONS: &[&str] = &["network", "clipboard"];
+/// "pai": P.AI may use the plugin's results and run its commands.
+const PERMISSIONS: &[&str] = &["network", "clipboard", "pai"];
 const MAX_FILE_BYTES: u64 = 512 * 1024;
 static MUTATION: Mutex<()> = Mutex::new(());
 

@@ -12,6 +12,7 @@ vi.mock("../../bridge/api", () => ({
     agentRename: vi.fn(async () => undefined),
     agentModels: vi.fn(async () => []),
   },
+  isTauriRuntime: () => false,
 }));
 vi.mock("../../app/agentRun", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../app/agentRun")>()),
