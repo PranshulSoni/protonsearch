@@ -43,6 +43,17 @@ function LauncherMock() {
 }
 
 export default function AppearanceView() {
+  return (
+    <div className="view">
+      <RouteHeading eyebrow={SECTION_EYEBROWS.appearance}>Appearance</RouteHeading>
+      <p className="page-lead">Changes apply at once to the app, the launcher and the Dynamic Island.</p>
+      <AppearanceControls />
+    </div>
+  );
+}
+
+/** Theme and Dynamic Island look with live previews (the Appearance page and first-run setup share it). */
+export function AppearanceControls() {
   const { settings, updateSettings } = useApp();
   const { savedKey, markSaved } = useSavedStamp();
   const [failed, setFailed] = useState(false);
@@ -71,9 +82,7 @@ export default function AppearanceView() {
   };
 
   return (
-    <div className="view">
-      <RouteHeading eyebrow={SECTION_EYEBROWS.appearance}>Appearance</RouteHeading>
-      <p className="page-lead">Changes apply at once to the app, the launcher and the Dynamic Island.</p>
+    <>
       {failed ? (
         <StateNotice role="alert" title="Couldn't save that change." body="The previous setting is still active." />
       ) : null}
@@ -180,6 +189,6 @@ export default function AppearanceView() {
           </div>
         </div>
       </Panel>
-    </div>
+    </>
   );
 }

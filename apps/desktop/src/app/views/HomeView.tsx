@@ -35,9 +35,8 @@ function indexNote(status: EngineStatus): string | null {
 }
 
 export default function HomeView() {
-  const { settings, status, updateSettings, refreshStatus } = useApp();
+  const { settings, status, refreshStatus } = useApp();
   const [osName, setOsName] = useState<string | null>(null);
-  const [failedSource, setFailedSource] = useState<SourceInfo | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -55,23 +54,12 @@ export default function HomeView() {
   const displayName = settings.userName?.trim() || osName;
   const greeting = greetingForTimestamp() + (displayName ? ", " + displayName : "");
   const shortcut = displayHotkey(settings.hotkey);
-  const sources = status?.sources ?? [];
   const note = status ? indexNote(status) : null;
 
   const openIsland = () => {
     api.showIsland().catch(() => undefined);
   };
 
-  const toggleSource = async (info: SourceInfo) => {
-    if (!info.privacyKey) return;
-    const key = info.privacyKey;
-    setFailedSource(null);
-    try {
-      await updateSettings({ privacy: { ...settings.privacy, [key]: !settings.privacy[key] } });
-    } catch {
-      setFailedSource(info);
-    }
-  };
 
   return (
     <div className="view">
@@ -104,7 +92,29 @@ export default function HomeView() {
         )}
       </div>
 
-      <section className="home-sources" aria-labelledby="home-sources">
+      <SourceSwitches />
+    </div>
+  );
+}
+
+/** The source switches (Home and the first-run setup share them). */
+export function SourceSwitches() {
+  const { settings, status, updateSettings } = useApp();
+  const [failedSource, setFailedSource] = useState<SourceInfo | null>(null);
+  const sources = status?.sources ?? [];
+  const toggleSource = async (info: SourceInfo) => {
+    if (!info.privacyKey) return;
+    const key = info.privacyKey;
+    setFailedSource(null);
+    try {
+      await updateSettings({ privacy: { ...settings.privacy, [key]: !settings.privacy[key] } });
+    } catch {
+      setFailedSource(info);
+    }
+  };
+
+  return (
+    <section className="home-sources" aria-labelledby="home-sources">
         <div className="section-head">
           <h2 id="home-sources">Sources</h2>
         </div>
@@ -146,6 +156,5 @@ export default function HomeView() {
           </ul>
         )}
       </section>
-    </div>
   );
 }

@@ -38,7 +38,8 @@
 /* Progress: one segment per step; done and current segments fill left to right. */
 .onboard-progress {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
   gap: var(--space-2);
   margin: 0;
   padding: 0;
@@ -82,10 +83,20 @@
   transform: scaleX(1);
 }
 
+/* Twelve steps don't fit as labels: bars only, one caption below, labels kept for screen readers. */
 .onboard-progress-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   overflow: hidden;
-  text-overflow: ellipsis;
+  clip: rect(0 0 0 0);
   white-space: nowrap;
+}
+
+.onboard-progress-caption {
+  margin: calc(var(--space-5) * -1) 0 0;
+  color: var(--ps-ink-3);
+  font-size: var(--ps-text-meta);
 }
 
 .onboard-form {
@@ -369,5 +380,126 @@
 
   .onboard-progress-bar::after {
     background: Highlight;
+  }
+}
+
+/* Search depth: two choice cards. */
+.onboard-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.onboard-choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: var(--ps-border) solid var(--ps-line);
+  border-radius: var(--ps-radius-row);
+  background: transparent;
+  color: var(--ps-ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.onboard-choice span {
+  color: var(--ps-ink-2);
+  font-size: var(--ps-text-small);
+  line-height: var(--ps-leading-small);
+}
+
+.onboard-choice.is-checked {
+  border-color: var(--ps-accent);
+  box-shadow: inset 0 0 0 1px var(--ps-accent);
+}
+
+/* Rows with a second line of explanation. */
+.onboard-row small {
+  display: block;
+  color: var(--ps-ink-3);
+  font-size: var(--ps-text-meta);
+}
+
+/* Folders: checkbox, name and path, per-folder mode. */
+.onboard-folder-list,
+.onboard-excluded,
+.onboard-demo-results,
+.onboard-tips {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.onboard-folder {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: var(--ps-border) solid var(--ps-line-soft);
+}
+
+.onboard-folder-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.onboard-folder-name span {
+  overflow: hidden;
+  color: var(--ps-ink-3);
+  font-size: var(--ps-text-meta);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.onboard-folder-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.onboard-excluded li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ps-ink-2);
+  font-size: var(--ps-text-small);
+}
+
+/* Try it: live results and tips. */
+.onboard-demo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+
+.onboard-demo-results {
+  width: 100%;
+}
+
+.onboard-demo-results li {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2) 0;
+  border-top: var(--ps-border) solid var(--ps-line-soft);
+}
+
+.onboard-demo-results span {
+  color: var(--ps-ink-3);
+  font-size: var(--ps-text-meta);
+}
+
+.onboard-tips li {
+  margin-top: var(--space-1);
+  color: var(--ps-ink-2);
+  font-size: var(--ps-text-small);
+}
+
+@media (max-width: 560px) {
+  .onboard-choices {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

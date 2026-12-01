@@ -1,16 +1,22 @@
-// First-run onboarding: welcome, name, OCR, appearance, shortcut, done. Every
-// choice goes through the settings API: name and look when their step is left,
-// OCR and the shortcut as they change. Finishing marks onboarding complete.
+// First-run setup (objective 12): welcome, you, search mode, OCR engine (only with OCR),
+// P.AI and Agents, look, folders, sources, shortcut, privacy, a live try-out, done.
+// Every choice goes through the settings API as it is made or as its step is left, so
+// leaving setup half-way keeps what was chosen, and setup resumes on the step it was
+// left on. Indexing starts in the background as soon as folders are saved.
 
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useApp } from "../App";
 import { api } from "../bridge/api";
-import type { SettingsPatch, ThemeMode } from "../bridge/types";
+import type { RootConfig, SearchResult, SettingsPatch } from "../bridge/types";
 import { Logo } from "../components/Logo";
-import { hotkeyCapTokens } from "../app/hotkey";
+import { displayHotkey, hotkeyCapTokens } from "../app/hotkey";
 import { HotkeyCapture } from "../app/HotkeyInput";
 import { OcrEngineSelector } from "../app/OcrEngineSelector";
-import { SegmentedControl, StateNotice, Switch } from "../app/ui";
+import { Icon, SegmentedControl, StateNotice, Switch } from "../app/ui";
+import { AppearanceControls } from "../app/views/AppearanceView";
+import { SourceSwitches } from "../app/views/HomeView";
+import { rootDisplayName, samePath } from "../app/roots";
+import { searchWithPlugins } from "../lib/plugins";
 import {
   beginOnboardingCrossfade,
   endOnboardingCrossfade,
@@ -18,58 +24,154 @@ import {
   prefersReducedMotion,
   supportsViewTransition,
 } from "../app/transition";
-import { lookFrom, useResolvedTheme, writeIslandLook } from "../lib/islandLook";
 import {
-  ONBOARDING_STEPS,
+  applySearchMode,
   buildOnboardingInput,
-  completionRoots,
+  initialFolders,
+  onboardingSteps,
   primaryLabel,
+  rememberStep,
+  savedStep,
+  searchModeOf,
   type OnboardingStepId,
+  type SearchMode,
 } from "./logic";
 import "./onboarding.css";
 
 const COPY: Record<OnboardingStepId, { title: string; lead?: string }> = {
   welcome: {
     title: "Welcome to ProtonSearch",
-    lead: "Find files, apps and history on this PC from one shortcut.",
+    lead: "Find files, apps and history on this PC from one shortcut. Setup takes about a minute; every step can be changed later.",
   },
   name: {
     title: "What should we call you?",
-    lead: "Home greets you by this name. Leave it blank to use your Windows name.",
+    lead: "Home greets you by this name. It stays on this PC. Leave it blank to use your Windows name.",
+  },
+  search: {
+    title: "How deep should search go?",
+    lead: "You can change this per folder later in Search & Indexing.",
   },
   ocr: {
-    title: "Read text in images?",
-    lead: "OCR lets search find words inside screenshots and scanned documents.",
+    title: "Pick an OCR engine",
+    lead: "It reads text in screenshots and scans. Filename search works while it sets up.",
+  },
+  ai: {
+    title: "P.AI and Agents",
+    lead: "Optional. Search never needs an AI account.",
   },
   appearance: {
     title: "Choose a look",
-    lead: "The preview shows the Dynamic Island with your choices.",
+    lead: "Changes show at once in the previews and in the app.",
+  },
+  folders: {
+    title: "Which folders should be searchable?",
+    lead: "Only the folders you keep checked are indexed. Indexing runs in the background.",
+  },
+  sources: {
+    title: "What else should search include?",
+    lead: "Each source can be turned off any time on Home.",
   },
   shortcut: {
     title: "Set your shortcut",
     lead: "Press it anywhere to open the launcher.",
   },
+  privacy: {
+    title: "Privacy and startup",
+    lead: "Both are off unless you turn them on.",
+  },
+  demo: {
+    title: "Try it",
+    lead: "Type something to search. Results come from your index as it builds.",
+  },
   done: { title: "You're all set" },
 };
 
-const OCR_OPTIONS: { value: "on" | "off"; label: string }[] = [
-  { value: "on", label: "Use OCR" },
-  { value: "off", label: "No OCR" },
+const SEARCH_MODES: { value: SearchMode; title: string; body: string }[] = [
+  {
+    value: "names_only",
+    title: "Filenames",
+    body: "Finds files and folders by name and path. Fastest and lightest; nothing is read inside files.",
+  },
+  {
+    value: "content_and_ocr",
+    title: "Filenames + OCR",
+    body: "Also finds words inside documents and images. Uses more CPU while indexing; all reading stays on this PC.",
+  },
 ];
 
-const THEME_OPTIONS: { value: ThemeMode; label: string }[] = [
-  { value: "system", label: "System" },
-  { value: "light", label: "Light" },
-  { value: "dark", label: "Dark" },
+const MODE_OPTIONS: { value: SearchMode; label: string }[] = [
+  { value: "names_only", label: "Filenames" },
+  { value: "content_and_ocr", label: "Filenames + OCR" },
 ];
+
+/** Live search for the Try it step: the real launcher search, plugins included. */
+function DemoSearch() {
+  const [query, setQuery] = useState("");
+  const [results, setResults] = useState<SearchResult[]>([]);
+  useEffect(() => {
+    const text = query.trim();
+    if (!text) {
+      setResults([]);
+      return;
+    }
+    let alive = true;
+    const timer = window.setTimeout(() => {
+      searchWithPlugins({ requestId: Date.now(), query: text, scope: "all", limit: 6 }).then(
+        (response) => alive && setResults(response.results.slice(0, 6)),
+        () => alive && setResults([]),
+      );
+    }, 120);
+    return () => {
+      alive = false;
+      window.clearTimeout(timer);
+    };
+  }, [query]);
+
+  return (
+    <div className="onboard-demo">
+      <input
+        className="onboard-input"
+        type="search"
+        value={query}
+        placeholder="Try an app name, a file, 2+2 or 10 km to mi"
+        aria-label="Try a search"
+        spellCheck={false}
+        onChange={(event) => setQuery(event.target.value)}
+      />
+      {query.trim() ? (
+        <ul className="onboard-demo-results" aria-label="Results">
+          {results.length === 0 ? <li className="onboard-note">No matches yet. The index may still be building.</li> : null}
+          {results.map((result) => (
+            <li key={result.id}>
+              <strong>{result.title}</strong>
+              <span>{result.subtitle}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <ul className="onboard-tips">
+        <li>Swipe left or right on the Dynamic Island, or click its dots, to switch cards: Media, Notes, Calendar and more.</li>
+        <li>Plugins add results and cards of their own. Find them under Plugins and Plugin Store.</li>
+      </ul>
+      <button type="button" className="btn" onClick={() => void api.showIsland().catch(() => undefined)}>
+        Open the Dynamic Island
+      </button>
+    </div>
+  );
+}
 
 export default function OnboardingView() {
   const { settings, onboarding, completeOnboarding, updateSettings } = useApp();
   const suggestions = onboarding?.suggestedRoots;
-  const [stepIndex, setStepIndex] = useState(0);
+  const steps = onboardingSteps(settings.indexing.ocrEnabled);
+  const [stepId, setStepId] = useState<OnboardingStepId>(() => {
+    const saved = savedStep();
+    return saved && steps.some((s) => s.id === saved) ? saved : "welcome";
+  });
   const [back, setBack] = useState(false);
   const [name, setName] = useState(settings.userName ?? "");
-  const [look, setLook] = useState(() => lookFrom(settings.launcher.island, settings.theme));
+  const [folders, setFolders] = useState<RootConfig[] | null>(null);
+  const [excluded, setExcluded] = useState<string[]>(settings.indexing.excludedPaths);
   const [finishing, setFinishing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [finishFailed, setFinishFailed] = useState(false);
@@ -77,10 +179,15 @@ export default function OnboardingView() {
   const savingRef = useRef(false);
   const stepRef = useRef<HTMLDivElement>(null);
   const primaryRef = useRef<HTMLButtonElement>(null);
-  const previewTheme = useResolvedTheme(look.theme);
 
-  const step = ONBOARDING_STEPS[stepIndex];
+  const stepIndex = Math.max(0, steps.findIndex((s) => s.id === stepId));
+  const step = steps[stepIndex];
   const copy = COPY[step.id];
+  const mode = searchModeOf(settings);
+  const shownFolders = folders ?? initialFolders(settings, suggestions ?? [], mode);
+
+  // Resume here if setup is closed before it finishes.
+  useEffect(() => rememberStep(step.id), [step.id]);
 
   // Keyboard flow: each step starts on its first control, else on the primary button.
   useEffect(() => {
@@ -103,26 +210,49 @@ export default function OnboardingView() {
   const move = (delta: 1 | -1) => {
     setBack(delta < 0);
     setError(null);
-    setStepIndex((index) => index + delta);
+    const next = steps[Math.min(steps.length - 1, Math.max(0, stepIndex + delta))];
+    setStepId(next.id);
+  };
+
+  const chooseMode = (next: SearchMode) => {
+    setFolders(shownFolders.map((folder) => ({ ...folder, mode: next })));
+    void save({ indexing: applySearchMode(settings.indexing, next) });
+  };
+
+  const pick = async (): Promise<string | null> => {
+    try {
+      return await api.pickFolder();
+    } catch {
+      setError("Couldn't open the folder picker.");
+      return null;
+    }
+  };
+
+  const addFolder = async () => {
+    const path = await pick();
+    if (!path) return; // cancelled
+    if (shownFolders.some((folder) => samePath(folder.path, path))) {
+      setError("That folder is already in the list.");
+      return;
+    }
+    setError(null);
+    setFolders([...shownFolders, { path, mode, enabled: true }]);
+  };
+
+  const addExclusion = async () => {
+    const path = await pick();
+    if (!path || excluded.some((entry) => samePath(entry, path))) return;
+    setExcluded([...excluded, path]);
   };
 
   const saveStep = async () => {
     if (step.id === "name") {
       await updateSettings({ userName: name.trim() });
-    } else if (step.id === "appearance") {
-      const saved = await updateSettings({
-        theme: look.theme,
-        launcher: {
-          ...settings.launcher,
-          island: {
-            ...settings.launcher.island,
-            liquidGlass: look.liquidGlass,
-            liquidGlassLevel: look.liquidGlassLevel,
-          },
-        },
+    } else if (step.id === "folders") {
+      // Saving folders starts indexing in the background; setup carries on.
+      await updateSettings({
+        indexing: { ...settings.indexing, roots: shownFolders.filter((f) => f.enabled), excludedPaths: excluded },
       });
-      // The island window paints its first frame from this cache (lib/islandLook).
-      writeIslandLook(lookFrom(saved.launcher.island, saved.theme));
     }
   };
 
@@ -135,6 +265,7 @@ export default function OnboardingView() {
 
     const complete = async () => {
       await completeOnboarding(buildOnboardingInput(settings, suggestions, skipped));
+      rememberStep(null);
       if (settings.launcher.primaryMode !== "dynamic_island") {
         void updateSettings({
           launcher: { ...settings.launcher, primaryMode: "dynamic_island" },
@@ -217,99 +348,168 @@ export default function OnboardingView() {
             maxLength={40}
             autoComplete="off"
             spellCheck={false}
-            placeholder="Your name"
+            placeholder="Your name (optional)"
             aria-labelledby="onboard-title"
             onChange={(event) => setName(event.target.value)}
           />
         );
 
-      case "ocr":
+      case "search":
         return (
-          <>
-            <SegmentedControl
-              label="OCR"
-              value={settings.indexing.ocrEnabled ? "on" : "off"}
-              options={OCR_OPTIONS}
-              onChange={(value) =>
-                void save({ indexing: { ...settings.indexing, ocrEnabled: value === "on" } })
-              }
-            />
-            {settings.indexing.ocrEnabled ? (
-              <OcrEngineSelector
-                value={settings.ocrEngine ?? "windows"}
-                onChange={(ocrEngine) => updateSettings({ ocrEngine })}
+          <div className="onboard-choices" role="radiogroup" aria-label="Search depth">
+            {SEARCH_MODES.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                role="radio"
+                aria-checked={mode === option.value}
+                className={"onboard-choice" + (mode === option.value ? " is-checked" : "")}
+                onClick={() => chooseMode(option.value)}
+              >
+                <strong>{option.title}</strong>
+                <span>{option.body}</span>
+              </button>
+            ))}
+          </div>
+        );
+
+      case "ocr":
+        return <OcrEngineSelector value={settings.ocrEngine ?? "windows"} onChange={(ocrEngine) => updateSettings({ ocrEngine })} />;
+
+      case "ai":
+        return (
+          <div className="onboard-rows">
+            <p className="onboard-note">
+              <strong>P.AI</strong> is the assistant in the Dynamic Island: ask it by voice or text to find files, change
+              settings, add notes and reminders. Voice uses your microphone only while P.AI is open; Windows asks for
+              microphone access the first time.
+            </p>
+            <p className="onboard-note">
+              <strong>Agents</strong> work on longer tasks on their own. They run with your Windows permissions and send
+              your prompt and the files they read to the AI provider you connect.
+            </p>
+            <div className="onboard-row">
+              <span>Allow agents to run</span>
+              <Switch
+                checked={settings.agent.enabled}
+                label="Allow agents to run"
+                onChange={(enabled) => void save({ agent: { ...settings.agent, enabled } })}
               />
-            ) : (
-              <p className="onboard-note">Search will skip text inside images.</p>
-            )}
-          </>
+            </div>
+            <p className="onboard-note">Connect an AI provider and model later on the AI page. Skip this to use search only.</p>
+          </div>
         );
 
       case "appearance":
         return (
-          <>
-            <div className="onboard-preview" data-look={previewTheme} aria-hidden="true">
-              <div
-                className={"onboard-pill" + (look.liquidGlass ? " is-glass" : "")}
-                style={{ "--glass": look.liquidGlassLevel / 100 } as CSSProperties}
-              >
-                <Logo size={18} />
-                <span className="onboard-pill-hint">Search</span>
-              </div>
-            </div>
-            <div className="onboard-rows">
-              <div className="onboard-row">
-                <span>Theme</span>
-                <SegmentedControl
-                  label="Theme"
-                  value={look.theme}
-                  options={THEME_OPTIONS}
-                  onChange={(theme) => setLook((current) => ({ ...current, theme }))}
-                />
-              </div>
-              <div className="onboard-row">
-                <span>Liquid glass</span>
-                <Switch
-                  checked={look.liquidGlass}
-                  label="Liquid glass"
-                  onChange={(liquidGlass) => setLook((current) => ({ ...current, liquidGlass }))}
-                />
-              </div>
-              {look.liquidGlass ? (
-                <div className="onboard-row">
-                  <span>Glass amount</span>
-                  <span className="onboard-range">
-                    <span aria-hidden="true">Clear</span>
-                    <input
-                      type="range"
-                      min={0}
-                      max={100}
-                      step={1}
-                      aria-label="Glass amount"
-                      value={look.liquidGlassLevel}
-                      onChange={(event) => {
-                        const liquidGlassLevel = Number(event.target.value);
-                        setLook((current) => ({ ...current, liquidGlassLevel }));
-                      }}
-                    />
-                    <span aria-hidden="true">Frosted</span>
-                  </span>
-                </div>
-              ) : null}
-            </div>
-          </>
+          <div className="onboard-appearance">
+            <AppearanceControls />
+          </div>
         );
+
+      case "folders":
+        return (
+          <div className="onboard-folders">
+            <ul className="onboard-folder-list" aria-label="Folders to search">
+              {shownFolders.map((folder) => (
+                <li key={folder.path} className="onboard-folder">
+                  <input
+                    type="checkbox"
+                    checked={folder.enabled}
+                    aria-label={"Search " + rootDisplayName(folder.path)}
+                    onChange={(event) =>
+                      setFolders(shownFolders.map((f) => (f.path === folder.path ? { ...f, enabled: event.target.checked } : f)))
+                    }
+                  />
+                  <span className="onboard-folder-name">
+                    <strong>{rootDisplayName(folder.path)}</strong>
+                    <span>{folder.path}</span>
+                  </span>
+                  <SegmentedControl
+                    label={"Mode for " + folder.path}
+                    value={folder.mode === "names_only" ? "names_only" : "content_and_ocr"}
+                    options={MODE_OPTIONS}
+                    onChange={(next) => setFolders(shownFolders.map((f) => (f.path === folder.path ? { ...f, mode: next } : f)))}
+                  />
+                </li>
+              ))}
+            </ul>
+            <div className="onboard-folder-actions">
+              <button type="button" className="btn" onClick={() => void addFolder()}>
+                Add a folder…
+              </button>
+              <button type="button" className="btn btn-ghost" onClick={() => void addExclusion()}>
+                Exclude a folder…
+              </button>
+            </div>
+            {excluded.length ? (
+              <ul className="onboard-excluded" aria-label="Excluded folders">
+                {excluded.map((path) => (
+                  <li key={path}>
+                    <span>Skip {path}</span>
+                    <button
+                      type="button"
+                      className="icon-btn"
+                      aria-label={"Stop excluding " + path}
+                      onClick={() => setExcluded(excluded.filter((entry) => entry !== path))}
+                    >
+                      <Icon name="close" size={14} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        );
+
+      case "sources":
+        return <SourceSwitches />;
 
       case "shortcut":
         return (
           <div className="onboard-shortcut">
             <HotkeyCapture value={settings.hotkey} onCommit={applyHotkey} />
+            <p className="onboard-note">
+              {displayHotkey(settings.paiHotkey)} talks to P.AI and {displayHotkey(settings.noteHotkey)} starts a quick note.
+              Change them in Settings.
+            </p>
           </div>
         );
 
+      case "privacy":
+        return (
+          <div className="onboard-rows">
+            <div className="onboard-row">
+              <span>
+                Share anonymous usage stats
+                <small>Counts and timings only. Never files, searches, clipboard, browsing, prompts or keys.</small>
+              </span>
+              <Switch
+                checked={settings.privacy.usageStats}
+                label="Share anonymous usage stats"
+                onChange={(usageStats) => void save({ privacy: { ...settings.privacy, usageStats } })}
+              />
+            </div>
+            <div className="onboard-row">
+              <span>
+                Start with Windows
+                <small>Starts in the background when you sign in.</small>
+              </span>
+              <Switch
+                checked={settings.launchAtLogin}
+                label="Start ProtonSearch with Windows"
+                onChange={(launchAtLogin) => void save({ launchAtLogin })}
+              />
+            </div>
+          </div>
+        );
+
+      case "demo":
+        return <DemoSearch />;
+
       case "done":
-        return completionRoots(settings, suggestions).length === 0 ? (
-          <p className="onboard-note">Add folders to search in Search &amp; indexes.</p>
+        return settings.indexing.roots.length === 0 ? (
+          <p className="onboard-note">No folders yet: add some in Search &amp; Indexing.</p>
         ) : null;
 
       default:
@@ -321,7 +521,7 @@ export default function OnboardingView() {
     <div className="onboarding-stage">
       <div className="onboard">
         <ol className="onboard-progress" aria-label="Setup progress">
-          {ONBOARDING_STEPS.map((item, index) => (
+          {steps.map((item, index) => (
             <li
               key={item.id}
               className={index < stepIndex ? "is-done" : index === stepIndex ? "is-current" : undefined}
@@ -332,6 +532,9 @@ export default function OnboardingView() {
             </li>
           ))}
         </ol>
+        <p className="onboard-progress-caption" aria-hidden="true">
+          Step {stepIndex + 1} of {steps.length} · {step.label}
+        </p>
 
         <form className="onboard-form" onSubmit={handleSubmit} noValidate>
           <div

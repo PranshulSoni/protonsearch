@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { Settings } from "../bridge/types";
-import { ONBOARDING_STEPS, buildOnboardingInput, primaryLabel } from "./logic";
+import {
+  applySearchMode,
+  buildOnboardingInput,
+  initialFolders,
+  onboardingSteps,
+  primaryLabel,
+  rememberStep,
+  savedStep,
+  searchModeOf,
+} from "./logic";
 
 function makeSettings(overrides: Partial<Settings> = {}): Settings {
   return {
@@ -82,21 +91,47 @@ ocrEngine: "windows",
 }
 
 describe("onboarding step model", () => {
-  it("has the six steps in order", () => {
-    expect(ONBOARDING_STEPS.map((step) => step.id)).toEqual([
-      "welcome",
-      "name",
-      "ocr",
-      "appearance",
-      "shortcut",
-      "done",
-    ]);
+  it("follows the setup order, with the OCR engine step only when OCR is on", () => {
+    const ids = onboardingSteps(true).map((step) => step.id);
+    expect(ids).toEqual(["welcome", "name", "search", "ocr", "ai", "appearance", "folders", "sources", "shortcut", "privacy", "demo", "done"]);
+    expect(onboardingSteps(false).map((step) => step.id)).toEqual(ids.filter((id) => id !== "ocr"));
   });
 
   it("labels the primary action per step", () => {
     expect(primaryLabel("welcome")).toBe("Get started");
     expect(primaryLabel("ocr")).toBe("Continue");
     expect(primaryLabel("done")).toBe("Open launcher");
+  });
+
+  it("maps the search choice onto real indexing settings; Filenames turns OCR off", () => {
+    const settings = makeSettings();
+    settings.indexing = { ...settings.indexing, roots: [{ path: "D:\Work", mode: "content", enabled: true }] };
+    const deep = applySearchMode(settings.indexing, "content_and_ocr");
+    expect(deep).toMatchObject({ ocrEnabled: true, contentEnabled: true });
+    expect(deep.roots[0].mode).toBe("content_and_ocr");
+    const names = applySearchMode(deep, "names_only");
+    expect(names).toMatchObject({ ocrEnabled: false, contentEnabled: false });
+    expect(names.roots[0].mode).toBe("names_only");
+    expect(searchModeOf({ ...settings, indexing: names })).toBe("names_only");
+  });
+
+  it("offers saved folders, else the suggested ones that exist in the chosen mode", () => {
+    const settings = makeSettings();
+    settings.indexing = { ...settings.indexing, roots: [] };
+    const suggestions = [
+      { path: "C:\Me\Desktop", label: "Desktop", exists: true, defaultMode: "names_only" as const },
+      { path: "C:\Me\Gone", label: "Gone", exists: false, defaultMode: "names_only" as const },
+    ];
+    expect(initialFolders(settings, suggestions, "content_and_ocr")).toEqual([
+      { path: "C:\Me\Desktop", mode: "content_and_ocr", enabled: true },
+    ]);
+  });
+
+  it("remembers the current step so an interrupted setup resumes there", () => {
+    rememberStep("folders");
+    expect(savedStep()).toBe("folders");
+    rememberStep(null);
+    expect(savedStep()).toBeNull();
   });
 });
 
