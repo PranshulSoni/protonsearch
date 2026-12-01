@@ -30,12 +30,16 @@ const EVENTS: &[&str] = &[
     "calendar_event_add",
     "onboarding_complete",
     "onboarding_skip",
+    "plugin_install",
+    "plugin_store_install",
+    "plugin_uninstall",
+    "plugin_command",
     "error",
     "crash",
 ];
 /// Events with one fixed qualifier, e.g. "card_open:calendar" or "search_scope:files".
 const QUALIFIED: &[(&str, &[&str])] = &[
-    ("card_open", &["search", "media", "clipboard", "agent", "controls", "browser", "git", "bell", "weather", "notes", "calendar", "proton"]),
+    ("card_open", &["search", "media", "clipboard", "agent", "controls", "browser", "git", "bell", "weather", "notes", "calendar", "proton", "plugin"]),
     ("search_scope", &["all", "files", "folders", "apps", "browser", "actions", "ocr"]),
     ("result_kind", &["file", "folder", "app", "url", "action", "native", "clipboard", "git", "other"]),
 ];
@@ -260,6 +264,8 @@ mod tests {
         assert!(!allowed("search_scope:my secret file.docx"));
         assert!(!allowed("C:\\Users\\me\\taxes.pdf"));
         assert!(!allowed("card_open:"));
+        assert!(allowed("plugin_command") && allowed("card_open:plugin") && allowed("plugin_store_install"));
+        assert!(!allowed("card_open:plugin:color-converter"));
     }
 
     /// Live: cargo test -p protonsearch-v2 live_supabase -- --ignored (then delete the

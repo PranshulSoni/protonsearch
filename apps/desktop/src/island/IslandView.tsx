@@ -407,7 +407,7 @@ export default function IslandView() {
   const switchCard = useCallback(
     (card: IslandCardId, nextVariant: IslandVariant = "default") => {
       if (!cards.includes(card)) return;
-      if (card !== activeCard) void api.usageTrack("card_open:" + card).catch(() => undefined);
+      if (card !== activeCard) void api.usageTrack("card_open:" + (card.startsWith("plugin:") ? "plugin" : card)).catch(() => undefined);
       setPaiMini(false);
       setAlertItem(null);
       const nextCompact = card === "search" && !query.trim();

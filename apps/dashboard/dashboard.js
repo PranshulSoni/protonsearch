@@ -69,7 +69,9 @@ function demoData(from, to, seed = 7) {
       session_start: Math.round(3600 * scale), launcher_open: Math.round(2900 * scale), island_open: Math.round(2100 * scale),
       result_open: Math.round(2400 * scale), pai_ask: Math.round(410 * scale), agent_start: Math.round(95 * scale),
       calendar_event_add: Math.round(60 * scale), "card_open:notes": Math.round(520 * scale), "card_open:calendar": Math.round(330 * scale),
-      "card_open:media": Math.round(610 * scale), error: Math.round(30 * scale), crash: Math.round(3 * scale),
+      "card_open:media": Math.round(610 * scale), "card_open:plugin": Math.round(140 * scale),
+      plugin_command: Math.round(90 * scale), plugin_store_install: Math.round(12 * scale), plugin_install: Math.round(3 * scale),
+      plugin_uninstall: Math.round(2 * scale), error: Math.round(30 * scale), crash: Math.round(3 * scale),
     },
     versions: { "2.0.0": Math.round(120 * scale), "1.1.0": Math.round(40 * scale) },
     onboardingStarted: Math.round(150 * scale), onboardingFinished: Math.round(128 * scale),
@@ -161,6 +163,8 @@ const LABELS = {
   "card_open:media": "Media card", "card_open:clipboard": "Clipboard card", "card_open:agent": "Agents card",
   "card_open:controls": "Quick Settings card", "card_open:browser": "Browser card", "card_open:git": "Git card",
   "card_open:bell": "Reminders card", "card_open:weather": "Weather card", "card_open:proton": "P.AI card",
+  "card_open:plugin": "Plugin cards opened", plugin_command: "Plugin commands run",
+  plugin_store_install: "Installed from the store", plugin_install: "Installed from a folder", plugin_uninstall: "Uninstalled",
   pai_ask: "P.AI questions", agent_start: "Agent runs",
 };
 const label = (k) => LABELS[k] || k.replace(/^result_kind:/, "Opened: ").replace(/_/g, " ");
@@ -207,8 +211,8 @@ function render(data) {
   const events = Object.entries(c.events || {});
   bars($("features"), events.filter(([k]) => /^(card_open:|result_kind:)|_open$|calendar_event_add/.test(k)).map(([k, v]) => [label(k), v]), "No feature use in this range yet.");
   bars($("ai"), events.filter(([k]) => k === "pai_ask" || k === "agent_start").map(([k, v]) => [label(k), v]), "No P.AI or agent use in this range yet.");
-  bars($("plugins"), events.filter(([k]) => k.startsWith("plugin")).map(([k, v]) => [label(k), v]),
-    "The app doesn't send plugin installs or use yet; they'll show here once it does.");
+  bars($("plugins"), events.filter(([k]) => k.startsWith("plugin_") || k === "card_open:plugin").map(([k, v]) => [label(k), v]),
+    "No plugin installs or use in this range yet.");
   bars($("versions"), Object.entries(c.versions || {}), "No installs reported in this range.");
 
   $("retention").innerHTML = data.retention.length

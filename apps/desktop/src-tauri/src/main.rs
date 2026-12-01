@@ -1909,6 +1909,7 @@ fn plugin_set_config(
 /// Installs or updates a plugin from a folder the user picked.
 #[tauri::command]
 fn plugin_install(app: AppHandle, state: tauri::State<'_, AppState>, folder: String) -> Result<Vec<plugins::PluginInfo>, String> {
+    usage::track("plugin_install");
     plugins_changed(&app, plugins::install(&state.data_dir, Path::new(&folder)))
 }
 
@@ -1925,6 +1926,7 @@ async fn plugin_store_install(
     id: String,
     approval: String,
 ) -> Result<Vec<plugins::PluginInfo>, String> {
+    usage::track("plugin_store_install");
     let data_dir = state.data_dir.clone();
     let result = run_blocking(move || plugin_store::install(&data_dir, &id, &approval)).await?;
     plugins_changed(&app, result)
@@ -1932,6 +1934,7 @@ async fn plugin_store_install(
 
 #[tauri::command]
 fn plugin_uninstall(app: AppHandle, state: tauri::State<'_, AppState>, id: String) -> Result<Vec<plugins::PluginInfo>, String> {
+    usage::track("plugin_uninstall");
     plugins_changed(&app, plugins::uninstall(&state.data_dir, &id))
 }
 
