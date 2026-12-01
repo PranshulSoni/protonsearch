@@ -109,3 +109,6 @@ node_modules/
 
 # Google OAuth client for Calendar (never commit)
 apps/desktop/src-tauri/oauth.local.json
+
+# Developer dashboard Supabase config (never commit)
+apps/dashboard/config.local.js
