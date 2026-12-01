@@ -198,6 +198,38 @@ pub fn install(data_dir: &Path, id: &str, approval: &str) -> Result<Vec<PluginIn
 mod tests {
     use super::*;
 
+    /// Live end-to-end check against GitHub: cargo test -p protonsearch-v2 live_store -- --ignored
+    /// Installs a local 0.9.0 Color Converter, sees the store offer 1.0.0, updates to it
+    /// (download, SHA-256, manifest check) and confirms it is registered and runnable.
+    #[test]
+    #[ignore]
+    fn live_store_lists_updates_and_installs_color_converter() {
+        let data = std::env::temp_dir().join(format!("ps-store-live-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        let old = data.join("old-color-converter");
+        std::fs::create_dir_all(&old).unwrap();
+        std::fs::write(
+            old.join("manifest.json"),
+            r#"{"id":"color-converter","name":"Color Converter","version":"0.9.0","apiVersion":1,"main":"main.js"}"#,
+        )
+        .unwrap();
+        std::fs::write(old.join("main.js"), "protonsearch.onSearch(() => []);").unwrap();
+        plugins::install(&data, &old).unwrap();
+
+        let listing = list(&data).unwrap().into_iter().find(|l| l.manifest.id == "color-converter").expect("listed");
+        assert_eq!(listing.installed_version.as_deref(), Some("0.9.0"));
+        assert!(listing.update_available && listing.issue.is_none());
+
+        let installed = install(&data, "color-converter", &listing.approval).unwrap();
+        let plugin = installed.iter().find(|p| p.manifest.id == "color-converter").unwrap();
+        assert_eq!(plugin.manifest.version, "1.0.0");
+        assert!(plugin.runnable && plugin.enabled, "{:?}", plugin.issues);
+        assert!(plugins::source(&data, "color-converter", "main.js").unwrap().contains("toHsl"));
+        assert!(!list(&data).unwrap().iter().find(|l| l.manifest.id == "color-converter").unwrap().update_available);
+        assert!(install(&data, "color-converter", "stale-approval").is_err(), "a changed listing needs review again");
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
     #[test]
     fn verifies_package_identity_and_preserves_the_installed_version_on_failure() {
         let bytes = br#"{"manifest":{"id":"example","name":"Example","version":"1.0.0","apiVersion":1,"main":"main.js"},"files":{"main.js":"// source"}}"#;
