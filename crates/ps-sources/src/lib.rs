@@ -200,48 +200,53 @@ impl Sources {
     ) -> (Self, Vec<String>) {
         let mut sources = Self::default();
         let mut warnings = Vec::new();
-
-        // Applications are always available: launching them must never depend
-        // on content/OCR indexing being enabled.
-        let (apps, mut app_warnings) = apps::scan_with_icons(icon_cache);
-        sources.apps = apps;
-        warnings.append(&mut app_warnings);
-
-        let (recent, mut recent_warnings) = recent::scan(Some(v2_db));
-        sources.recent = recent;
-        warnings.append(&mut recent_warnings);
-
-        if settings.privacy.clipboard_history {
-            // History is per session (cleared at every start), so the v1 history
-            // is no longer imported. Windows exposes no readable clipboard-history store, so seed the
-            // current clipboard once; the live listener (started by the engine)
-            // appends every subsequent change.
-            let _ = clipboard::capture_current(v2_db, &default_clipboard_images_dir());
-            sources.clipboard = clipboard::list_recent(v2_db, clipboard::MAX_HISTORY_ITEMS as usize);
-        }
-
-        if settings.privacy.browser_history {
-            let (browser, mut browser_warnings) = browser::scan_configured(&settings.privacy);
-            sources.browser = browser;
-            warnings.append(&mut browser_warnings);
-        }
-
-        if settings.privacy.git_indexing {
-            let roots: Vec<String> = settings
+        // Git (a few git processes per repo) is the slowest source; it runs alongside the
+        // others instead of after them.
+        let git_roots: Vec<String> = if settings.privacy.git_indexing {
+            settings
                 .indexing
                 .roots
                 .iter()
                 .filter(|root| root.enabled)
                 .map(|root| root.path.clone())
-                .collect();
-            if !roots.is_empty() {
-                let (git, mut git_warnings) = git::scan_roots(&roots, &|| false);
+                .collect()
+        } else {
+            Vec::new()
+        };
+        std::thread::scope(|scope| {
+            let git = scope.spawn(|| (!git_roots.is_empty()).then(|| git::scan_roots(&git_roots, &|| false)));
+
+            // Applications are always available: launching them must never depend
+            // on content/OCR indexing being enabled.
+            let (apps, mut app_warnings) = apps::scan_with_icons(icon_cache);
+            sources.apps = apps;
+            warnings.append(&mut app_warnings);
+
+            let (recent, mut recent_warnings) = recent::scan(Some(v2_db));
+            sources.recent = recent;
+            warnings.append(&mut recent_warnings);
+
+            if settings.privacy.clipboard_history {
+                // History is per session (cleared at every start), so the v1 history
+                // is no longer imported. Windows exposes no readable clipboard-history store, so seed the
+                // current clipboard once; the live listener (started by the engine)
+                // appends every subsequent change.
+                let _ = clipboard::capture_current(v2_db, &default_clipboard_images_dir());
+                sources.clipboard = clipboard::list_recent(v2_db, clipboard::MAX_HISTORY_ITEMS as usize);
+            }
+
+            if settings.privacy.browser_history {
+                let (browser, mut browser_warnings) = browser::scan_configured(&settings.privacy);
+                sources.browser = browser;
+                warnings.append(&mut browser_warnings);
+            }
+
+            sources.workflows = quicklinks::load(v2_db);
+            if let Ok(Some((git, mut git_warnings))) = git.join() {
                 sources.git = git;
                 warnings.append(&mut git_warnings);
             }
-        }
-
-        sources.workflows = quicklinks::load(v2_db);
+        });
         (sources, warnings)
     }
 }

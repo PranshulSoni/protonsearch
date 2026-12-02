@@ -39,12 +39,11 @@ const CODE_EXTENSIONS: &[&str] = &[
     "rb", "php", "swift", "sh", "ps1", "sql", "lua", "scala", "dart", "yaml", "yml", "toml", "css", "html",
 ];
 
-pub fn scan_roots(roots: &[String], cancelled: &dyn Fn() -> bool) -> (Vec<GitEntry>, Vec<String>) {
-    let mut entries = Vec::new();
-    let mut warnings = Vec::new();
-    let mut seen_repos: Vec<PathBuf> = Vec::new();
+pub fn scan_roots(roots: &[String], cancelled: &(dyn Fn() -> bool + Sync)) -> (Vec<GitEntry>, Vec<String>) {
+    let mut repos: Vec<PathBuf> = Vec::new();
+    let mut seen: Vec<PathBuf> = Vec::new();
     for root in roots {
-        if cancelled() || seen_repos.len() >= MAX_REPOS {
+        if cancelled() || repos.len() >= MAX_REPOS {
             break;
         }
         let root_path = Path::new(root);
@@ -52,20 +51,42 @@ pub fn scan_roots(roots: &[String], cancelled: &dyn Fn() -> bool) -> (Vec<GitEnt
             continue;
         }
         for repo in discover_repos(root_path, MAX_DEPTH, MAX_REPOS) {
-            if cancelled() || seen_repos.len() >= MAX_REPOS {
-                break;
-            }
             let normalized = repo.canonicalize().unwrap_or_else(|_| repo.clone());
-            if seen_repos.contains(&normalized) {
-                continue;
+            if repos.len() < MAX_REPOS && !seen.contains(&normalized) {
+                seen.push(normalized);
+                repos.push(repo);
             }
-            seen_repos.push(normalized);
-            let (mut repo_entries, mut repo_warnings) = scan_repo(&repo);
-            entries.append(&mut repo_entries);
-            for warning in repo_warnings.drain(..) {
-                if warnings.len() < 20 {
-                    warnings.push(warning);
+        }
+    }
+    // Each repo runs a few git processes and a TODO read; one after another that took
+    // 10-20 s at startup for ~25 repos. A few at a time, results kept in repo order.
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let results: Vec<std::sync::Mutex<Option<(Vec<GitEntry>, Vec<String>)>>> =
+        repos.iter().map(|_| std::sync::Mutex::new(None)).collect();
+    let workers = std::thread::available_parallelism()
+        .map_or(2, |n| n.get().clamp(2, 6))
+        .min(repos.len().max(1));
+    std::thread::scope(|scope| {
+        for _ in 0..workers {
+            scope.spawn(|| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                if i >= repos.len() || cancelled() {
+                    break;
                 }
+                *results[i].lock().unwrap() = Some(scan_repo(&repos[i]));
+            });
+        }
+    });
+    let mut entries = Vec::new();
+    let mut warnings = Vec::new();
+    for slot in results {
+        let Some((mut repo_entries, repo_warnings)) = slot.into_inner().unwrap() else {
+            continue;
+        };
+        entries.append(&mut repo_entries);
+        for warning in repo_warnings {
+            if warnings.len() < 20 {
+                warnings.push(warning);
             }
         }
     }
