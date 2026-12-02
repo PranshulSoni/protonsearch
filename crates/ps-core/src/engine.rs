@@ -1979,6 +1979,13 @@ impl Engine {
     }
 
     fn set_phase(&self, phase: &str) {
+        // Profiling aid (scripts/perf-startup.ps1): PS_PHASE_LOG=<file> appends "<unix ms> <phase>".
+        if let Some(path) = std::env::var_os("PS_PHASE_LOG") {
+            use std::io::Write;
+            if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                let _ = writeln!(file, "{} {phase}", now_ms());
+            }
+        }
         self.phase_done.store(0, Ordering::SeqCst);
         self.phase_total.store(0, Ordering::SeqCst);
         if let Ok(mut guard) = self.phase.lock() {

@@ -1,0 +1,9 @@
+{"Label":"tray idle (running ~20h)","Time":"2026-12-02T15:33:26","Commit":"b1f7ec7","Processes":7,"PrivateWS":89.3,"CommitMB":176.5,"CpuPct":0}
+{"Label":"cold start + settle","Time":"2026-12-02T15:35:07","Commit":"b1f7ec7","Processes":7,"PrivateWS":143.5,"CommitMB":189.4,"CpuPct":0.06}
+{"Label":"launcher open","Time":"2026-12-02T15:35:27","Commit":"b1f7ec7","Processes":7,"PrivateWS":19.1,"CommitMB":192.8,"CpuPct":0.06}
+{"Label":"launcher hidden again","Time":"2026-12-02T15:35:49","Commit":"b1f7ec7","Processes":7,"PrivateWS":21.8,"CommitMB":193.9,"CpuPct":0.03}
+{"Label":"main window open","Time":"2026-12-02T15:36:12","Commit":"b1f7ec7","Processes":7,"PrivateWS":45.6,"CommitMB":194.4,"CpuPct":0.07}
+{"Label":"cold start + settle","Time":"2026-12-02T15:48:22","Commit":"b1f7ec7","Processes":7,"PrivateWS":24.7,"CommitMB":194.6,"CpuPct":0.04}
+{"Label":"launcher open","Time":"2026-12-02T15:48:42","Commit":"b1f7ec7","Processes":7,"PrivateWS":54.2,"CommitMB":197.2,"CpuPct":0.09}
+{"Label":"launcher hidden again","Time":"2026-12-02T15:49:05","Commit":"b1f7ec7","Processes":7,"PrivateWS":14.6,"CommitMB":197.3,"CpuPct":0.04}
+{"Label":"main window open","Time":"2026-12-02T15:49:34","Commit":"b1f7ec7","Processes":7,"PrivateWS":47.9,"CommitMB":200.5,"CpuPct":0.28}
