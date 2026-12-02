@@ -118,8 +118,10 @@ if (-not $bundleDir) {
     throw ('No NSIS bundle dir found; checked: ' + ($bundleCandidates -join ', '))
 }
 Write-Host ('  bundle dir: ' + $bundleDir)
-$installer = Get-ChildItem -LiteralPath $bundleDir -Filter '*.exe' -File -ErrorAction SilentlyContinue | Select-Object -First 1
-if (-not $installer) { throw ('No NSIS installer found under ' + $bundleDir) }
+# Older builds' installers stay in the bundle dir: take the one for this version.
+$version = (Get-Content -Raw -LiteralPath (Join-Path $TauriDir 'tauri.conf.json') | ConvertFrom-Json).version
+$installer = Get-ChildItem -LiteralPath $bundleDir -Filter ('*_' + $version + '_*setup.exe') -File -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $installer) { throw ('No NSIS installer for version ' + $version + ' found under ' + $bundleDir) }
 $exeCandidates = @(
     (Join-Path $Root 'target\release\ProtonSearch.exe'),
     (Join-Path $TauriDir 'target\release\ProtonSearch.exe')
