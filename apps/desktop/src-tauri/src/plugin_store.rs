@@ -7,9 +7,9 @@ use sha2::{Digest, Sha256};
 
 use crate::plugins::{self, Manifest, PluginInfo};
 
-const REGISTRY_URL: &str =
-    "https://raw.githubusercontent.com/PranshulSoni/protonsearch/2.0.0/plugin-store/registry.json";
-const RELEASE_BASE: &str = "https://github.com/PranshulSoni/protonsearch/releases/download";
+/// The catalog and every package live in the main branch (plugin-store/), not in
+/// GitHub releases; each package is pinned by the SHA-256 in the catalog.
+const STORE_BASE: &str = "https://raw.githubusercontent.com/PranshulSoni/protonsearch/main/plugin-store";
 const MAX_REGISTRY_BYTES: u64 = 1024 * 1024;
 const MAX_PACKAGE_BYTES: u64 = 4 * 1024 * 1024;
 
@@ -62,9 +62,7 @@ impl Release {
             return Err("Store versions must use major.minor.patch.".into());
         }
         let id = &self.manifest.id;
-        Ok(format!(
-            "{RELEASE_BASE}/plugin-{id}-v{version}/{id}.psplugin.json"
-        ))
+        Ok(format!("{STORE_BASE}/packages/{id}-{version}.psplugin.json"))
     }
 
     fn verify(&self, bytes: &[u8]) -> Result<Package, String> {
@@ -80,7 +78,7 @@ impl Release {
     }
 }
 
-fn get(url: &str, limit: u64, allow_release_redirect: bool) -> Result<Vec<u8>, String> {
+fn get(url: &str, limit: u64) -> Result<Vec<u8>, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .https_only(true)
         .max_redirects(0)
@@ -94,26 +92,6 @@ fn get(url: &str, limit: u64, allow_release_redirect: bool) -> Result<Vec<u8>, S
         })
     };
     let mut response = request(url)?;
-    if allow_release_redirect && response.status().is_redirection() {
-        let target = response
-            .headers()
-            .get("location")
-            .and_then(|value| value.to_str().ok());
-        let redirect = target
-            .and_then(|value| url::Url::parse(value).ok())
-            .filter(|url| {
-                url.scheme() == "https"
-                    && matches!(
-                        url.host_str(),
-                        Some("release-assets.githubusercontent.com" | "objects.githubusercontent.com")
-                    )
-                    && url.port().is_none()
-                    && url.username().is_empty()
-                    && url.password().is_none()
-            });
-        let redirect = redirect.ok_or("GitHub returned an unexpected download location.")?;
-        response = request(redirect.as_str())?;
-    }
     if !response.status().is_success() {
         return Err("GitHub returned an unexpected response.".into());
     }
@@ -147,7 +125,7 @@ fn parse_registry(bytes: &[u8]) -> Result<Registry, String> {
 }
 
 fn fetch_registry() -> Result<Registry, String> {
-    parse_registry(&get(REGISTRY_URL, MAX_REGISTRY_BYTES, false)?)
+    parse_registry(&get(&format!("{STORE_BASE}/registry.json"), MAX_REGISTRY_BYTES)?)
 }
 
 pub fn list(data_dir: &Path) -> Result<Vec<Listing>, String> {
@@ -190,7 +168,7 @@ pub fn install(data_dir: &Path, id: &str, approval: &str) -> Result<Vec<PluginIn
         return Err("This listing changed. Refresh the store and review it again.".into());
     }
     let url = release.url()?;
-    let package = release.verify(&get(&url, MAX_PACKAGE_BYTES, true)?)?;
+    let package = release.verify(&get(&url, MAX_PACKAGE_BYTES)?)?;
     plugins::install_files(data_dir, &package.manifest, &package.files, true)
 }
 
@@ -241,10 +219,11 @@ mod tests {
         };
         let approval = release.approval().unwrap();
         assert!(release.verify(b"corrupt").is_err());
-        assert!(release
-            .url()
-            .unwrap()
-            .ends_with("/plugin-example-v1.0.0/example.psplugin.json"));
+        // Packages come from plugin-store/packages in main, never from GitHub releases.
+        assert_eq!(
+            release.url().unwrap(),
+            "https://raw.githubusercontent.com/PranshulSoni/protonsearch/main/plugin-store/packages/example-1.0.0.psplugin.json"
+        );
         release.manifest.permissions.push("network".into());
         assert_ne!(release.approval().unwrap(), approval);
         assert!(release.verify(bytes).is_err());

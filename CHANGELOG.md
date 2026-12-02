@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.0
+
+The first stable release of the rebuilt ProtonSearch. Everything in 2.0.0-beta, plus:
+
+- Donna: saying only "stop" (or "that's all", "never mind", "bye") ends the conversation and turns the
+  microphone off; closing her pill also silences her.
+- Plugin Store: plugins are served from this repository's main branch (plugin-store/) instead of
+  GitHub releases, still checked by SHA-256 before installing.
+
 ## 2.0.0-beta
 
 A rebuild of ProtonSearch: a new app around a Dynamic Island at the top of the screen.

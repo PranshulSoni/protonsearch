@@ -251,7 +251,7 @@ function status(): EngineStatus {
   const state = MOCK_STATE === "error" ? "error" : MOCK_STATE === "indexing" ? "indexing" : "ready";
   return {
     protocol: 1,
-    version: "2.0.0-beta",
+    version: "2.0.0",
     state,
     filenameEntries: 124318,
     contentDocuments: 14609,
@@ -621,7 +621,7 @@ export const mockBridge = {
     throw new Error("Built-in plugins can be turned off but not removed.");
   },
   async updateCheck() {
-    return { current: "2.0.0-beta", update: null };
+    return { current: "2.0.0", update: null };
   },
   async updateInstall(_version: string): Promise<void> {
     throw new Error("Updating needs the desktop app.");
@@ -765,6 +765,6 @@ export const mockBridge = {
     return "Pranshul";
   },
   async appInfo(): Promise<AppInfo> {
-    return { name: "ProtonSearch", version: "2.0.0-beta", protocol: 1, dataSchema: 1, platform: "windows", arch: "x86_64", perfHooks: false };
+    return { name: "ProtonSearch", version: "2.0.0", protocol: 1, dataSchema: 1, platform: "windows", arch: "x86_64", perfHooks: false };
   },
 };
