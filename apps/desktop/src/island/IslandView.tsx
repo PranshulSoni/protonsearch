@@ -2,10 +2,11 @@ import { WeatherCard } from "./cards/WeatherCard";
 import { NotesCard } from "./cards/NotesCard";
 import { openWithPlugins } from "../lib/plugins";
 import { CalendarCard } from "./cards/CalendarCard";
-import type { PluginInfo } from "../bridge/types";
+import type { AvailableUpdate, PluginInfo } from "../bridge/types";
 import { PluginCard } from "./cards/PluginCard";
 import { endPaiSession, ProtonCard } from "./cards/ProtonCard";
 import { ReminderAlert, useReminderAlerts } from "./cards/ReminderAlert";
+import { UpdateAlert } from "./cards/UpdateAlert";
 import type { TodoItem } from "../lib/todoStore";
 import { onPai, PAI_ISLAND_EVENT, type PaiAction } from "../app/paiActions";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -139,7 +140,8 @@ export default function IslandView() {
   const paiReturnRef = useRef<boolean | null>(null);
   const [quickNote, setQuickNote] = useState(0);
   // Alert state: a due reminder shown as a short, wide pill instead of a card.
-  const [alertItem, setAlertItem] = useState<TodoItem | null>(null);
+  // The island's alert pill: a due reminder or a new ProtonSearch version.
+  const [alertItem, setAlertItem] = useState<{ kind: "reminder"; item: TodoItem } | { kind: "update"; update: AvailableUpdate } | null>(null);
   const pendingPaiRef = useRef<PaiAction | null>(null);
   const visibilityRef = useRef("shown");
   const renders = (window as unknown as { __islandRenders?: number });
@@ -346,7 +348,12 @@ export default function IslandView() {
   const applyPai = (action: PaiAction) => {
     if (action.do === "hide") return hideRef.current();
     if (action.do === "alert") {
-      setAlertItem(action.item as TodoItem);
+      setAlertItem({ kind: "reminder", item: action.item as TodoItem });
+      setCompact(false);
+      return;
+    }
+    if (action.do === "update") {
+      setAlertItem({ kind: "update", update: action.update as AvailableUpdate });
       setCompact(false);
       return;
     }
@@ -897,8 +904,13 @@ export default function IslandView() {
               animate={{ opacity: 1, y: 0, transition: { duration: reduced ? 0 : CARD_IN_S } }}
               exit={{ opacity: 0, y: -6, transition: { duration: reduced ? 0 : CARD_OUT_S } }}
             >
-              {alertItem ? (
-                <ReminderAlert item={alertItem} onClose={() => {
+              {alertItem?.kind === "update" ? (
+                <UpdateAlert update={alertItem.update} onClose={() => {
+                  setAlertItem(null);
+                  hideRef.current();
+                }} />
+              ) : alertItem ? (
+                <ReminderAlert item={alertItem.item} onClose={() => {
                   setAlertItem(null);
                   hideRef.current();
                 }} />

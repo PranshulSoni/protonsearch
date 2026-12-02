@@ -891,25 +891,35 @@ html[data-window="island"] #root {
   color: var(--island-text);
 }
 
-/* Liquid glass, light app theme: only slightly white (0.06 to 0.46 with the glass amount)
-   with dark text tokens. --glass: 0 clear .. 1 frosted. */
+/* Liquid glass, light app theme. Fully clear (amount 0) is the same glass as the dark
+   theme; as the amount grows it turns into a white frost with dark-tinted edges.
+   --frost: 0% clear (dark's values) .. 100% frosted (light's values). */
 .island-surface--glass.island-surface--light {
+  --frost: calc(var(--glass, 0.6) * 100%);
   --island-panel: transparent;
   --island-footer: transparent;
-  --island-raised: rgba(20, 28, 36, 0.05);
-  --ps-raised: rgba(20, 28, 36, 0.05);
-  --ps-hover: rgba(20, 28, 36, 0.08);
-  --ps-active: rgba(20, 28, 36, 0.12);
-  --ps-line: rgba(20, 28, 36, 0.12);
+  --island-raised: color-mix(in srgb, rgba(255, 255, 255, 0.07), rgba(20, 28, 36, 0.05) var(--frost));
+  --ps-raised: color-mix(in srgb, rgba(255, 255, 255, 0.07), rgba(20, 28, 36, 0.05) var(--frost));
+  --ps-hover: color-mix(in srgb, rgba(255, 255, 255, 0.1), rgba(20, 28, 36, 0.08) var(--frost));
+  --ps-active: color-mix(in srgb, rgba(255, 255, 255, 0.14), rgba(20, 28, 36, 0.12) var(--frost));
+  --ps-line: color-mix(in srgb, rgba(255, 255, 255, 0.14), rgba(20, 28, 36, 0.12) var(--frost));
   background:
-    linear-gradient(160deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 45%),
-    rgba(246, 248, 250, calc(0.05 + var(--glass, 0.6) * 0.88));
-  border-color: rgba(20, 28, 36, 0.16);
-  border-top-color: rgba(20, 28, 36, 0.22);
+    linear-gradient(
+      160deg,
+      rgba(255, 255, 255, calc(0.12 + var(--glass, 0.6) * 0.23)),
+      rgba(255, 255, 255, calc(0.02 * (1 - var(--glass, 0.6)))) 42%,
+      rgba(255, 255, 255, calc(0.06 * (1 - var(--glass, 0.6))))
+    ),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    linear-gradient(rgba(246, 248, 250, calc(var(--glass, 0.6) * 0.93)), rgba(246, 248, 250, calc(var(--glass, 0.6) * 0.93))),
+    rgba(10, 12, 16, calc(0.04 * (1 - var(--glass, 0.6))));
+  border-color: color-mix(in srgb, rgba(255, 255, 255, 0.22), rgba(20, 28, 36, 0.16) var(--frost));
+  border-top-color: color-mix(in srgb, rgba(255, 255, 255, 0.34), rgba(20, 28, 36, 0.22) var(--frost));
   box-shadow:
-    inset 1px 1px 0 rgba(255, 255, 255, 0.6),
-    inset -1px -1px 0 rgba(20, 28, 36, 0.06),
-    0 26px 54px rgba(20, 28, 36, 0.18);
+    inset 1px 1px 0 color-mix(in srgb, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.6) var(--frost)),
+    inset -1px -1px 0 color-mix(in srgb, rgba(255, 255, 255, 0.12), rgba(20, 28, 36, 0.06) var(--frost)),
+    inset 0 0 28px rgba(255, 255, 255, calc(0.05 * (1 - var(--glass, 0.6)))),
+    0 26px 54px color-mix(in srgb, rgba(0, 0, 0, 0.35), rgba(20, 28, 36, 0.18) var(--frost));
 }
 
 /* Light only: the P mark needs an edge on a pale surface, and the scrollbars must show. */

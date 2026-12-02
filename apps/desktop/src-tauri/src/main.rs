@@ -1967,8 +1967,9 @@ async fn update_install(app: AppHandle, version: String) -> Result<(), String> {
 }
 
 /// Optional automatic check (Settings > General > Updates): once a minute after start,
-/// a Windows notification for each new stable version, never twice for the same one.
-fn auto_update_check(engine: Arc<Engine>, data_dir: PathBuf) {
+/// the Dynamic Island pops up with each new stable version (Update / Later), never
+/// twice for the same one. A Windows notification only if the island can't open.
+fn auto_update_check(app: AppHandle, engine: Arc<Engine>, data_dir: PathBuf) {
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(60));
         if !engine.settings().auto_update_check {
@@ -1981,10 +1982,17 @@ fn auto_update_check(engine: Arc<Engine>, data_dir: PathBuf) {
         if std::fs::read_to_string(&marker).ok().as_deref() == Some(update.version.as_str()) {
             return;
         }
-        let _ = ps_windows::show_toast(
-            "ProtonSearch update",
-            &format!("Version {} is available. Open Settings > General to install it.", update.version),
-        );
+        let shown = ensure_island_window(&app)
+            .ok()
+            .zip(serde_json::to_value(&update).ok())
+            .map(|(win, update)| win.emit("pai:island", serde_json::json!({ "do": "update", "update": update })).is_ok())
+            .unwrap_or(false);
+        if !shown {
+            let _ = ps_windows::show_toast(
+                "ProtonSearch update",
+                &format!("Version {} is available. Open Settings > General to install it.", update.version),
+            );
+        }
         let _ = std::fs::write(marker, &update.version);
     });
 }
@@ -2594,7 +2602,7 @@ dispatch_window_action(app, show_primary_launcher);
                         let _ = agent_task_app.emit("agent:task", task);
                     })),
             );
-            auto_update_check(engine.clone(), data_dir.clone());
+            auto_update_check(app.handle().clone(), engine.clone(), data_dir.clone());
             usage::init(&data_dir);
             usage::install_panic_hook();
             let usage_engine = engine.clone();

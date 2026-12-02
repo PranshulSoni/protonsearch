@@ -533,6 +533,25 @@ geometry.mockRestore();
     expect(active()).toBe("Go to Browser card");
   });
 
+  it("shows a new version in the island with Update and Later instead of a Windows notification", async () => {
+    const install = vi.spyOn(api, "updateInstall").mockResolvedValue();
+    const element = await renderIsland();
+    await waitFor(() => element.querySelectorAll(".island-dot-button").length === 8);
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("pai:island", {
+        detail: { do: "update", update: { version: "9.9.9", title: "", notes: "", page: "", size: 1 } },
+      }));
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    });
+    const alert = () => element.querySelector('[role="alert"]');
+    await waitFor(() => alert()?.textContent?.includes("Update to 9.9.9") === true);
+    const button = (label: string) => [...alert()!.querySelectorAll("button")].find((b) => b.textContent === label);
+    expect(button("Later")).toBeTruthy();
+    await act(async () => button("Update")!.click());
+    expect(install).toHaveBeenCalledExactlyOnceWith("9.9.9");
+    expect(alert()?.textContent).toContain("Downloading");
+  });
+
   it("goes back to the assistant, listening again, when Escape closes the results it asked for", async () => {
     const element = await renderIsland();
     await waitFor(() => element.querySelectorAll(".island-dot-button").length === 8);

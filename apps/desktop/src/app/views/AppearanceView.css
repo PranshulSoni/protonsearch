@@ -257,16 +257,24 @@
     0 10px 24px rgba(0, 0, 0, 0.35);
 }
 
+/* Same blend as .island-surface--glass.island-surface--light: clear = dark's glass. */
 .ap-island--glass.ap-island--light {
-  border-color: rgba(20, 28, 36, 0.16);
-  border-top-color: rgba(20, 28, 36, 0.22);
+  --frost: calc(var(--glass, 0.6) * 100%);
+  border-color: color-mix(in srgb, rgba(255, 255, 255, 0.22), rgba(20, 28, 36, 0.16) var(--frost));
+  border-top-color: color-mix(in srgb, rgba(255, 255, 255, 0.34), rgba(20, 28, 36, 0.22) var(--frost));
   background:
-    linear-gradient(160deg, rgba(255, 255, 255, 0.35), rgba(255, 255, 255, 0) 45%),
-    rgba(246, 248, 250, calc(0.05 + var(--glass, 0.6) * 0.88));
+    linear-gradient(
+      160deg,
+      rgba(255, 255, 255, calc(0.12 + var(--glass, 0.6) * 0.23)),
+      rgba(255, 255, 255, calc(0.02 * (1 - var(--glass, 0.6)))) 42%,
+      rgba(255, 255, 255, calc(0.06 * (1 - var(--glass, 0.6))))
+    ),
+    linear-gradient(rgba(246, 248, 250, calc(var(--glass, 0.6) * 0.93)), rgba(246, 248, 250, calc(var(--glass, 0.6) * 0.93))),
+    rgba(10, 12, 16, calc(0.04 * (1 - var(--glass, 0.6))));
   box-shadow:
-    inset 1px 1px 0 rgba(255, 255, 255, 0.6),
-    inset -1px -1px 0 rgba(20, 28, 36, 0.06),
-    0 10px 24px rgba(20, 28, 36, 0.18);
+    inset 1px 1px 0 color-mix(in srgb, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.6) var(--frost)),
+    inset -1px -1px 0 color-mix(in srgb, rgba(255, 255, 255, 0.12), rgba(20, 28, 36, 0.06) var(--frost)),
+    0 10px 24px color-mix(in srgb, rgba(0, 0, 0, 0.35), rgba(20, 28, 36, 0.18) var(--frost));
 }
 
 .ap-island-search {
