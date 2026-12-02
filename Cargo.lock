@@ -4132,7 +4132,7 @@ dependencies = [
 
 [[package]]
 name = "protonsearch-v2"
-version = "2.0.0-alpha.1"
+version = "2.0.0-beta"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
@@ -4159,7 +4159,7 @@ dependencies = [
 
 [[package]]
 name = "ps-agent"
-version = "2.0.0-alpha.1"
+version = "2.0.0-beta"
 dependencies = [
  "anyhow",
  "ps-ipc",
@@ -4171,7 +4171,7 @@ dependencies = [
 
 [[package]]
 name = "ps-bench"
-version = "2.0.0-alpha.1"
+version = "2.0.0-beta"
 dependencies = [
  "anyhow",
  "ps-content",
@@ -4186,7 +4186,7 @@ dependencies = [
 
 [[package]]
 name = "ps-content"
-version = "2.0.0-alpha.1"
+version = "2.0.0-beta"
 dependencies = [
  "anyhow",
  "encoding_rs",
@@ -4203,7 +4203,7 @@ dependencies = [
 
 [[package]]
 name = "ps-core"
-version = "2.0.0-alpha.1"
+version = "2.0.0-beta"
 dependencies = [
  "anyhow",
  "image 0.24.9",
@@ -4221,7 +4221,7 @@ dependencies = [
 
 [[package]]
 name = "ps-index"
-version = "2.0.0-alpha.1"
+version = "2.0.0-beta"
 dependencies = [
  "anyhow",
  "memchr",
@@ -4233,7 +4233,7 @@ dependencies = [
 
 [[package]]
 name = "ps-ipc"
-version = "2.0.0-alpha.1"
+version = "2.0.0-beta"
 dependencies = [
  "serde",
  "serde_json",
@@ -4241,7 +4241,7 @@ dependencies = [
 
 [[package]]
 name = "ps-ocr"
-version = "2.0.0-alpha.1"
+version = "2.0.0-beta"
 dependencies = [
  "anyhow",
  "image 0.24.9",
@@ -4258,7 +4258,7 @@ dependencies = [
 
 [[package]]
 name = "ps-sources"
-version = "2.0.0-alpha.1"
+version = "2.0.0-beta"
 dependencies = [
  "anyhow",
  "image 0.24.9",
@@ -4274,7 +4274,7 @@ dependencies = [
 
 [[package]]
 name = "ps-windows"
-version = "2.0.0-alpha.1"
+version = "2.0.0-beta"
 dependencies = [
  "anyhow",
  "image 0.24.9",

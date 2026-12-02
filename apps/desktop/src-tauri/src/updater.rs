@@ -229,6 +229,10 @@ mod tests {
         assert!(is_newer((2, 0, 1), "2.0.0"));
         assert_eq!(stable_version("v1.10.2"), Some((1, 10, 2)));
         assert_eq!(stable_version("v2.0.0-alpha.1"), None);
+        // The public beta: never "updated" back to 1.x, replaced by the stable 2.0.0.
+        assert!(!is_newer((1, 1, 1), "2.0.0-beta"));
+        assert!(is_newer((2, 0, 0), "2.0.0-beta"));
+        assert_eq!(stable_version("v2.0.0-beta"), None);
         assert_eq!(stable_version("v2.0"), None);
     }
 

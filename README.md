@@ -57,6 +57,8 @@ The ProtonSearch numbers are our own measurements on the maintainer's PC, using 
 1. Download the latest release from [GitHub Releases](https://github.com/PranshulSoni/protonsearch/releases).
 2. Run it. You need Windows 10 or 11 (64-bit) and the Microsoft Edge WebView2 runtime, which Windows 11 already includes.
 
+The installer is not code-signed yet, so Windows SmartScreen may say "Windows protected your PC". Choose **More info**, then **Run anyway**.
+
 Coming from ProtonSearch 1.x or OmniSearch? On first run your settings, indexed files and document text are imported, and the old data folder is left untouched.
 
 ## First run
@@ -72,11 +74,11 @@ You can change all of these later in Settings. Agents are optional; they need No
 
 ## Privacy
 
-Your index, clipboard and browser history stay on your PC, in `%APPDATA%\protonsearch\v2`. There is no telemetry and no account. Agents only talk to the AI provider you set up.
+Your index, clipboard and browser history stay on your PC, in `%APPDATA%\protonsearch\v2`. There is no account. Anonymous usage stats are off unless you turn them on, and features that use the internet (Google Calendar, Donna and agents, Google Lens, weather, updates, plugins) only do so when you use them. [PRIVACY.md](PRIVACY.md) lists exactly what each one sends and where.
 
 ## Updates
 
-Open **Settings → Check for updates**.
+Open **Settings → General → Updates** and choose **Check for updates**, or turn on automatic checks: a new version then shows in the Dynamic Island. Updates come only from official stable releases and are verified before they install. See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
 ## For developers
 
@@ -121,7 +123,7 @@ npm test                 # UI tests (Vitest)
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). Third-party software and models are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Credits
 
