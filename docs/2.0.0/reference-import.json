@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "sourceFile": "C:/Users/Pranshul/Downloads/customizable_macos_widget_dock_weather_gallery_lines_fixed.html",
+  "sourceSHA256": "27c8c162b9558b79eb4702f58033d5288451b7426fd3be29c5d034089d2ff114",
+  "sourceBytes": 298513,
+  "adaptedFiles": [
+    "glass-dock.html",
+    "unified-dock.css",
+    "concept.js",
+    "widget-library.js",
+    "widget-runtime.js",
+    "widget-polish.css"
+  ],
+  "notes": [
+    "The initial adaptation used the supplied structure, content, animations and embedded assets. The approved interactive revision retains its one-shell composition and layout editor while replacing widget markup and artwork with original inline SVG components.",
+    "All profile widgets remain in one dock-shell. Daily and Founder each keep independent visibility, order, widths, dock height, and capsule/line appearance.",
+    "Replaced the embedded photographic wallpaper with assets/wallpaper-dawn.svg and neutralized olive glass surfaces to charcoal/silver.",
+    "Extracted CSS and JavaScript to local files; no network service integration or arbitrary custom HTML/JavaScript.",
+    "Bounded plain-text custom metric definitions remain in protonUnifiedDockCustomWidgetsV1. The interactive revision uses a new versioned layout key so its redesigned defaults do not overwrite the earlier saved composition.",
+    "Validated persisted state, fixed separator clipping, and kept reduced-motion active panels visible. Legacy embedded brand artwork has been replaced with original generic icons.",
+    "Added profile arrow-key navigation, keyboard reorder/width controls, editor focus handling, and discreet sample-only labeling."
+  ]
+}

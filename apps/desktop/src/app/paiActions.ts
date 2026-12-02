@@ -1,0 +1,260 @@
+// P.AI app control. Pi answers end with `@pai {json}` lines (catalogue in
+// ps-agent's preamble); this module parses them and runs them. Island actions
+// (search, card, hide) are broadcast to the island window, which owns that state.
+
+import { api, isTauriRuntime } from "../bridge/api";
+import type { IndexCommand } from "../bridge/types";
+import { upsertReminder } from "../lib/todoStore";
+import { addNoteNow } from "../lib/notesStore";
+import { buildAgentRunRequest, createAgentRunId } from "./agentRun";
+import { localIso } from "../island/cards/CalendarCard";
+import { openWithPlugins } from "../lib/plugins";
+
+export interface PaiAction {
+  do: string;
+  [key: string]: unknown;
+}
+
+const ACTION_LINE = /^[ \t]*`?@pai\s+(\{.*?)`?[ \t]*$/gm;
+
+/** Splits an answer into the text to show or speak and the actions to run. */
+export function parsePai(text: string): { speech: string; actions: PaiAction[] } {
+  const actions: PaiAction[] = [];
+  const speech = text
+    .replace(ACTION_LINE, (_, json: string) => {
+      try {
+        const action = JSON.parse(json) as PaiAction;
+        if (action && typeof action.do === "string") actions.push(action);
+      } catch {
+        // A malformed line is dropped, never shown as text.
+      }
+      return "";
+    })
+    .replace(/```\s*```/g, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+  return { speech, actions };
+}
+
+/** Short human label for an action chip. */
+export function describePai(action: PaiAction): string {
+  const v = (key: string) => String(action[key] ?? "");
+  switch (action.do) {
+    case "search":
+      return (action.open ? "Open " : "Find ") + "“" + v("query") + "”";
+    case "card":
+      return "Show " + (v("card") === "pai" ? "assistant" : v("card")) + " card";
+    case "app":
+      return "Open " + v("page") + " page";
+    case "volume":
+    case "brightness":
+      return action.do[0].toUpperCase() + action.do.slice(1) + " " + v("percent") + "%";
+    case "mute":
+    case "wifi":
+    case "bluetooth":
+      return (action.do === "mute" ? "Mute" : action.do === "wifi" ? "Wi-Fi" : "Bluetooth") + (action.on === false ? " off" : " on");
+    case "media":
+      return "Media: " + v("action");
+    case "windows_settings":
+      return "Windows settings: " + v("page");
+    case "index":
+      return "Index: " + v("command");
+    case "todo":
+    case "reminder":
+      return "Reminder “" + v("title") + "”" + (action.due ? " · " + v("due") + (action.time ? " " + v("time") : "") : "");
+    case "note":
+      return "Note “" + v("text").split("\n")[0].slice(0, 40) + "”";
+    case "event":
+      return "Event “" + v("title") + "” · " + v("date") + (action.time ? " " + v("time") : "");
+    case "dark_mode":
+      return "Dark mode " + (action.on === false ? "off" : "on");
+    case "resolution":
+      return "Resolution " + v("width") + "×" + v("height");
+    case "settings_page":
+      return "Settings: " + v("page");
+    case "hide":
+      return "Hide the island";
+    case "agent":
+      return "Start agent: " + v("prompt").slice(0, 40);
+    case "agents_stop":
+      return "Stop all agents";
+    case "setting":
+      return "Set " + v("key") + " to " + v("value");
+    case "launcher":
+      return "Launcher" + (action.query ? ": “" + v("query") + "”" : "");
+    case "plugin":
+      return "Plugin: " + v("command");
+    default:
+      return action.do;
+  }
+}
+
+export const PAI_ISLAND_EVENT = "pai:island";
+export const PAI_NAVIGATE_EVENT = "pai:navigate";
+export const PAI_LAUNCHER_EVENT = "pai:launcher";
+
+/** App settings P.AI may change. A value must keep the stored type; enum values are checked by the engine. */
+const SETTING_KEYS = [
+  "theme", "density", "motion", "launchAtLogin", "webSearchEnabled", "webSearchEngine", "ocrEngine",
+  "privacy.activityHistory", "privacy.clipboardHistory", "privacy.browserHistory", "privacy.gitIndexing",
+  "privacy.applications", "privacy.recentFiles", "indexing.contentEnabled", "indexing.ocrEnabled", "agent.enabled",
+];
+
+async function changeSetting(key: string, value: unknown): Promise<void> {
+  if (!SETTING_KEYS.includes(key)) return;
+  const settings = (await api.getSettings()) as unknown as Record<string, unknown>;
+  const [section, field] = key.split(".");
+  if (!field) {
+    if (typeof settings[section] !== typeof value) return;
+    await api.updateSettings({ [section]: value });
+    return;
+  }
+  const current = settings[section] as Record<string, unknown>;
+  if (typeof current[field] !== typeof value) return;
+  await api.updateSettings({ [section]: { ...current, [field]: value } });
+}
+
+/** Sends to every app window (Tauri), or to this page in the browser preview. */
+async function broadcast(name: string, payload: unknown): Promise<void> {
+  if (isTauriRuntime()) {
+    const { emit } = await import("@tauri-apps/api/event");
+    await emit(name, payload);
+  } else {
+    window.dispatchEvent(new CustomEvent(name, { detail: payload }));
+  }
+}
+
+/** Listens to a P.AI broadcast; returns the unsubscribe function. */
+export function onPai<T>(name: string, handler: (payload: T) => void): () => void {
+  if (isTauriRuntime()) {
+    let off: (() => void) | null = null;
+    let disposed = false;
+    void import("@tauri-apps/api/event").then(({ listen }) =>
+      listen<T>(name, (event) => handler(event.payload)).then((fn) => {
+        if (disposed) fn();
+        else off = fn;
+      }),
+    );
+    return () => {
+      disposed = true;
+      off?.();
+    };
+  }
+  const listener = (event: Event) => handler((event as CustomEvent<T>).detail);
+  window.addEventListener(name, listener);
+  return () => window.removeEventListener(name, listener);
+}
+
+const percent = (value: unknown) => Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
+const oneOf = (value: unknown, allowed: string[]) => (allowed.includes(String(value)) ? String(value) : null);
+const PAGES = ["home", "indexes", "workflows", "appearance", "plugins", "plugin-store", "todo", "preferences", "activity"];
+// "ai" is the page's shown name; its route id stays "workflows".
+const PAGE_ALIASES: Record<string, string> = { ai: "workflows" };
+
+/** Runs one action. Unknown or invalid actions are ignored. */
+export async function runPaiAction(action: PaiAction): Promise<void> {
+  switch (action.do) {
+    case "search":
+    case "card":
+    case "hide":
+      if (action.do !== "hide") await api.showIsland().catch(() => undefined);
+      return broadcast(PAI_ISLAND_EVENT, action);
+    case "app": {
+      const page = oneOf(PAGE_ALIASES[String(action.page)] ?? action.page, PAGES);
+      await api.showMain();
+      if (page) await broadcast(PAI_NAVIGATE_EVENT, page);
+      return;
+    }
+    case "volume":
+      return api.setVolume(percent(action.percent));
+    case "brightness":
+      return api.setBrightness(percent(action.percent));
+    case "mute":
+      return api.setMuted(action.on !== false);
+    case "wifi":
+      return api.setWifi(action.on !== false);
+    case "bluetooth":
+      return api.setBluetooth(action.on !== false);
+    case "media": {
+      const command = oneOf(action.action, ["play", "pause", "next", "previous"]);
+      return command ? api.mediaCommand(command) : undefined;
+    }
+    case "windows_settings":
+      return api.openSettings(String(action.page ?? ""));
+    case "index": {
+      const command = oneOf(action.command, ["refresh", "pause", "resume"]);
+      return command ? api.indexCommand(command as IndexCommand) : undefined;
+    }
+    case "todo":
+    case "reminder": {
+      const title = String(action.title ?? "").trim();
+      if (!title) return;
+      const day = /^\d{4}-\d{2}-\d{2}$/.test(String(action.due)) ? String(action.due) : undefined;
+      const time = /^\d{2}:\d{2}$/.test(String(action.time)) ? String(action.time) : undefined;
+      return upsertReminder({
+        title,
+        dueDate: day ? (time ? `${day}T${time}` : day) : undefined,
+        priority: (oneOf(action.priority, ["low", "medium", "high"]) as "low" | "medium" | "high" | null) ?? undefined,
+        repeat: (oneOf(action.repeat, ["daily", "weekdays", "weekly", "monthly", "yearly"]) as never) ?? undefined,
+        notes: typeof action.notes === "string" ? action.notes : undefined,
+      });
+    }
+    case "note": {
+      const text = String(action.text ?? "").trim();
+      return text ? addNoteNow(text) : undefined;
+    }
+    case "event": {
+      // Google Calendar: a timed event (default 60 minutes) or an all-day one without time.
+      const title = String(action.title ?? "").trim();
+      const date = String(action.date ?? "");
+      if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return;
+      const [y, m, d] = date.split("-").map(Number);
+      const time = /^\d{2}:\d{2}$/.test(String(action.time)) ? String(action.time) : null;
+      if (!time) {
+        const next = new Date(y, m - 1, d + 1).toLocaleDateString("sv-SE");
+        return api.calendarAdd({ title, start: date, end: next, allDay: true }).then(() => undefined);
+      }
+      const [h, min] = time.split(":").map(Number);
+      const start = new Date(y, m - 1, d, h, min);
+      const minutes = Math.max(5, Math.min(24 * 60, Number(action.minutes) || 60));
+      const end = new Date(start.getTime() + minutes * 60_000);
+      return api.calendarAdd({ title, start: localIso(start), end: localIso(end), allDay: false }).then(() => undefined);
+    }
+    case "dark_mode":
+      return api.setDarkMode(action.on !== false);
+    case "resolution":
+      return api.setResolution(Math.round(Number(action.width)), Math.round(Number(action.height)));
+    case "settings_page":
+      return api.openSettingsUri(String(action.page ?? ""));
+    case "agent": {
+      // A new Agents-tab agent; several lines start several agents.
+      const prompt = String(action.prompt ?? "").trim();
+      if (prompt) await api.agentStart(buildAgentRunRequest(createAgentRunId(), prompt));
+      return;
+    }
+    case "agents_stop":
+      await api.agentStopAll();
+      return;
+    case "setting":
+      return changeSetting(String(action.key ?? ""), action.value);
+    case "plugin": {
+      // A plugin command P.AI saw in "Results from the user's plugins" (pai permission only).
+      const id = String(action.command ?? "");
+      if (id.startsWith("plugin-run:")) await openWithPlugins({ type: "run_workflow", id });
+      return;
+    }
+    case "launcher": {
+      await api.showLauncher();
+      const query = String(action.query ?? "").trim();
+      if (query) await broadcast(PAI_LAUNCHER_EVENT, query);
+      return;
+    }
+    default:
+      return;
+  }
+}
+
+/** Runs actions in order; one failure does not stop the rest. */
+export async function runPaiActions(actions: PaiAction[]): Promise<void> {
+  for (const action of actions) await runPaiAction(action).catch(() => undefined);
+}

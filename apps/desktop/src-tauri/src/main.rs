@@ -1,0 +1,2858 @@
+//! ProtonSearch v2 Tauri shell. OWNER: L0 (lead).
+//!
+//! Wires the Rust engine to the WebView UI, owns window/hotkey/tray lifecycle
+//! and executes structured actions. No shell string interpolation and no
+//! network access live here.
+
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod calendar;
+mod updater;
+mod plugin_store;
+mod plugins;
+mod usage;
+mod tts;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+
+mod monitors;
+
+use ps_agent::{AgentEvent, PiAgentClient, PiAgentConfig};
+use ps_core::{Engine, EngineConfig};
+use ps_ipc::{
+    ActionSpec, ActivityItem, ActivityQuery, AgentApprovalResponse, AgentRunRequest,
+    AgentState, AgentStatus, EngineStatus, IndexCommand, LauncherMode, MonitorInfo, NativeCommand,
+    OnboardingInput, OnboardingState, OpenOutcome, SearchRequest, SearchResponse, Settings, SettingsPatch,
+};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{
+    AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow, WebviewWindowBuilder,
+};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+const LAUNCHER_LABEL: &str = "launcher";
+const ISLAND_LABEL: &str = "island";
+const ISLAND_DEFAULT_WIDTH: f64 = 520.0;
+const ISLAND_DEFAULT_HEIGHT: f64 = 66.0;
+/// Transparent room around the island surface so the V9 layered shadow is not
+/// clipped by native window edges (design G0-B gap: L0).
+const ISLAND_SHADOW_PAD: f64 = 112.0;
+
+/// Performance instrumentation is opt-in (zero cost when unset). Used by the
+/// benchmark harness to split Win32-visible, first-pixel and paint timings.
+static PERF_INVOKE_EPOCH_MS: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(0);
+/// Cancels a pending island safety-hide when the island is re-summoned.
+static ISLAND_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+fn perf_hooks_enabled() -> bool {
+    std::env::var("PROTONSEARCH_PERF_HOOKS")
+        .map(|value| value == "1")
+        .unwrap_or(false)
+}
+
+fn epoch_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn perf_log_app(app: &AppHandle, label: &str, epoch: i64) {
+    if !perf_hooks_enabled() {
+        return;
+    }
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let path = state.data_dir.join("perf-marks.jsonl");
+    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+        use std::io::Write;
+        let _ = writeln!(
+            file,
+            r#"{{"label":"{label}","epochMs":{epoch},"writtenAt":{}}}"#,
+            epoch_ms()
+        );
+    }
+}
+
+/// Perf-hook-only watchdog: posts a no-op to the UI thread every 10 ms and writes a
+/// `ui-stall-<ms>ms` mark (>= 30 ms) so blocking commands show up in perf-marks.jsonl.
+fn start_ui_stall_probe(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let pending = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            if pending.load(std::sync::atomic::Ordering::SeqCst) {
+                continue;
+            }
+            pending.store(true, std::sync::atomic::Ordering::SeqCst);
+            let sent = std::time::Instant::now();
+            let (flag, handle) = (pending.clone(), app.clone());
+            if app
+                .run_on_main_thread(move || {
+                    let ms = sent.elapsed().as_millis() as i64;
+                    flag.store(false, std::sync::atomic::Ordering::SeqCst);
+                    if ms >= 30 {
+                        perf_log_app(&handle, &format!("ui-stall-{ms}ms"), epoch_ms());
+                    }
+                })
+                .is_err()
+            {
+                break;
+            }
+        }
+    });
+}
+
+#[tauri::command]
+fn perf_mark(app: AppHandle, label: String, epoch_ms: i64) -> Result<(), String> {
+    perf_log_app(&app, &label, epoch_ms);
+    Ok(())
+}
+/// Incremented on every summon/dismiss; a pending safety-hide only runs when the
+/// generation is unchanged (design: re-summon must never be hidden mid-open).
+static LAUNCHER_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+const MAIN_LABEL: &str = "main";
+const LAUNCHER_CARD_WIDTH: f64 = 820.0;
+const LAUNCHER_PREVIEW_CARD_WIDTH: f64 = 1180.0;
+const LAUNCHER_DEFAULT_HEIGHT: f64 = 520.0;
+/// Transparent breathing room around the launcher card so the CSS shadow is
+/// never clipped by the native window edge. 28 logical px on every side.
+const LAUNCHER_SHADOW_PAD: f64 = 28.0;
+fn launcher_window_width(preview: bool) -> f64 {
+    (if preview {
+        LAUNCHER_PREVIEW_CARD_WIDTH
+    } else {
+        LAUNCHER_CARD_WIDTH
+    }) + LAUNCHER_SHADOW_PAD * 2.0
+}
+fn launcher_window_height(content_height: f64) -> f64 {
+    content_height + LAUNCHER_SHADOW_PAD * 2.0
+}
+
+struct AppState {
+    engine: Arc<Engine>,
+    data_dir: PathBuf,
+    /// Optional Python agent sidecar. Created only when a workflow is started;
+    /// never touched by search, startup or settings.
+    /// Pi CLI agent (default runtime). Spawned only when a workflow starts.
+    /// One Pi client per running agent (each run is its own Pi process).
+    pi_agent: Mutex<Vec<PiAgentClient>>,
+    /// Persisted runtime-agnostic agent task history/state (Agents card).
+    agent_tasks: Arc<ps_agent::AgentTaskService>,
+}
+
+/// Position the frameless launcher near the top-center of the monitor under the
+/// cursor (multi-monitor correctness), clamped into that monitor's work area.
+fn place_launcher(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
+    let cursor = app
+        .cursor_position()
+        .unwrap_or(tauri::PhysicalPosition::new(0.0, 0.0));
+    let monitor = app
+        .monitor_from_point(cursor.x, cursor.y)
+        .ok()
+        .flatten()
+        .or_else(|| win.current_monitor().ok().flatten());
+    let (mx, my, mw, mh, scale) = match monitor {
+        Some(m) => {
+            let pos = m.position();
+            let size = m.size();
+            (
+                pos.x as f64,
+                pos.y as f64,
+                size.width as f64,
+                size.height as f64,
+                m.scale_factor(),
+            )
+        }
+        None => (0.0, 0.0, 1920.0, 1080.0, 1.0),
+    };
+    let pw = width * scale;
+    let ph = height * scale;
+    let x = mx + ((mw - pw) / 2.0).max(12.0);
+    let desired_y = my + (mh * 0.16).min(260.0 * scale).max(24.0);
+    let y = desired_y.min(my + mh - ph - 12.0).max(my + 8.0);
+    let _ = win.set_position(PhysicalPosition::new(x as i32, y as i32));
+}
+
+fn show_launcher_window(app: &AppHandle) {
+    usage::track("launcher_open");
+    let win = match ensure_launcher_window(app) {
+        Ok(win) => win,
+        Err(err) => {
+            eprintln!("[window] failed to create launcher: {err}");
+            return;
+        }
+    };
+    // Cancel any pending dismissal from a previous close animation.
+    LAUNCHER_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let size = win
+        .inner_size()
+        .map(|s| (s.width as f64 / scale, s.height as f64 / scale))
+        .unwrap_or((
+            launcher_window_width(false),
+            launcher_window_height(LAUNCHER_DEFAULT_HEIGHT),
+        ));
+    place_launcher(app, &win, size.0, size.1);
+    set_webview_memory_level(&win, false);
+    let _ = win.show();
+    // Mark the Win32-visible instant before focus/placement bookkeeping so the
+    // benchmark harness can measure hotkey->first-pixel honestly.
+    let invoke = PERF_INVOKE_EPOCH_MS.load(std::sync::atomic::Ordering::SeqCst);
+    if perf_hooks_enabled() {
+        perf_log_app(app, "launcher-window-shown", epoch_ms());
+        let _ = win.emit(
+            "perf:show",
+            serde_json::json!({ "mode": "launcher", "invokeEpochMs": invoke }),
+        );
+    }
+    focus_window(&win);
+    let _ = win.emit("launcher:summoned", ());
+}
+
+/// Ask the launcher to play its exit animation; the frontend calls
+/// hide_launcher once the animation finished (0 ms in reduced motion).
+fn dismiss_launcher(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window(LAUNCHER_LABEL) {
+        let generation = LAUNCHER_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+        let _ = win.emit("launcher:dismiss", ());
+        // Safety net: if the renderer is wedged the window must still disappear,
+        // but never hide a launcher that was re-summoned in the meantime.
+        let handle = win.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(400));
+            if LAUNCHER_GENERATION.load(std::sync::atomic::Ordering::SeqCst) == generation {
+                let _ = handle.hide();
+                let _ = handle.emit("launcher:hidden", ());
+            }
+        });
+    }
+}
+fn hide_launcher_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window(LAUNCHER_LABEL) {
+        set_webview_memory_level(&win, true);
+        let _ = win.hide();
+        let _ = win.emit("launcher:hidden", ());
+    }
+}
+
+fn toggle_launcher(app: &AppHandle) {
+    let Ok(win) = ensure_launcher_window(app) else {
+        return;
+    };
+    let visible = win.is_visible().unwrap_or(false);
+    let focused = win.is_focused().unwrap_or(false);
+    if visible && focused {
+        // Let the UI play its exit animation before the window disappears.
+        dismiss_launcher(app);
+    } else {
+        show_launcher_window(app);
+    }
+}
+
+fn place_island(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
+    let settings = app.state::<AppState>().engine.settings();
+    let placement = settings.launcher.island.placement.clone();
+    let monitors = monitors::enumerate();
+    let monitor = monitors
+        .iter()
+        .find(|m| placement.monitor.as_deref() == Some(m.id.as_str()))
+        .or_else(|| monitors.iter().find(|m| m.primary))
+        .or_else(|| monitors.first());
+    let (mx, my, mw, mh, scale) = match monitor {
+        Some(m) => (
+            m.work_x as f64,
+            m.work_y as f64,
+            m.work_width as f64,
+            m.work_height as f64,
+            m.scale_factor,
+        ),
+        None => {
+            let cursor = app.cursor_position().unwrap_or(PhysicalPosition::new(0.0, 0.0));
+            (
+                0.0,
+                0.0,
+                cursor.x.max(1920.0),
+                (cursor.y + 1080.0).max(1080.0),
+                1.0,
+            )
+        }
+    };
+    let pad = ISLAND_SHADOW_PAD;
+    // The surface keeps its V9 size; the native window adds transparent padding
+    // around it so the shadow renders instead of being cut at the window edge.
+    // Clamp the surface into the monitor so an oversized card cannot escape.
+    let max_surface_w = (mw / scale - 16.0).max(240.0);
+    let max_surface_h = (mh / scale - 16.0).max(40.0);
+    let surface_w = width.clamp(240.0, max_surface_w);
+    let surface_h = height.clamp(40.0, max_surface_h);
+    let pw = surface_w * scale;
+    let ph = surface_h * scale;
+    let (fx, fy) = match placement.anchor {
+        ps_ipc::IslandAnchor::TopLeft => (0.0, 0.0),
+        ps_ipc::IslandAnchor::TopCenter => (0.5, 0.0),
+        ps_ipc::IslandAnchor::TopRight => (1.0, 0.0),
+        ps_ipc::IslandAnchor::CenterLeft => (0.0, 0.5),
+        ps_ipc::IslandAnchor::Center => (0.5, 0.5),
+        ps_ipc::IslandAnchor::CenterRight => (1.0, 0.5),
+        ps_ipc::IslandAnchor::BottomLeft => (0.0, 1.0),
+        ps_ipc::IslandAnchor::BottomCenter => (0.5, 1.0),
+        ps_ipc::IslandAnchor::BottomRight => (1.0, 1.0),
+    };
+    let off_x = placement.offset_x as f64 * scale;
+    let off_y = placement.offset_y as f64 * scale;
+    let mut surface_x = mx + ((mw - pw) * fx) + off_x;
+    let mut surface_y = my + ((mh - ph) * fy) + off_y;
+    // Always keep the surface reachable: with keepInWorkArea the taskbar is
+    // excluded; without it the monitor bounds still apply (never unreachable).
+    let margin = if placement.keep_in_work_area { 8.0 } else { 0.0 };
+    let min_x = mx + margin;
+    let max_x = (mx + mw - pw - margin).max(min_x);
+    let min_y = my + margin;
+    let max_y = (my + mh - ph - margin).max(min_y);
+    surface_x = surface_x.clamp(min_x, max_x);
+    surface_y = surface_y.clamp(min_y, max_y);
+    let pad_px = pad * scale;
+    let window_w = surface_w + pad * 2.0;
+    let window_h = surface_h + pad * 2.0;
+    let _ = win.set_size(LogicalSize::new(window_w, window_h));
+    let _ = win.set_position(PhysicalPosition::new(
+        (surface_x - pad_px) as i32,
+        (surface_y - pad_px) as i32,
+    ));
+}
+
+fn hide_island_window(app: &AppHandle) {
+    if let Some(win) = app.get_webview_window(ISLAND_LABEL) {
+        set_webview_memory_level(&win, true);
+        let _ = win.hide();
+        let _ = win.emit("island:hidden", ());
+    }
+}
+
+fn show_island_window(app: &AppHandle) {
+    usage::track("island_open");
+    let win = match ensure_island_window(app) {
+        Ok(win) => win,
+        Err(err) => {
+            eprintln!("[window] failed to create island: {err}");
+            return;
+        }
+    };
+    ISLAND_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    hide_launcher_window(app);
+    let scale = win.scale_factor().unwrap_or(1.0);
+    let window_size = win
+        .inner_size()
+        .map(|s| (s.width as f64 / scale, s.height as f64 / scale))
+        .unwrap_or((
+            ISLAND_DEFAULT_WIDTH + ISLAND_SHADOW_PAD * 2.0,
+            ISLAND_DEFAULT_HEIGHT + ISLAND_SHADOW_PAD * 2.0,
+        ));
+    place_island(
+        app,
+        &win,
+        (window_size.0 - ISLAND_SHADOW_PAD * 2.0).max(240.0),
+        (window_size.1 - ISLAND_SHADOW_PAD * 2.0).max(40.0),
+    );
+    set_webview_memory_level(&win, false);
+    let _ = win.show();
+    // Mark the Win32-visible instant before focus bookkeeping.
+    let invoke = PERF_INVOKE_EPOCH_MS.load(std::sync::atomic::Ordering::SeqCst);
+    if perf_hooks_enabled() {
+        perf_log_app(app, "island-window-shown", epoch_ms());
+        let _ = win.emit(
+            "perf:show",
+            serde_json::json!({ "mode": "island", "invokeEpochMs": invoke }),
+        );
+    }
+    focus_window(&win);
+    let _ = win.emit("island:shown", ());
+}
+
+fn toggle_island(app: &AppHandle) {
+    let Ok(win) = ensure_island_window(app) else {
+        return;
+    };
+    let visible = win.is_visible().unwrap_or(false);
+    let focused = win.is_focused().unwrap_or(false);
+    if visible && focused {
+        dismiss_island(&win);
+    } else {
+        show_island_window(app);
+    }
+}
+
+/// Ask the island to play its exit animation; the frontend then calls hide_island.
+/// Safety net: if the renderer is wedged the window must still disappear, but
+/// never hide an island that was re-summoned in the meantime.
+fn dismiss_island(win: &WebviewWindow) {
+    let _ = win.emit("island:dismiss", ());
+    let generation = ISLAND_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+    let handle = win.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        if ISLAND_GENERATION.load(std::sync::atomic::Ordering::SeqCst) == generation {
+            set_webview_memory_level(&handle, true);
+            let _ = handle.hide();
+            let _ = handle.emit("island:hidden", ());
+        }
+    });
+}
+
+/// Bring a window to the front and put keyboard focus inside its webview.
+/// WebView2 does not take focus from the window's own WM_SETFOCUS until it has
+/// been clicked once, so a freshly started app showed its search box but ignored
+/// typing and never reported losing focus. Focusing wry's container child hands
+/// real Win32 focus to the webview.
+fn focus_window(win: &WebviewWindow) {
+    let _ = win.set_focus();
+    #[cfg(windows)]
+    if let Ok(hwnd) = win.hwnd() {
+        let raw = hwnd.0 as isize;
+        let _ = win.run_on_main_thread(move || unsafe {
+            use windows::Win32::Foundation::HWND;
+            use windows::Win32::UI::Input::KeyboardAndMouse::{GetFocus, SetFocus};
+            use windows::Win32::UI::WindowsAndMessaging::{GetWindow, GW_CHILD};
+            let top = HWND(raw as _);
+            // Only when focus is stuck on the frame: re-focusing a webview that
+            // already has it would bounce focus and read as a focus loss.
+            if GetFocus() == top {
+                if let Ok(child) = GetWindow(top, GW_CHILD) {
+                    let _ = SetFocus(child);
+                }
+            }
+        });
+    }
+}
+
+fn toggle_primary_launcher(app: &AppHandle) {
+    PERF_INVOKE_EPOCH_MS.store(epoch_ms(), std::sync::atomic::Ordering::SeqCst);
+    toggle_island(app);
+}
+
+fn show_primary_launcher(app: &AppHandle) {
+    show_island_window(app);
+}
+
+static WINDOW_BUILD_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn dispatch_window_action(app: &AppHandle, action: fn(&AppHandle)) {
+    let app = app.clone();
+    std::thread::spawn(move || action(&app));
+}
+
+fn show_main_window(app: &AppHandle) {
+    let win = match ensure_main_window(app) {
+        Ok(win) => win,
+        Err(err) => {
+            eprintln!("[window] failed to create main window: {err}");
+            return;
+        }
+    };
+    set_webview_memory_level(&win, false);
+    let _ = win.show();
+    let _ = win.unminimize();
+    focus_window(&win);
+}
+
+fn build_tray(app: &AppHandle, active_hotkey: &str) -> tauri::Result<()> {
+    if app.tray_by_id("protonsearch-tray").is_some() {
+        return Ok(());
+    }
+    let open = MenuItem::with_id(app, "open", "Open ProtonSearch", true, None::<&str>)?;
+    let search_label = format!("Search ({active_hotkey})");
+    let search = MenuItem::with_id(app, "search", &search_label, true, None::<&str>)?;
+    let pause = MenuItem::with_id(app, "pause", "Pause indexing", true, None::<&str>)?;
+    let resume = MenuItem::with_id(app, "resume", "Resume indexing", true, None::<&str>)?;
+    let sep = PredefinedMenuItem::separator(app)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit ProtonSearch", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &search, &pause, &resume, &sep, &quit])?;
+
+    // Explicit tray icon: never depend on default_window_icon(), which can be
+    // absent and would silently produce an invisible tray entry.
+    let tray_icon = tauri::image::Image::from_bytes(tray_icon_bytes())
+        .map_err(|err| tauri::Error::AssetNotFound(err.to_string()))?;
+    let tooltip = format!("ProtonSearch — {active_hotkey} to search");
+    let builder = TrayIconBuilder::with_id("protonsearch-tray")
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .tooltip(&tooltip)
+        .icon(tray_icon);
+    builder
+        .on_menu_event(|app, event| match event.id.as_ref() {
+            "open" => dispatch_window_action(app, show_main_window),
+            "search" => dispatch_window_action(app, show_primary_launcher),
+            "pause" => {
+                if let Some(state) = app.try_state::<AppState>() {
+                    let _ = state.engine.index_command(IndexCommand::Pause);
+                }
+            }
+            "resume" => {
+                if let Some(state) = app.try_state::<AppState>() {
+                    let _ = state.engine.index_command(IndexCommand::Resume);
+                }
+            }
+            "quit" => {
+                if let Some(state) = app.try_state::<AppState>() {
+                    let _ = state.engine.index_command(IndexCommand::Shutdown);
+                }
+                app.exit(0);
+            }
+            _ => {}
+        })
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } = event
+            {
+                dispatch_window_action(tray.app_handle(), toggle_primary_launcher);
+            }
+        })
+        .build(app)?;
+    Ok(())
+}
+
+/// Test-only escape hatch: when PROTONSEARCH_CDP_PORT is set the WebView2
+/// renderer opens a loopback DevTools socket so the E2E harness can drive the
+/// real app (screenshots + latency). Not set in production; loopback only.
+/// The tray draws at the system small-icon size (16/20/24 px at 100/125/150%);
+/// an exact-size bitmap stays sharp where a scaled-down 32 px one blurs.
+fn tray_icon_bytes() -> &'static [u8] {
+    #[cfg(windows)]
+    {
+        use windows::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_CXSMICON};
+        match unsafe { GetSystemMetrics(SM_CXSMICON) } {
+            ..=16 => return include_bytes!("../icons/tray-16.png"),
+            17..=20 => return include_bytes!("../icons/tray-20.png"),
+            21..=24 => return include_bytes!("../icons/tray-24.png"),
+            _ => {}
+        }
+    }
+    include_bytes!("../icons/32x32.png")
+}
+
+/// The embedded app icon (PNG). Used for both windows so the title bar and
+/// taskbar entries are never blank, independent of bundle icon resolution.
+fn window_icon() -> tauri::Result<tauri::image::Image<'static>> {
+    tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))
+        .map_err(|err| tauri::Error::AssetNotFound(err.to_string()))
+}
+
+/// WebView2 switches for every window (WebView2 requires the same set on all of them).
+/// Memory: the WebView2 GPU process alone held 300-700 MB while the island was open
+/// (graphics device, shader caches and per-effect buffers), measured card by card.
+/// The island and main window are small and static, so drawing them on the CPU costs
+/// ~15 MB instead, keeps 120 fps card switches, transparency and the WebGL P.AI wave
+/// (software WebGL). Capping Chromium's GPU memory budget instead made no difference.
+fn cdp_browser_args() -> Option<String> {
+    // Tauri's defaults, which passing any switches replaces.
+    let mut args = String::from(
+        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu --disable-gpu-compositing",
+    );
+    // Debug builds only: a release binary must never expose a CDP socket.
+    if cfg!(debug_assertions) {
+        if let Some(port) = std::env::var("PROTONSEARCH_CDP_PORT")
+            .ok()
+            .filter(|port| port.chars().all(|c| c.is_ascii_digit()) && !port.is_empty())
+        {
+            args.push_str(&format!(" --remote-debugging-port={port}"));
+        }
+    }
+    Some(args)
+}
+
+/// When PROTONSEARCH_DATA_DIR is set (portable install / E2E sandbox), keep
+/// WebView2 profile inside it instead of %LOCALAPPDATA%\<identifier>.
+fn webview_data_dir() -> Option<PathBuf> {
+    std::env::var_os("PROTONSEARCH_DATA_DIR")
+        .filter(|dir| !dir.is_empty())
+        .map(|dir| PathBuf::from(dir).join("webview2"))
+}
+
+/// DISABLED (hang fix): calling WebView2 `SetMemoryUsageTargetLevel` through
+/// wry's `with_webview` around window creation/show can block the UI thread
+/// before the controller is ready, leaving the window "Not Responding" on the
+/// first launch. Keep the call site for a future safe implementation that runs
+/// only after the page loads and off the main thread.
+fn set_webview_memory_level(_win: &WebviewWindow, _low: bool) {}
+
+/// Release builds have no console: when a window cannot be created (WebView2
+/// failing to start is the usual cause) say so once, instead of leaving a tray
+/// icon whose hotkey only spins the cursor.
+fn report_window_failure(err: &tauri::Error) {
+    static REPORTED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if REPORTED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return;
+    }
+    let err_str = err.to_string();
+    let text = if err_str.contains("0x800700AA") || err_str.contains("requested resource is in use") {
+        format!(
+            "ProtonSearch could not open its window.\n\n{err}\n\nAnother instance of ProtonSearch is already running in the background and holding the profile lock. Please open Task Manager, end any running ProtonSearch processes, and launch again."
+        )
+    } else {
+        format!(
+            "ProtonSearch could not open its window.\n\n{err}\n\nThis usually means WebView2 cannot write its profile, for example when ProtonSearch.exe runs from a sandboxed (low-integrity) folder. Copy it to a normal folder or install it, then start it again."
+        )
+    };
+    // Own thread: the message box is modal and callers must not block on it.
+    #[cfg(windows)]
+    std::thread::spawn(move || unsafe {
+        use windows::core::{w, HSTRING};
+        use windows::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONERROR, MB_OK};
+        let _ = MessageBoxW(
+            None,
+            &HSTRING::from(text),
+            w!("ProtonSearch"),
+            MB_OK | MB_ICONERROR,
+        );
+    });
+}
+
+fn build_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    let cdp = cdp_browser_args();
+    let webview_dir = webview_data_dir();
+    let mut builder = WebviewWindowBuilder::new(app, MAIN_LABEL, tauri::WebviewUrl::App("index.html".into()))
+        .title("ProtonSearch")
+        .inner_size(1180.0, 800.0)
+        .min_inner_size(560.0, 480.0)
+        .visible(false)
+        .center();
+    if let Some(args) = &cdp {
+        builder = builder.additional_browser_args(args);
+    }
+    if let Some(dir) = &webview_dir {
+        let _ = std::fs::create_dir_all(dir);
+        builder = builder.data_directory(dir.clone());
+    }
+    let main = builder.build()?;
+    let _ = main.set_icon(window_icon()?);
+    set_webview_memory_level(&main, true);
+    schedule_hidden_trim(app, MAIN_LABEL);
+    if let Ok(Some(monitor)) = main.current_monitor() {
+        let scale = monitor.scale_factor();
+        let mw = monitor.size().width as f64 / scale;
+        let mh = monitor.size().height as f64 / scale;
+        let width = 1180.0_f64.min(mw - 48.0).max(560.0);
+        let height = 800.0_f64.min(mh - 96.0).max(480.0);
+        let _ = main.set_size(tauri::LogicalSize::new(width, height));
+        let _ = main.center();
+    }
+    let win = main.clone();
+    main.on_window_event(move |event| {
+        if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+            // Memory: a closed main window is destroyed, not hidden, so its WebView2
+            // renderer (150-250 MB) goes with it. Reopening rebuilds it (ensure_main_window).
+            api.prevent_close();
+            let _ = win.destroy();
+        }
+    });
+    Ok(main)
+}
+
+fn ensure_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    let _guard = WINDOW_BUILD_LOCK.lock().unwrap_or_else(|err| err.into_inner());
+    if let Some(window) = app.get_webview_window(MAIN_LABEL) {
+        return Ok(window);
+    }
+    build_main_window(app).inspect_err(report_window_failure)
+}
+
+fn build_launcher_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    let cdp = cdp_browser_args();
+    let webview_dir = webview_data_dir();
+    let mut builder =
+        WebviewWindowBuilder::new(app, LAUNCHER_LABEL, tauri::WebviewUrl::App("index.html".into()))
+            .title("ProtonSearch")
+            .inner_size(
+                launcher_window_width(false),
+                launcher_window_height(LAUNCHER_DEFAULT_HEIGHT),
+            )
+            .min_inner_size(560.0, 160.0)
+            .decorations(false)
+            .transparent(true)
+            .shadow(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .resizable(false)
+            .visible(false);
+    if let Some(args) = &cdp {
+        builder = builder.additional_browser_args(args);
+    }
+    if let Some(dir) = &webview_dir {
+        builder = builder.data_directory(dir.clone());
+    }
+    let launcher = builder.build()?;
+    let _ = launcher.set_icon(window_icon()?);
+    set_webview_memory_level(&launcher, true);
+    place_launcher(
+        app,
+        &launcher,
+        launcher_window_width(false),
+        launcher_window_height(LAUNCHER_DEFAULT_HEIGHT),
+    );
+    let launcher_for_focus = launcher.clone();
+    launcher.on_window_event(move |event| {
+        if let tauri::WindowEvent::Focused(false) = event {
+            let _ = launcher_for_focus.emit("launcher:dismiss", ());
+        }
+    });
+    Ok(launcher)
+}
+
+fn ensure_launcher_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    let _guard = WINDOW_BUILD_LOCK.lock().unwrap_or_else(|err| err.into_inner());
+    if let Some(window) = app.get_webview_window(LAUNCHER_LABEL) {
+        return Ok(window);
+    }
+    build_launcher_window(app).inspect_err(report_window_failure)
+}
+
+fn build_island_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    let cdp = cdp_browser_args();
+    let webview_dir = webview_data_dir();
+    let mut builder =
+        WebviewWindowBuilder::new(app, ISLAND_LABEL, tauri::WebviewUrl::App("index.html".into()))
+            .title("ProtonSearch Island")
+            .inner_size(
+                ISLAND_DEFAULT_WIDTH + ISLAND_SHADOW_PAD * 2.0,
+                ISLAND_DEFAULT_HEIGHT + ISLAND_SHADOW_PAD * 2.0,
+            )
+            .decorations(false)
+            .transparent(true)
+            .shadow(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .resizable(false)
+            .visible(false)
+            .focused(false);
+    if let Some(args) = &cdp {
+        builder = builder.additional_browser_args(args);
+    }
+    if let Some(dir) = &webview_dir {
+        builder = builder.data_directory(dir.clone());
+    }
+    let island = builder.build()?;
+    let _ = island.set_icon(window_icon()?);
+    set_webview_memory_level(&island, true);
+    place_island(app, &island, ISLAND_DEFAULT_WIDTH, ISLAND_DEFAULT_HEIGHT);
+    let app_for_focus = app.clone();
+    let island_for_focus = island.clone();
+    island.on_window_event(move |event| {
+        if let tauri::WindowEvent::Focused(false) = event {
+            let hide = app_for_focus
+                .try_state::<AppState>()
+                .map(|state| state.engine.settings().launcher.island.hide_on_focus_loss)
+                .unwrap_or(true);
+            if hide {
+                // Animated like every other dismissal instead of vanishing.
+                dismiss_island(&island_for_focus);
+            }
+        }
+    });
+    Ok(island)
+}
+
+fn ensure_island_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
+    let _guard = WINDOW_BUILD_LOCK.lock().unwrap_or_else(|err| err.into_inner());
+    if let Some(window) = app.get_webview_window(ISLAND_LABEL) {
+        return Ok(window);
+    }
+    build_island_window(app).inspect_err(report_window_failure)
+}
+
+/// Hidden windows warm their WebView but must not keep desktop-sized caches.
+/// Re-apply the LOW target shortly after creation (WebView2 may ignore it
+/// before the CoreWebView2 is fully initialized) so a tray-idle app settles at
+/// the trimmed working set instead of the warm one.
+/// Memory: while no ProtonSearch window is on screen, page this process and its
+/// WebView2 children out of RAM once. Windows pages memory back in on next use, so
+/// an idle tray app holds only what it touches.
+#[cfg(windows)]
+fn trim_idle_memory_loop(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut trimmed = false;
+        loop {
+            std::thread::sleep(std::time::Duration::from_secs(20));
+            let visible = app.webview_windows().values().any(|win| win.is_visible().unwrap_or(false));
+            if visible {
+                trimmed = false;
+            } else if !trimmed {
+                trimmed = true;
+                trim_process_tree();
+            }
+        }
+    });
+}
+
+#[cfg(windows)]
+fn trim_process_tree() {
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
+    };
+    use windows::Win32::System::ProcessStatus::K32EmptyWorkingSet;
+    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_SET_QUOTA};
+    unsafe {
+        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return };
+        let mut pairs = Vec::new();
+        let mut entry = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+        if Process32FirstW(snapshot, &mut entry).is_ok() {
+            loop {
+                pairs.push((entry.th32ProcessID, entry.th32ParentProcessID));
+                if Process32NextW(snapshot, &mut entry).is_err() {
+                    break;
+                }
+            }
+        }
+        let _ = CloseHandle(snapshot);
+        let mut tree = vec![std::process::id()];
+        let mut index = 0;
+        while index < tree.len() {
+            let parent = tree[index];
+            for &(pid, ppid) in &pairs {
+                if ppid == parent && !tree.contains(&pid) {
+                    tree.push(pid);
+                }
+            }
+            index += 1;
+        }
+        for pid in tree {
+            if let Ok(handle) = OpenProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_INFORMATION, false, pid) {
+                let _ = K32EmptyWorkingSet(handle);
+                let _ = CloseHandle(handle);
+            }
+        }
+    }
+}
+
+fn schedule_hidden_trim(app: &AppHandle, label: &'static str) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(2500));
+        if let Some(win) = app.get_webview_window(label) {
+            if !win.is_visible().unwrap_or(false) {
+                set_webview_memory_level(&win, true);
+            }
+        }
+    });
+}
+
+/// Memory: prewarm ONLY the user's primary floating launcher. The desktop app
+/// and the alternative launcher are created lazily on first use, so an idle
+/// tray session keeps one WebView alive instead of three.
+fn create_windows(app: &AppHandle) -> tauri::Result<()> {
+    let settings = app.state::<AppState>().engine.settings();
+    let label = if settings.launcher.primary_mode == LauncherMode::DynamicIsland
+        && settings.launcher.island.enabled
+    {
+        let _ = ensure_island_window(app)?;
+        ISLAND_LABEL
+    } else {
+        let _ = ensure_launcher_window(app)?;
+        LAUNCHER_LABEL
+    };
+    schedule_hidden_trim(app, label);
+    Ok(())
+}
+
+fn engine_config(data_dir: PathBuf) -> EngineConfig {
+    let legacy = ps_core::paths::legacy_data_dir().join("file_index.db");
+    EngineConfig {
+        data_dir,
+        legacy_db: if legacy.exists() { Some(legacy) } else { None },
+        version: env!("CARGO_PKG_VERSION").to_string(),
+    }
+}
+
+/// Run blocking native/IO work off the UI thread. Sync Tauri commands execute on the
+/// main thread, so anything touching Windows APIs, SQLite or child processes must go
+/// through here or it freezes every window (BUG-R3-02).
+async fn run_blocking<T: Send + 'static>(job: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(job)
+        .await
+        .map_err(|e| format!("background task failed: {e}"))
+}
+
+/// Native controls (Core Audio, DDC/CI, WLAN, radios) were implicitly serialized by the UI
+/// thread; keep them one-at-a-time now that they run on the blocking pool.
+static NATIVE_CONTROLS: Mutex<()> = Mutex::new(());
+
+async fn run_native<T: Send + 'static>(job: impl FnOnce() -> T + Send + 'static) -> Result<T, String> {
+    run_blocking(move || {
+        let _guard = NATIVE_CONTROLS.lock().unwrap_or_else(|e| e.into_inner());
+        job()
+    })
+    .await
+}
+
+#[tauri::command]
+async fn search(state: tauri::State<'_, AppState>, req: SearchRequest) -> Result<SearchResponse, String> {
+    let engine = state.engine.clone();
+    let response = tauri::async_runtime::spawn_blocking(move || engine.search(&req))
+        .await
+        .map_err(|e| format!("search task failed: {e}"))?;
+    usage::search_latency(response.took_ms);
+    Ok(response)
+}
+
+#[tauri::command]
+async fn open_result(state: tauri::State<'_, AppState>, action: ActionSpec) -> Result<OpenOutcome, String> {
+    let engine = state.engine.clone();
+    usage::track("result_open");
+    usage::track(match &action {
+        ActionSpec::OpenPath { .. } | ActionSpec::RevealPath { .. } => "result_kind:file",
+        ActionSpec::OpenUrl { .. } => "result_kind:url",
+        ActionSpec::LaunchApp { .. } => "result_kind:app",
+        ActionSpec::CopyText { .. } | ActionSpec::CopyImage { .. } => "result_kind:clipboard",
+        ActionSpec::RunNative { .. } => "result_kind:native",
+        ActionSpec::RunWorkflow { .. } => "result_kind:action",
+        _ => "result_kind:other",
+    });
+    Ok(
+        tauri::async_runtime::spawn_blocking(move || engine.execute_action(action))
+            .await
+            .map_err(|e| format!("action task failed: {e}"))?,
+    )
+}
+
+/// Second step of the destructive-action confirmation handshake. The engine
+/// only accepts the command it asked about within 15 seconds.
+#[tauri::command]
+fn confirm_native_action(state: tauri::State<'_, AppState>, command: NativeCommand) -> OpenOutcome {
+    state.engine.confirm_destructive(command)
+}
+
+#[tauri::command]
+async fn get_status(state: tauri::State<'_, AppState>) -> Result<EngineStatus, String> {
+    let engine = state.engine.clone();
+    tauri::async_runtime::spawn_blocking(move || engine.status())
+        .await
+        .map_err(|e| format!("status task failed: {e}"))
+}
+
+#[tauri::command]
+fn get_settings(state: tauri::State<'_, AppState>) -> Settings {
+    state.engine.settings()
+}
+
+fn validate_settings(settings: &Settings) -> Result<(), String> {
+    use std::collections::HashSet;
+    let island = &settings.launcher.island;
+    // Every known card exactly once (the list grows as cards are added).
+    if island.cards.len() != ps_ipc::default_island_cards().len() {
+        return Err("The island card list is incomplete.".into());
+    }
+    let mut seen = HashSet::new();
+    for card in &island.cards {
+        if !seen.insert(card.id) {
+            return Err("Duplicate island card in the card order.".into());
+        }
+    }
+    if !island
+        .cards
+        .iter()
+        .any(|card| card.id == island.default_card && card.enabled)
+    {
+        return Err("The default island card must be enabled.".into());
+    }
+    if island.placement.offset_x.abs() > 2000 || island.placement.offset_y.abs() > 2000 {
+        return Err("Island offsets must stay within +/-2000 px.".into());
+    }
+    let clipboard = &settings.clipboard;
+    if clipboard.retention_days > 3650 {
+        return Err("Clipboard retention must be 0-3650 days.".into());
+    }
+    if clipboard.max_items < 10 || clipboard.max_items > 100_000 {
+        return Err("Clipboard history must keep between 10 and 100000 items.".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
+async fn update_settings(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+    patch: SettingsPatch,
+) -> Result<Settings, String> {
+    let previous = state.engine.settings();
+    let mut candidate = previous.clone();
+    candidate.apply(&patch);
+    validate_settings(&candidate)?;
+    let settings = state.engine.update_settings(patch).map_err(|e| e.to_string())?;
+    if previous.launch_at_login != settings.launch_at_login {
+        sync_launch_at_login(settings.launch_at_login);
+    }
+    // The island window is prewarmed and keeps its own copy; it re-reads on this event.
+    let _ = app.emit("settings:changed", settings.clone());
+    // The Pi launcher path may have changed; drop the cached probe.
+    ps_agent::clear_probe_cache();
+    // Settings may change roots/depth/pause; restarting is idempotent.
+    if !settings.indexing.paused {
+        std::sync::Arc::clone(&state.engine).spawn_background();
+    }
+    // Launcher mode / island placement changes take effect without a restart.
+    if previous.launcher != settings.launcher {
+        if let Some(win) = app.get_webview_window(ISLAND_LABEL) {
+            let scale = win.scale_factor().unwrap_or(1.0);
+            let size = win
+                .inner_size()
+                .map(|s| (s.width as f64 / scale, s.height as f64 / scale))
+                .unwrap_or((
+                    ISLAND_DEFAULT_WIDTH + ISLAND_SHADOW_PAD * 2.0,
+                    ISLAND_DEFAULT_HEIGHT + ISLAND_SHADOW_PAD * 2.0,
+                ));
+            place_island(
+                &app,
+                &win,
+                (size.0 - ISLAND_SHADOW_PAD * 2.0).max(240.0),
+                (size.1 - ISLAND_SHADOW_PAD * 2.0).max(40.0),
+            );
+        }
+        if settings.launcher.primary_mode != previous.launcher.primary_mode {
+            hide_launcher_window(&app);
+            hide_island_window(&app);
+            // Create the new primary window now so the next hotkey is warm.
+            // The previous launcher window is only hidden, never destroyed:
+            // destroying a WebView2 sibling at runtime can leave the freshly
+            // created window blank on some Tauri/WebView2 builds (BUG-R3-01),
+            // and on a lazy-window build it could also be the last window.
+            let wants_island = settings.launcher.primary_mode == LauncherMode::DynamicIsland
+                && settings.launcher.island.enabled;
+            if wants_island {
+                let _ = ensure_island_window(&app);
+            } else {
+                let _ = ensure_launcher_window(&app);
+            }
+        }
+    }
+    Ok(settings)
+}
+
+#[tauri::command]
+async fn get_activity(
+    state: tauri::State<'_, AppState>,
+    query: Option<ActivityQuery>,
+) -> Result<Vec<ActivityItem>, String> {
+    let engine = state.engine.clone();
+    let query = query.unwrap_or(ActivityQuery {
+        limit: 50,
+        since: None,
+        kinds: Vec::new(),
+    });
+    tauri::async_runtime::spawn_blocking(move || engine.activity(query))
+        .await
+        .map_err(|e| format!("activity task failed: {e}"))
+}
+
+#[tauri::command]
+fn get_onboarding(state: tauri::State<'_, AppState>) -> OnboardingState {
+    state.engine.onboarding()
+}
+
+#[tauri::command]
+fn complete_onboarding(
+    state: tauri::State<'_, AppState>,
+    input: OnboardingInput,
+) -> Result<Settings, String> {
+    usage::track(if input.skipped { "onboarding_skip" } else { "onboarding_complete" });
+    let settings = state
+        .engine
+        .complete_onboarding(input)
+        .map_err(|e| e.to_string())?;
+    std::sync::Arc::clone(&state.engine).spawn_background();
+    Ok(settings)
+}
+
+#[tauri::command]
+async fn get_ocr_engines(
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<ps_ipc::OcrEngineDetails>, String> {
+    Ok(state.engine.list_ocr_engines())
+}
+
+#[tauri::command]
+async fn install_tesseract_ocr(state: tauri::State<'_, AppState>) -> Result<Settings, String> {
+    let engine_instance = state.engine.clone();
+    run_blocking(move || engine_instance.install_tesseract_ocr())
+        .await?
+        .map_err(|e| e.to_string())
+}
+
+/// Native Windows folder picker owned by the settings window. None when cancelled.
+#[tauri::command]
+async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
+    let owner = app
+        .get_webview_window("main")
+        .and_then(|w| w.hwnd().ok())
+        .map(|h| h.0 as isize)
+        .unwrap_or(0);
+    run_blocking(move || unsafe {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::System::Com::{
+            CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER,
+            COINIT_APARTMENTTHREADED,
+        };
+        use windows::Win32::UI::Shell::{
+            FileOpenDialog, IFileOpenDialog, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, SIGDN_FILESYSPATH,
+        };
+        let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
+        let result = (|| -> windows::core::Result<Option<String>> {
+            let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
+            dialog.SetOptions(dialog.GetOptions()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM)?;
+            if dialog.Show(HWND(owner as _)).is_err() {
+                return Ok(None); // cancelled
+            }
+            let raw = dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
+            let path = raw.to_string().ok();
+            CoTaskMemFree(Some(raw.0 as _));
+            Ok(path)
+        })();
+        if init {
+            CoUninitialize();
+        }
+        result.map_err(|e| e.to_string())
+    })
+    .await?
+}
+
+/// Opens Windows language settings, where the OCR language for Windows OCR is added.
+#[tauri::command]
+fn open_windows_language_settings() -> Result<(), String> {
+    std::process::Command::new("explorer")
+        .arg("ms-settings:regionlanguage")
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn download_ocr_engine(
+    state: tauri::State<'_, AppState>,
+    engine: ps_ipc::OcrEngine,
+) -> Result<Settings, String> {
+    let engine_instance = state.engine.clone();
+    run_blocking(move || engine_instance.download_ocr_engine(engine))
+        .await?
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn index_command(state: tauri::State<'_, AppState>, command: IndexCommand) -> Result<(), String> {
+    state.engine.index_command(command).map_err(|e| e.to_string())?;
+    if matches!(
+        command,
+        IndexCommand::Resume
+            | IndexCommand::Rebuild
+            | IndexCommand::RebuildContent
+            | IndexCommand::RebuildOcr
+            | IndexCommand::Refresh
+    ) {
+        std::sync::Arc::clone(&state.engine).spawn_background();
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn set_launcher_geometry(
+    app: AppHandle,
+    window: WebviewWindow,
+    height: f64,
+    preview: bool,
+) -> Result<(), String> {
+    // `height` is the CARD content height reported by the UI; the native window
+    // adds transparent padding for the shadow.
+    let content_height = height.clamp(160.0, 760.0);
+    let width = launcher_window_width(preview);
+    let window_height = launcher_window_height(content_height);
+    window
+        .set_size(tauri::LogicalSize::new(width, window_height))
+        .map_err(|e| e.to_string())?;
+    place_launcher(&app, &window, width, window_height);
+    Ok(())
+}
+
+#[tauri::command]
+fn hide_launcher(app: AppHandle) {
+    hide_launcher_window(&app);
+}
+
+/// The UI finished its close animation (or reduced motion is on).
+#[tauri::command]
+fn launcher_hidden(app: AppHandle) {
+    hide_launcher_window(&app);
+}
+
+#[tauri::command]
+async fn show_launcher(app: AppHandle) {
+    show_launcher_window(&app);
+}
+
+#[tauri::command]
+async fn show_main(app: AppHandle) {
+    show_main_window(&app);
+}
+
+#[tauri::command]
+fn quit_app(app: AppHandle, state: tauri::State<'_, AppState>) {
+    let _ = state.engine.index_command(IndexCommand::Shutdown);
+    let _ = state.agent_tasks.stop_all("app quit");
+    if let Ok(mut slot) = state.pi_agent.lock() {
+        for client in slot.drain(..) {
+            client.shutdown();
+        }
+    }
+
+    app.exit(0);
+}
+
+/// Startup fallbacks when the saved shortcut is owned by another app (e.g. PowerToys owns Alt+Space).
+const HOTKEY_FALLBACKS: [&str; 2] = ["Ctrl+Alt+Space", "Ctrl+Shift+Space"];
+/// Concurrent Pi agents. Each is a Node process (~100+ MB), so this also caps RAM.
+const MAX_PI_RUNS: usize = 3;
+
+/// True when two accelerators name the same key chord, whatever their spelling or order.
+fn same_chord(a: &str, b: &str) -> bool {
+    match (a.parse::<tauri_plugin_global_shortcut::Shortcut>(), b.parse::<tauri_plugin_global_shortcut::Shortcut>()) {
+        (Ok(a), Ok(b)) => a.id() == b.id(),
+        _ => a.eq_ignore_ascii_case(b),
+    }
+}
+
+/// HKCU Run value that starts ProtonSearch at sign-in (Settings > Start with Windows).
+const RUN_VALUE: &str = "ProtonSearchV2";
+const AUTOSTART_ARG: &str = "--autostart";
+
+/// Adds or removes the sign-in entry. Re-run at startup so it follows the exe if it moves.
+#[cfg(windows)]
+fn sync_launch_at_login(on: bool) {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+    let Ok((key, _)) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run") else {
+        return;
+    };
+    if on {
+        if let Ok(exe) = std::env::current_exe() {
+            let _ = key.set_value(RUN_VALUE, &format!("\"{}\" {AUTOSTART_ARG}", exe.display()));
+        }
+    } else {
+        let _ = key.delete_value(RUN_VALUE);
+    }
+}
+
+#[cfg(not(windows))]
+fn sync_launch_at_login(_on: bool) {}
+
+/// Registers the P.AI and quick-note shortcuts next to the launcher one. A shortcut on the
+/// launcher's chord, or one another app owns, is skipped.
+fn register_extra_hotkeys(app: &AppHandle, launcher_hotkey: &str, settings: &Settings) {
+    for extra in [settings.pai_hotkey.as_str(), settings.note_hotkey.as_str()] {
+        if !extra.is_empty() && !same_chord(launcher_hotkey, extra) {
+            let _ = app.global_shortcut().register(extra);
+        }
+    }
+}
+
+fn open_pai_voice(app: &AppHandle) {
+    open_island_card(app, serde_json::json!({ "do": "card", "card": "pai", "mini": true }));
+}
+
+/// Quick note: the island opens on a new blank note.
+fn open_quick_note(app: &AppHandle) {
+    open_island_card(app, serde_json::json!({ "do": "card", "card": "notes", "new": true }));
+}
+
+fn open_island_card(app: &AppHandle, action: serde_json::Value) {
+    match ensure_island_window(app) {
+        Ok(win) => {
+            let _ = win.emit("pai:island", action);
+        }
+        Err(err) => eprintln!("[window] failed to create island window: {err}"),
+    }
+}
+
+/// Validate and live-apply a global shortcut: kind "launcher" (default), "pai" or "note".
+/// If the new combination cannot be registered (e.g. another app owns it), the shortcut
+/// that was live before is restored.
+#[tauri::command]
+fn set_hotkey(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+    hotkey: String,
+    kind: Option<String>,
+) -> Result<Settings, String> {
+    let candidate = hotkey.trim().to_string();
+    if candidate.is_empty() || candidate.len() > 64 {
+        return Err("Enter a shortcut such as Alt+Space.".into());
+    }
+    let settings = state.engine.settings();
+    let kind = kind.as_deref().unwrap_or("launcher");
+    let (current, others) = match kind {
+        "launcher" => (&settings.hotkey, [&settings.pai_hotkey, &settings.note_hotkey]),
+        "pai" => (&settings.pai_hotkey, [&settings.hotkey, &settings.note_hotkey]),
+        "note" => (&settings.note_hotkey, [&settings.hotkey, &settings.pai_hotkey]),
+        _ => return Err("Unknown shortcut.".into()),
+    };
+    if others.iter().any(|other| same_chord(other, &candidate)) {
+        return Err("Another ProtonSearch shortcut already uses those keys.".into());
+    }
+    let shortcuts = app.global_shortcut();
+    let mut patch = SettingsPatch::default();
+    if kind == "launcher" {
+        // The live shortcut can be a startup fallback, so probe for it rather than trust the saved value.
+        let live = std::iter::once(settings.hotkey.clone())
+            .chain(HOTKEY_FALLBACKS.iter().map(|s| s.to_string()))
+            .find(|s| shortcuts.is_registered(s.as_str()));
+        let _ = shortcuts.unregister_all();
+        let result = shortcuts.register(candidate.as_str());
+        if result.is_err() {
+            if let Some(live) = &live {
+                let _ = shortcuts.register(live.as_str());
+            }
+        }
+        register_extra_hotkeys(&app, if result.is_ok() { &candidate } else { live.as_deref().unwrap_or("") }, &settings);
+        if let Err(err) = result {
+            return Err(format!("That shortcut is unavailable: {err}"));
+        }
+        patch.hotkey = Some(candidate);
+    } else {
+        if shortcuts.is_registered(current.as_str()) {
+            let _ = shortcuts.unregister(current.as_str());
+        }
+        if let Err(err) = shortcuts.register(candidate.as_str()) {
+            let _ = shortcuts.register(current.as_str());
+            return Err(format!("That shortcut is unavailable: {err}"));
+        }
+        if kind == "pai" {
+            patch.pai_hotkey = Some(candidate);
+        } else {
+            patch.note_hotkey = Some(candidate);
+        }
+    }
+    let settings = state.engine.update_settings(patch).map_err(|e| e.to_string())?;
+    let _ = app.emit("settings:changed", settings.clone());
+    Ok(settings)
+}
+
+// ---------------------------------------------------------------------------
+// Optional Python agent sidecar (Gate 6). Never started for search.
+// ---------------------------------------------------------------------------
+
+fn probe_agent_status(state: &AppState) -> AgentStatus {
+    let settings = state.engine.settings();
+    let running = state.pi_agent.lock().ok()
+        .map(|slot| slot.iter().any(|client| client.is_running())).unwrap_or(false);
+    let status = ps_agent::pi::status::status(&state.data_dir,
+        settings.agent.pi_path.as_deref().map(Path::new), settings.agent.provider.as_deref(), running);
+    AgentStatus {
+        state: match status.state {
+            "running" => AgentState::Running,
+            "not_installed" => AgentState::NotConfigured,
+            "version_mismatch" | "error" => AgentState::Error,
+            _ => AgentState::Stopped,
+        },
+        runtime: Some(status.version.map(|version| format!("Pi {version}")).unwrap_or_else(|| "Pi".into())),
+        model: settings.agent.model,
+        detail: Some(status.detail),
+    }
+}
+
+#[tauri::command]
+async fn pi_install_status(app: AppHandle, refresh: Option<bool>) -> Result<ps_agent::pi::status::PiInstallStatus, String> {
+    run_blocking(move || {
+        let state = app.state::<AppState>();
+        if refresh.unwrap_or(false) {
+            ps_agent::clear_probe_cache();
+        }
+        let settings = state.engine.settings();
+        let running = state.pi_agent.lock().ok().map(|slot| slot.iter().any(|client| client.is_running())).unwrap_or(false);
+        ps_agent::pi::status::status(&state.data_dir, settings.agent.pi_path.as_deref().map(Path::new), settings.agent.provider.as_deref(), running)
+    }).await
+}
+
+#[tauri::command]
+async fn pi_install_plan(state: tauri::State<'_, AppState>) -> Result<ps_agent::pi::install::PiInstallPlan, String> {
+    let data_dir = state.data_dir.clone();
+    run_blocking(move || ps_agent::pi::install::plan(&data_dir).map_err(|error| error.to_string())).await?
+}
+
+#[tauri::command]
+async fn pi_install(app: AppHandle, version: String, confirmed: bool) -> Result<(), String> {
+    run_blocking(move || {
+        let state = app.state::<AppState>();
+        ps_agent::pi::install::install(&state.data_dir, &version, confirmed, || {
+            let slot = state.pi_agent.lock().map_err(|_| ps_agent::AgentError::Busy)?;
+            if slot.iter().any(|client| client.is_running()) {
+                return Err(ps_agent::AgentError::Busy);
+            }
+            Ok(())
+        }).map(|_| ()).map_err(|error| error.to_string())
+    }).await?
+}
+
+#[tauri::command]
+fn pi_install_cancel() { ps_agent::pi::install::cancel_install(); }
+
+#[tauri::command]
+async fn pi_connect(app: AppHandle) -> Result<(), String> {
+    run_blocking(move || {
+        let state = app.state::<AppState>();
+        let settings = state.engine.settings();
+        let config = PiAgentConfig::from_settings(&settings.agent, &state.data_dir).map_err(|error| error.to_string())?;
+        std::fs::create_dir_all(&config.workspace).map_err(|error| error.to_string())?;
+        ps_agent::pi::connect_pi(&config.pi.path, &config.workspace).map_err(|error| error.to_string())
+    }).await?
+}
+
+use ps_agent::pi::providers::{self, PiProvider};
+
+/// Providers Pi can use, from its auth.json and models.json. Keys never come back.
+#[tauri::command]
+fn pi_providers() -> Result<Vec<PiProvider>, String> {
+    providers::list(&providers::agent_dir()?)
+}
+
+#[tauri::command]
+fn pi_provider_save(provider: String, api_key: String) -> Result<Vec<PiProvider>, String> {
+    providers::save_key(&providers::agent_dir()?, &provider, &api_key)
+}
+
+#[tauri::command]
+fn pi_endpoint_save(name: String, base_url: String, api_key: String, models: Vec<String>) -> Result<Vec<PiProvider>, String> {
+    providers::save_endpoint(&providers::agent_dir()?, &name, &base_url, &api_key, &models)
+}
+
+#[tauri::command]
+fn pi_provider_remove(provider: String) -> Result<Vec<PiProvider>, String> {
+    providers::remove(&providers::agent_dir()?, &provider)
+}
+
+#[tauri::command]
+async fn agent_status(app: AppHandle) -> Result<AgentStatus, String> {
+    run_blocking(move || probe_agent_status(&app.state::<AppState>())).await
+}
+
+/// Models Pi can run (`pi --list-models`); empty when Pi is missing.
+#[tauri::command]
+async fn agent_models(app: AppHandle) -> Result<Vec<ps_agent::pi::PiModel>, String> {
+    run_blocking(move || {
+        let state = app.state::<AppState>();
+        PiAgentConfig::from_settings(&state.engine.settings().agent, &state.data_dir)
+            .map(|config| ps_agent::pi::list_pi_models(&config))
+            .unwrap_or_default()
+    })
+    .await
+}
+
+#[tauri::command]
+async fn agent_start(
+    app: AppHandle,
+    request: AgentRunRequest,
+    parent_id: Option<String>,
+) -> Result<(), String> {
+    // P.AI questions run as agent runs whose prompt starts with "P.AI".
+    usage::track(if request.prompt.starts_with("P.AI") { "pai_ask" } else { "agent_start" });
+    run_blocking(move || agent_start_blocking(&app, &app.state::<AppState>(), request, parent_id)).await?
+}
+
+/// Pi runs without a session, so a follow-up carries the earlier turns of its thread.
+fn thread_prompt(tasks: &[ps_agent::AgentTask], root: &str, skip: &str, message: &str) -> String {
+    let mut turns: Vec<&ps_agent::AgentTask> = tasks
+        .iter()
+        .filter(|task| task.id != skip && (task.id == root || task.parent_id.as_deref() == Some(root)))
+        .collect();
+    turns.sort_by_key(|task| task.created_at);
+    let mut prompt = String::from("Continue this conversation. Earlier turns:\n");
+    for task in turns {
+        let reply = task
+            .answer
+            .as_deref()
+            .or(task.error.as_ref().map(|error| error.message.as_str()))
+            .unwrap_or("(no answer)");
+        prompt.push_str(&format!("\nUser: {}\nAssistant: {reply}\n", task.prompt_summary));
+    }
+    prompt.push_str(&format!("\nUser: {message}"));
+    prompt
+}
+
+/// Delete an agent thread (a task and its follow-ups), stopping its run first.
+#[tauri::command]
+fn agent_delete(state: tauri::State<'_, AppState>, task_id: String) -> Result<(), String> {
+    if let Ok(slot) = state.pi_agent.lock() {
+        for client in slot.iter() {
+            let running = client.run_id();
+            let in_thread = running.as_deref() == Some(task_id.as_str())
+                || running
+                    .and_then(|id| state.agent_tasks.task(&id))
+                    .is_some_and(|task| task.parent_id.as_deref() == Some(task_id.as_str()));
+            if in_thread {
+                let _ = client.cancel();
+            }
+        }
+    }
+    state.agent_tasks.delete(&task_id);
+    Ok(())
+}
+
+/// Rename an agent thread (the title shown on the card and in the chat header).
+#[tauri::command]
+fn agent_rename(state: tauri::State<'_, AppState>, task_id: String, title: String) -> Result<(), String> {
+    state
+        .agent_tasks
+        .rename(&task_id, &title)
+        .map(|_| ())
+        .ok_or_else(|| "That agent no longer exists.".to_string())
+}
+
+fn agent_start_blocking(
+    app: &AppHandle,
+    state: &AppState,
+    request: AgentRunRequest,
+    parent_id: Option<String>,
+) -> Result<(), String> {
+    let settings = state.engine.settings();
+    if ps_agent::pi::install::is_installing() { return Err("Wait for Pi installation to finish.".into()); }
+    if !settings.agent.enabled {
+        return Err("Agent runs are off. Turn them on in Agentic workflows.".into());
+    }
+    let mut config = PiAgentConfig::from_settings(&settings.agent, &state.data_dir).map_err(|_| {
+        "The Pi CLI agent is not available. Install it from pi.dev or set its path in Preferences."
+            .to_string()
+    })?;
+    // Agents always get PowerShell, Bash and file edits (web search runs through PowerShell).
+    config.allow_writes = true;
+    let mut slot = state.pi_agent.lock().map_err(|e| e.to_string())?;
+    if ps_agent::pi::install::is_installing() { return Err("Wait for Pi installation to finish.".into()); }
+    // Finished runs release their client; up to MAX_PI_RUNS agents work at once.
+    for client in std::mem::take(&mut *slot) {
+        if client.is_running() {
+            slot.push(client);
+        } else {
+            client.shutdown();
+        }
+    }
+    if slot.len() >= MAX_PI_RUNS {
+        return Err(format!("{MAX_PI_RUNS} agents are already working. Wait for one to finish."));
+    }
+    let task = state
+        .agent_tasks
+        .begin_pi(
+            &request,
+            &config.pi,
+            request.model.clone().or_else(|| settings.agent.model.clone()),
+            config.allow_writes,
+            parent_id.clone(),
+        )
+        .map_err(|_| "The workflow could not be recorded.".to_string())?;
+    // The canonical task id becomes the runtime run id so events map 1:1.
+    let mut run_request = request.clone();
+    run_request.run_id = task.id.clone();
+    if let Some(root) = parent_id.as_deref() {
+        run_request.prompt = thread_prompt(&state.agent_tasks.tasks(200), root, &task.id, &request.prompt);
+    }
+    {
+        let handle = app.clone();
+        let tasks = Arc::clone(&state.agent_tasks);
+        let task_id = task.id.clone();
+        let client = PiAgentClient::spawn(config, move |event: &AgentEvent| {
+            let _ = tasks.apply_event(&task_id, event);
+            let _ = handle.emit("agent:event", event);
+        })
+        .map_err(|_| {
+            state.agent_tasks.mark_launch_failed(&task.id, "spawn_failed", "The Pi CLI agent could not be started.");
+            "The Pi CLI agent could not be started.".to_string()
+        })?;
+        slot.push(client);
+    }
+    return slot
+        .last()
+        .ok_or_else(|| "The Pi CLI agent is unavailable.".to_string())?
+        .send_run(&run_request)
+        .map_err(|err| {
+            state.agent_tasks.mark_launch_failed(&task.id, "run_failed", "The Pi workflow could not be started.");
+            match err {
+                ps_agent::AgentError::Busy => "A workflow is already running.".to_string(),
+                _ => "The Pi workflow could not be started.".to_string(),
+            }
+        });
+
+}
+
+#[tauri::command]
+fn agent_cancel(state: tauri::State<'_, AppState>, run_id: Option<String>) -> Result<(), String> {
+    let slot = state.pi_agent.lock().map_err(|error| error.to_string())?;
+    // No id cancels every run; an id cancels that run only.
+    let targets: Vec<&PiAgentClient> = slot
+        .iter()
+        .filter(|client| run_id.is_none() || client.run_id() == run_id)
+        .collect();
+    if run_id.is_some() && targets.is_empty() {
+        return Err("That Pi workflow is no longer running.".into());
+    }
+    for client in targets {
+        client.cancel().map_err(|error| error.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn agent_approve(_state: tauri::State<'_, AppState>, _response: AgentApprovalResponse) -> Result<(), String> {
+    Err("Pi currently runs with read-only tools. Per-tool approvals are unavailable.".into())
+}
+
+#[tauri::command]
+fn agent_stop(state: tauri::State<'_, AppState>) {
+    if let Ok(mut slot) = state.pi_agent.lock() {
+        for client in slot.drain(..) {
+            client.shutdown();
+        }
+    }
+
+}
+
+/// Capability-gated snapshot of the native integrations the island/settings
+/// cards render. Honest: unavailable features carry a reason, never fake state.
+fn map_capability(capability: &ps_windows::Capability) -> ps_ipc::ControlCapability {
+    ps_ipc::ControlCapability {
+        supported: capability.supported,
+        reason: capability.reason.clone(),
+        fallback_uri: capability.fallback_uri.clone(),
+    }
+}
+
+fn settings_page_from_id(page: &str) -> Option<ps_windows::SettingsPage> {
+    Some(match page {
+        "wifi" => ps_windows::SettingsPage::Wifi,
+        "bluetooth" => ps_windows::SettingsPage::Bluetooth,
+        "display" => ps_windows::SettingsPage::Display,
+        "sound" => ps_windows::SettingsPage::Sound,
+        "notifications" => ps_windows::SettingsPage::Notifications,
+        "airplane_mode" => ps_windows::SettingsPage::AirplaneMode,
+        "mobile_hotspot" => ps_windows::SettingsPage::MobileHotspot,
+        "night_light" => ps_windows::SettingsPage::NightLight,
+        "energy_saver" => ps_windows::SettingsPage::EnergySaver,
+        "project" => ps_windows::SettingsPage::Project,
+        "windows_update" => ps_windows::SettingsPage::WindowsUpdate,
+        "privacy_location" => ps_windows::SettingsPage::PrivacyLocation,
+        _ => return None,
+    })
+}
+
+/// Capability-gated snapshot of the native integrations the island/settings
+/// cards render. Honest: unavailable features carry a reason + allow-listed
+/// Windows settings fallback, never fake state.
+#[tauri::command]
+async fn get_controls_status(state: tauri::State<'_, AppState>) -> Result<ps_ipc::ControlsStatus, String> {
+    let data_dir = state.data_dir.clone();
+    run_native(move || build_controls_status(&data_dir)).await
+}
+
+fn media_info(session: ps_windows::MediaSession) -> ps_ipc::MediaSessionInfo {
+    ps_ipc::MediaSessionInfo {
+        title: session.title,
+        artist: session.artist,
+        album: session.album,
+        artwork_data_url: session.artwork_data_url,
+        playing: session.playing,
+        position_ms: session.position_ms,
+        duration_ms: session.duration_ms,
+        can_seek: session.can_seek,
+        can_shuffle: false,
+        shuffle: false,
+        can_repeat: false,
+        repeat: false,
+        app_id: session.app_id,
+    }
+}
+
+/// Windows' live notification feed merged with ProtonSearch's own stored
+/// notifications, newest first. System entries carry a "win:" id so dismissing
+/// one goes back to Windows; they are read through, never stored.
+fn notification_feed(db_path: &std::path::Path, limit: usize) -> Vec<ps_ipc::AppNotification> {
+    let mut items: Vec<ps_ipc::AppNotification> = ps_windows::system_notifications(limit)
+        .unwrap_or_default()
+        .into_iter()
+        .map(|entry| ps_ipc::AppNotification {
+            id: format!("win:{}", entry.id),
+            title: entry.title,
+            body: entry.body,
+            source: if entry.app.is_empty() {
+                "Windows".to_string()
+            } else {
+                entry.app
+            },
+            created_at: entry.created_ms,
+            read: false,
+        })
+        .collect();
+    items.extend(
+        ps_sources::notifications::list(db_path, limit, false)
+            .into_iter()
+            .map(|entry| ps_ipc::AppNotification {
+                id: entry.id.to_string(),
+                title: entry.title,
+                body: entry.body,
+                source: entry.source,
+                created_at: entry.timestamp_ms,
+                read: entry.read,
+            }),
+    );
+    items.sort_by(|a, b| b.created_at.cmp(&a.created_at));
+    items.truncate(limit);
+    items
+}
+
+/// Light poll for the Media card: only the media session, not the whole
+/// controls probe (Wi-Fi, Bluetooth, brightness) that get_controls_status runs.
+#[tauri::command]
+async fn get_media_session() -> Result<Option<ps_ipc::MediaSessionInfo>, String> {
+    run_blocking(|| {
+        ps_windows::media_session()
+            .map(|session| session.map(media_info))
+            .map_err(|error| format!("{error:#}"))
+    })
+    .await?
+}
+
+fn build_controls_status(data_dir: &std::path::Path) -> ps_ipc::ControlsStatus {
+    // probes are bounded internally; one probe supplies both the capability
+    // matrix and the live state (probing twice doubles the IPC latency).
+    let native = ps_windows::controls_status();
+    let caps = native.capabilities.clone();
+    let outputs = ps_windows::list_audio_outputs().unwrap_or_default();
+    let default_output = ps_windows::default_audio_output().ok();
+    let audio = ps_windows::audio_state().ok();
+    let media = ps_windows::media_session();
+    let notification_items = notification_feed(&data_dir.join("index.db"), 20);
+    let notification_unread = notification_items.iter().filter(|item| !item.read).count() as u64;
+    let brightness_monitors = native
+        .brightness
+        .as_ref()
+        .map(|state| {
+            state
+                .monitors
+                .iter()
+                .map(|monitor| ps_ipc::BrightnessMonitorInfo {
+                    index: monitor.index,
+                    name: monitor.name.clone(),
+                    current: monitor.current,
+                    minimum: monitor.minimum,
+                    maximum: monitor.maximum,
+                    method: match monitor.method {
+                        ps_windows::BrightnessMethod::Dxva2 => ps_ipc::BrightnessMethod::Dxva2,
+                        ps_windows::BrightnessMethod::DdcCi => ps_ipc::BrightnessMethod::DdcCi,
+                    },
+                })
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let brightness_percent = brightness_monitors.first().map(|monitor| monitor.current);
+    let wifi_state = native.wifi.as_ref();
+    let bluetooth_state = native.bluetooth.as_ref();
+    ps_ipc::ControlsStatus {
+        media_capability: match &media {
+            Ok(_) => ps_ipc::ControlCapability::supported(),
+            Err(error) => ps_ipc::ControlCapability::unsupported(&format!("{error:#}")),
+        },
+        media: media.ok().flatten().map(media_info),
+        audio_outputs: outputs
+            .into_iter()
+            .map(|device| ps_ipc::AudioDeviceInfo {
+                id: device.id,
+                name: device.name,
+                is_default: device.is_default,
+            })
+            .collect(),
+        default_audio_id: default_output.map(|device| device.id),
+        volume_percent: audio.map(|state| (state.volume * 100.0).round().clamp(0.0, 100.0) as u8),
+        muted: audio.map(|state| state.muted),
+        brightness_capability: map_capability(&caps.brightness),
+        brightness_percent,
+        brightness_monitors,
+        wifi: map_capability(&caps.wifi),
+        wifi_enabled: wifi_state.map(|state| state.radio.enabled),
+        wifi_networks: wifi_state
+            .map(|state| {
+                state
+                    .networks
+                    .iter()
+                    .map(|network| ps_ipc::WifiNetworkInfo {
+                        ssid: network.ssid.clone(),
+                        signal: network.signal,
+                        security: network.security.clone(),
+                        connected: network.connected,
+                        has_profile: network.has_profile,
+                        connectable: network.connectable,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        wifi_error: wifi_state.and_then(|state| state.error.clone()),
+        bluetooth: map_capability(&caps.bluetooth),
+        bluetooth_enabled: bluetooth_state.map(|state| state.radio.enabled),
+        bluetooth_devices: bluetooth_state
+            .map(|state| {
+                state
+                    .devices
+                    .iter()
+                    .map(|device| ps_ipc::BluetoothDeviceInfo {
+                        id: device.id.clone(),
+                        name: device.name.clone(),
+                        connected: device.connected,
+                        paired: device.paired,
+                    })
+                    .collect()
+            })
+            .unwrap_or_default(),
+        bluetooth_error: bluetooth_state.and_then(|state| state.error.clone()),
+        airplane_mode: map_capability(&caps.airplane_mode),
+        night_light: map_capability(&caps.night_light),
+        energy_saver: map_capability(&caps.energy_saver),
+        notifications: map_capability(&caps.local_notifications),
+        toast_capability: map_capability(&caps.toast_notifications),
+        notification_unread,
+        notification_items,
+    }
+}
+
+#[tauri::command]
+async fn control_set_wifi(enabled: bool) -> Result<(), String> {
+    // Off the native-controls lock (as control_set_audio_output): radio changes are already
+    // serialised by the WinRT radio worker, so a toggle must not wait for the status probe.
+    run_blocking(move || ps_windows::set_wifi_radio(enabled).map_err(|error| format!("{error:#}"))).await?
+}
+
+#[tauri::command]
+async fn control_set_bluetooth(enabled: bool) -> Result<(), String> {
+    run_blocking(move || ps_windows::set_bluetooth_radio(enabled).map_err(|error| format!("{error:#}"))).await?
+}
+
+#[tauri::command]
+async fn control_connect_wifi(ssid: String) -> Result<(), String> {
+    run_native(move || match ps_windows::connect_wifi(&ssid) {
+        Ok(outcome) if outcome.connected => Ok(()),
+        Ok(outcome) => Err(outcome.message),
+        Err(error) => Err(format!("{error:#}")),
+    })
+    .await?
+}
+
+/// Natural P.AI voice: MP3 (base64) from Azure Speech (see tts.rs).
+#[tauri::command]
+async fn tts_speak(state: tauri::State<'_, AppState>, text: String, voice: String) -> Result<String, String> {
+    let data_dir = state.data_dir.clone();
+    run_blocking(move || tts::synthesize(&data_dir, &text, &voice)).await?
+}
+
+#[tauri::command]
+fn plugins_list(state: tauri::State<'_, AppState>) -> Vec<plugins::PluginInfo> {
+    plugins::list(&state.data_dir)
+}
+
+#[tauri::command]
+fn plugin_source(state: tauri::State<'_, AppState>, id: String, file: String) -> Result<String, String> {
+    plugins::source(&state.data_dir, &id, &file)
+}
+
+/// Serves a plugin's card page at http://pscard.localhost/<id>/<file>. It gets its own
+/// strict policy: inline script and style only, no network, no other origins. The island
+/// shows it in an iframe sandboxed without same-origin, so it can't reach the app.
+fn plugin_card_response(app: &AppHandle, path: &str) -> tauri::http::Response<Vec<u8>> {
+    let mut parts = path.trim_start_matches('/').splitn(2, '/');
+    let (id, file) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    let page = if file.ends_with(".html") {
+        app.try_state::<AppState>().ok_or_else(|| "starting".to_string()).and_then(|state| plugins::source(&state.data_dir, id, file))
+    } else {
+        Err("not a card".to_string())
+    };
+    match page {
+        Ok(html) => tauri::http::Response::builder()
+            .header("Content-Type", "text/html; charset=utf-8")
+            .header(
+                "Content-Security-Policy",
+                "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:",
+            )
+            .body(html.into_bytes())
+            .unwrap(),
+        Err(error) => tauri::http::Response::builder().status(404).body(error.into_bytes()).unwrap(),
+    }
+}
+
+/// Every window reloads its plugins on plugins:changed.
+fn plugins_changed(app: &AppHandle, result: Result<Vec<plugins::PluginInfo>, String>) -> Result<Vec<plugins::PluginInfo>, String> {
+    if result.is_ok() {
+        let _ = app.emit("plugins:changed", ());
+    }
+    result
+}
+
+#[tauri::command]
+fn plugin_set_enabled(app: AppHandle, state: tauri::State<'_, AppState>, id: String, enabled: bool) -> Result<Vec<plugins::PluginInfo>, String> {
+    plugins_changed(&app, plugins::set_enabled(&state.data_dir, &id, enabled))
+}
+
+#[tauri::command]
+fn plugin_set_config(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+    id: String,
+    values: std::collections::BTreeMap<String, serde_json::Value>,
+) -> Result<Vec<plugins::PluginInfo>, String> {
+    plugins_changed(&app, plugins::set_config(&state.data_dir, &id, values))
+}
+
+/// Installs or updates a plugin from a folder the user picked.
+#[tauri::command]
+fn plugin_install(app: AppHandle, state: tauri::State<'_, AppState>, folder: String) -> Result<Vec<plugins::PluginInfo>, String> {
+    usage::track("plugin_install");
+    plugins_changed(&app, plugins::install(&state.data_dir, Path::new(&folder)))
+}
+
+#[tauri::command]
+async fn plugin_store_list(state: tauri::State<'_, AppState>) -> Result<Vec<plugin_store::Listing>, String> {
+    let data_dir = state.data_dir.clone();
+    run_blocking(move || plugin_store::list(&data_dir)).await?
+}
+
+#[tauri::command]
+async fn plugin_store_install(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+    id: String,
+    approval: String,
+) -> Result<Vec<plugins::PluginInfo>, String> {
+    usage::track("plugin_store_install");
+    let data_dir = state.data_dir.clone();
+    let result = run_blocking(move || plugin_store::install(&data_dir, &id, &approval)).await?;
+    plugins_changed(&app, result)
+}
+
+#[tauri::command]
+fn plugin_uninstall(app: AppHandle, state: tauri::State<'_, AppState>, id: String) -> Result<Vec<plugins::PluginInfo>, String> {
+    usage::track("plugin_uninstall");
+    plugins_changed(&app, plugins::uninstall(&state.data_dir, &id))
+}
+
+#[tauri::command]
+async fn update_check() -> Result<updater::UpdateCheck, String> {
+    run_blocking(|| updater::check(env!("CARGO_PKG_VERSION"))).await?
+}
+
+/// Downloads and verifies the newest stable installer (progress on update:progress),
+/// starts it and closes ProtonSearch so the installer can replace the app files.
+#[tauri::command]
+async fn update_install(app: AppHandle, version: String) -> Result<(), String> {
+    let progress_app = app.clone();
+    let installer = run_blocking(move || {
+        updater::download(env!("CARGO_PKG_VERSION"), &version, |progress| {
+            let _ = progress_app.emit("update:progress", progress);
+        })
+    })
+    .await??;
+    std::process::Command::new(&installer)
+        .spawn()
+        .map_err(|_| "The installer couldn't start. Run it from the releases page instead.".to_string())?;
+    let _ = app.emit("update:installing", ());
+    let exit_app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(600));
+        exit_app.exit(0);
+    });
+    Ok(())
+}
+
+/// Optional automatic check (Settings > General > Updates): once a minute after start,
+/// the Dynamic Island pops up with each new stable version (Update / Later), never
+/// twice for the same one. A Windows notification only if the island can't open.
+fn auto_update_check(app: AppHandle, engine: Arc<Engine>, data_dir: PathBuf) {
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(60));
+        if !engine.settings().auto_update_check {
+            return;
+        }
+        let Ok(updater::UpdateCheck { update: Some(update), .. }) = updater::check(env!("CARGO_PKG_VERSION")) else {
+            return;
+        };
+        let marker = data_dir.join("update-notified.txt");
+        if std::fs::read_to_string(&marker).ok().as_deref() == Some(update.version.as_str()) {
+            return;
+        }
+        let shown = ensure_island_window(&app)
+            .ok()
+            .zip(serde_json::to_value(&update).ok())
+            .map(|(win, update)| win.emit("pai:island", serde_json::json!({ "do": "update", "update": update })).is_ok())
+            .unwrap_or(false);
+        if !shown {
+            let _ = ps_windows::show_toast(
+                "ProtonSearch update",
+                &format!("Version {} is available. Open Settings > General to install it.", update.version),
+            );
+        }
+        let _ = std::fs::write(marker, &update.version);
+    });
+}
+
+#[tauri::command]
+fn calendar_status(state: tauri::State<'_, AppState>) -> calendar::CalendarStatus {
+    calendar::status(&state.data_dir)
+}
+
+/// Opens Google sign-in in the browser and waits for it (up to 5 minutes).
+#[tauri::command]
+async fn calendar_connect(state: tauri::State<'_, AppState>) -> Result<calendar::CalendarStatus, String> {
+    let (engine, data_dir) = (state.engine.clone(), state.data_dir.clone());
+    run_blocking(move || {
+        calendar::connect(&data_dir, |url| {
+            let outcome = engine.execute_action(ActionSpec::OpenUrl { url: url.to_string() });
+            if outcome.ok { Ok(()) } else { Err("Couldn't open the browser for Google sign-in.".into()) }
+        })
+    })
+    .await?
+}
+
+#[tauri::command]
+async fn calendar_disconnect(state: tauri::State<'_, AppState>) -> Result<calendar::CalendarStatus, String> {
+    let data_dir = state.data_dir.clone();
+    run_blocking(move || calendar::disconnect(&data_dir)).await
+}
+
+#[tauri::command]
+async fn calendar_events(
+    state: tauri::State<'_, AppState>,
+    time_min: String,
+    time_max: String,
+) -> Result<Vec<calendar::CalendarEvent>, String> {
+    let data_dir = state.data_dir.clone();
+    run_blocking(move || calendar::events(&data_dir, &time_min, &time_max)).await?
+}
+
+#[tauri::command]
+async fn calendar_add(state: tauri::State<'_, AppState>, event: calendar::NewEvent) -> Result<calendar::CalendarEvent, String> {
+    let data_dir = state.data_dir.clone();
+    usage::track("calendar_event_add");
+    run_blocking(move || calendar::add(&data_dir, &event)).await?
+}
+
+#[tauri::command]
+async fn calendar_delete(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    let data_dir = state.data_dir.clone();
+    run_blocking(move || calendar::delete(&data_dir, &id)).await?
+}
+
+#[tauri::command]
+fn tts_status(state: tauri::State<'_, AppState>) -> tts::VoiceStatus {
+    tts::status(&state.data_dir)
+}
+
+#[tauri::command]
+fn tts_key_save(state: tauri::State<'_, AppState>, region: String, key: String) -> Result<tts::VoiceStatus, String> {
+    tts::save(&state.data_dir, &region, &key)
+}
+
+/// Opens any Windows Settings page by its ms-settings name (P.AI), e.g. "display", "colors".
+#[tauri::command]
+fn system_open_settings_uri(page: String) -> Result<(), String> {
+    let page = page.trim().trim_start_matches("ms-settings:").to_ascii_lowercase();
+    if page.is_empty() || page.len() > 64 || !page.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Err("Unknown settings page.".into());
+    }
+    std::process::Command::new("explorer.exe")
+        .arg(format!("ms-settings:{page}"))
+        .spawn()
+        .map(|_| ())
+        .map_err(|_| "Couldn't open Windows settings.".into())
+}
+
+/// Turns Windows dark mode on or off for apps and the system (Settings > Colors).
+#[tauri::command]
+async fn system_set_dark_mode(on: bool) -> Result<(), String> {
+    run_blocking(move || {
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            let light = if on { "0" } else { "1" };
+            for name in ["AppsUseLightTheme", "SystemUsesLightTheme"] {
+                let status = std::process::Command::new("reg")
+                    .args([
+                        "add",
+                        r"HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize",
+                        "/v",
+                        name,
+                        "/t",
+                        "REG_DWORD",
+                        "/d",
+                        light,
+                        "/f",
+                    ])
+                    .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+                    .status()
+                    .map_err(|_| "Couldn't change the Windows theme.".to_string())?;
+                if !status.success() {
+                    return Err("Couldn't change the Windows theme.".to_string());
+                }
+            }
+            // Tell open windows and the taskbar to repaint in the new theme.
+            unsafe {
+                use windows::core::w;
+                use windows::Win32::Foundation::{LPARAM, WPARAM};
+                use windows::Win32::UI::WindowsAndMessaging::{SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_SETTINGCHANGE};
+                let _ = SendMessageTimeoutW(
+                    HWND_BROADCAST,
+                    WM_SETTINGCHANGE,
+                    WPARAM(0),
+                    LPARAM(w!("ImmersiveColorSet").as_ptr() as isize),
+                    SMTO_ABORTIFHUNG,
+                    1000,
+                    None,
+                );
+            }
+        }
+        Ok(())
+    })
+    .await?
+}
+
+/// Changes the primary display resolution to a mode the display supports.
+#[tauri::command]
+async fn system_set_resolution(width: u32, height: u32) -> Result<(), String> {
+    run_blocking(move || {
+        #[cfg(windows)]
+        unsafe {
+            use windows::core::PCWSTR;
+            use windows::Win32::Graphics::Gdi::{
+                ChangeDisplaySettingsW, EnumDisplaySettingsW, CDS_UPDATEREGISTRY, DEVMODEW, DISP_CHANGE_SUCCESSFUL,
+                DM_PELSHEIGHT, DM_PELSWIDTH, ENUM_CURRENT_SETTINGS, ENUM_DISPLAY_SETTINGS_MODE,
+            };
+            let mut supported = false;
+            let mut mode = DEVMODEW { dmSize: std::mem::size_of::<DEVMODEW>() as u16, ..Default::default() };
+            let mut index = 0;
+            while EnumDisplaySettingsW(PCWSTR::null(), ENUM_DISPLAY_SETTINGS_MODE(index), &mut mode).as_bool() {
+                if mode.dmPelsWidth == width && mode.dmPelsHeight == height {
+                    supported = true;
+                    break;
+                }
+                index += 1;
+            }
+            if !supported {
+                return Err(format!("This display doesn't support {width}×{height}."));
+            }
+            let mut current = DEVMODEW { dmSize: std::mem::size_of::<DEVMODEW>() as u16, ..Default::default() };
+            if !EnumDisplaySettingsW(PCWSTR::null(), ENUM_CURRENT_SETTINGS, &mut current).as_bool() {
+                return Err("Couldn't read the display settings.".into());
+            }
+            current.dmPelsWidth = width;
+            current.dmPelsHeight = height;
+            current.dmFields = DM_PELSWIDTH | DM_PELSHEIGHT;
+            if ChangeDisplaySettingsW(Some(&current), CDS_UPDATEREGISTRY) != DISP_CHANGE_SUCCESSFUL {
+                return Err("Windows refused that resolution.".into());
+            }
+        }
+        Ok(())
+    })
+    .await?
+}
+
+#[tauri::command]
+async fn control_open_settings(page: String) -> Result<(), String> {
+    let page = settings_page_from_id(&page).ok_or_else(|| "Unknown settings page.".to_string())?;
+    run_blocking(move || {
+        ps_windows::open_settings_page(page).map_err(|_| "Couldn't open Windows settings.".to_string())
+    })
+    .await?
+}
+
+#[tauri::command]
+async fn control_set_volume(percent: u8) -> Result<(), String> {
+    run_blocking(move || {
+        ps_windows::set_audio_volume((percent.min(100) as f32) / 100.0)
+            .map_err(|_| "Couldn't change the system volume.".to_string())
+    })
+    .await?
+}
+
+#[tauri::command]
+async fn control_set_muted(muted: bool) -> Result<(), String> {
+    run_blocking(move || {
+        ps_windows::set_audio_mute(muted).map_err(|_| "Couldn't change the system mute state.".to_string())
+    })
+    .await?
+}
+
+#[tauri::command]
+async fn control_set_brightness(percent: u8) -> Result<(), String> {
+    run_native(move || {
+        ps_windows::set_brightness(percent.min(100))
+            .map_err(|_| "Couldn't change the display brightness on this monitor.".to_string())
+    })
+    .await?
+}
+
+#[tauri::command]
+async fn control_set_audio_output(device_id: String) -> Result<(), String> {
+    // Off the native-controls lock: a switch must not queue behind the whole
+    // Quick Settings probe that get_controls_status holds that lock for.
+    run_blocking(move || {
+        ps_windows::set_audio_output(&device_id)
+            .map_err(|_| "Couldn't switch the audio output device.".to_string())
+    })
+    .await?
+}
+
+#[tauri::command]
+async fn control_media(action: ps_ipc::MediaAction, position_ms: Option<u64>) -> Result<(), String> {
+    let command = match action {
+        ps_ipc::MediaAction::Play => ps_windows::MediaCommand::Play,
+        ps_ipc::MediaAction::Pause => ps_windows::MediaCommand::Pause,
+        ps_ipc::MediaAction::PlayPause => ps_windows::MediaCommand::PlayPause,
+        ps_ipc::MediaAction::Next => ps_windows::MediaCommand::Next,
+        ps_ipc::MediaAction::Previous => ps_windows::MediaCommand::Previous,
+        ps_ipc::MediaAction::Seek => ps_windows::MediaCommand::Seek(
+            position_ms.ok_or_else(|| "Seeking needs a position.".to_string())?,
+        ),
+        ps_ipc::MediaAction::Shuffle | ps_ipc::MediaAction::Repeat => {
+            return Err("Shuffle and repeat can't be changed from here.".to_string());
+        }
+    };
+    run_blocking(move || ps_windows::media_command(command).map_err(|error| format!("{error:#}"))).await?
+}
+
+/// Newest commits on one local branch of a repository, for the Git card's branch picker.
+#[tauri::command]
+async fn git_branch_commits(repo: String, branch: String) -> Result<Vec<ps_ipc::SearchResult>, String> {
+    run_blocking(move || ps_sources::git::branch_commits(std::path::Path::new(&repo), &branch))
+        .await?
+        .map(|entries| entries.iter().map(ps_core::engine::git_result).collect())
+        .map_err(|error| format!("{error:#}"))
+}
+
+/// Pin or unpin one clipboard history item (`clip:<row id>`). The island and
+/// launcher refresh through the same event a new capture raises.
+#[tauri::command]
+async fn clipboard_set_pinned(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+    id: String,
+    pinned: bool,
+) -> Result<(), String> {
+    let row: i64 = id
+        .strip_prefix("clip:")
+        .and_then(|row| row.parse().ok())
+        .ok_or_else(|| "Unknown clipboard item.".to_string())?;
+    let db_path = state.data_dir.join("index.db");
+    run_blocking(move || ps_sources::clipboard::set_pinned(&db_path, row, pinned))
+        .await?
+        .map_err(|error| error.to_string())?;
+    let _ = app.emit("clipboard:change", ());
+    Ok(())
+}
+
+#[tauri::command]
+async fn show_local_toast(
+    state: tauri::State<'_, AppState>,
+    title: String,
+    body: String,
+) -> Result<(), String> {
+    let data_dir = state.data_dir.clone();
+    run_blocking(move || {
+        let db_path = data_dir.join("index.db");
+        ps_sources::notifications::add_and_maybe_toast(&db_path, &title, &body, "ProtonSearch", "local")
+            .map(|_| ())
+            .map_err(|_| "Couldn't store the notification.".to_string())
+    })
+    .await?
+}
+
+#[tauri::command]
+async fn notifications_list(
+    state: tauri::State<'_, AppState>,
+) -> Result<Vec<ps_ipc::AppNotification>, String> {
+    let data_dir = state.data_dir.clone();
+    run_blocking(move || notification_feed(&data_dir.join("index.db"), 50)).await
+}
+
+#[tauri::command]
+async fn notifications_dismiss(
+    state: tauri::State<'_, AppState>,
+    notification_id: String,
+) -> Result<(), String> {
+    if let Some(system_id) = notification_id.strip_prefix("win:") {
+        let id: u32 = system_id
+            .parse()
+            .map_err(|_| "Unknown notification.".to_string())?;
+        return run_blocking(move || {
+            ps_windows::dismiss_system_notification(id)
+                .map_err(|_| "Windows couldn't dismiss that notification.".to_string())
+        })
+        .await?;
+    }
+    let id: i64 = notification_id
+        .parse()
+        .map_err(|_| "Unknown notification.".to_string())?;
+    let data_dir = state.data_dir.clone();
+    run_blocking(move || {
+        let db_path = data_dir.join("index.db");
+        let _ = ps_sources::notifications::dismiss(&db_path, id);
+    })
+    .await
+}
+
+#[tauri::command]
+async fn notifications_clear(state: tauri::State<'_, AppState>) -> Result<(), String> {
+    let data_dir = state.data_dir.clone();
+    run_blocking(move || {
+        let db_path = data_dir.join("index.db");
+        let _ = ps_sources::notifications::clear(&db_path);
+        let _ = ps_windows::clear_system_notifications();
+    })
+    .await
+}
+
+#[tauri::command]
+async fn get_preview(
+    state: tauri::State<'_, AppState>,
+    req: ps_ipc::PreviewRequest,
+) -> Result<ps_ipc::PreviewPayload, String> {
+    let permit = PreviewPermit::try_acquire()?;
+    let engine = state.engine.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _permit = permit;
+        engine.preview(&req)
+    })
+    .await
+    .map_err(|e| format!("Preview task failed: {e}"))
+}
+const MAX_CONCURRENT_PREVIEWS: usize = 2;
+static ACTIVE_PREVIEWS: AtomicUsize = AtomicUsize::new(0);
+struct PreviewPermit;
+impl PreviewPermit {
+    fn try_acquire() -> Result<Self, String> {
+        let mut active = ACTIVE_PREVIEWS.load(Ordering::Acquire);
+        loop {
+            if active >= MAX_CONCURRENT_PREVIEWS {
+                return Err(
+                    "Preview capacity is busy; wait for a preview to finish and try again.".to_string(),
+                );
+            }
+            match ACTIVE_PREVIEWS.compare_exchange_weak(
+                active,
+                active + 1,
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            ) {
+                Ok(_) => return Ok(Self),
+                Err(current) => active = current,
+            }
+        }
+    }
+}
+impl Drop for PreviewPermit {
+    fn drop(&mut self) {
+        ACTIVE_PREVIEWS.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
+#[tauri::command]
+async fn todos_import(state: tauri::State<'_, AppState>, items: Vec<ps_core::todo::TodoItem>, source: String) -> Result<(), String> {
+    let path = state.data_dir.join("index.db");
+    run_blocking(move || ps_core::todo::TodoStore::open(&path)?.import(&items, &source))
+        .await?
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn todos_list(state: tauri::State<'_, AppState>) -> Result<Vec<ps_core::todo::TodoItem>, String> {
+    let path = state.data_dir.join("index.db");
+    run_blocking(move || ps_core::todo::TodoStore::open(&path)?.list())
+        .await?
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn todos_save(app: AppHandle, state: tauri::State<'_, AppState>, item: ps_core::todo::TodoItem) -> Result<(), String> {
+    let path = state.data_dir.join("index.db");
+    run_blocking(move || ps_core::todo::TodoStore::open(&path)?.save(&item))
+        .await?
+        .map_err(|error| error.to_string())?;
+    let _ = app.emit("todos:changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+async fn todos_delete(app: AppHandle, state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    let path = state.data_dir.join("index.db");
+    run_blocking(move || ps_core::todo::TodoStore::open(&path)?.delete(&id))
+        .await?
+        .map_err(|error| error.to_string())?;
+    let _ = app.emit("todos:changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+async fn notes_list(state: tauri::State<'_, AppState>) -> Result<Vec<ps_core::note::NoteItem>, String> {
+    let path = state.data_dir.join("index.db");
+    run_blocking(move || ps_core::note::NoteStore::open(&path)?.list())
+        .await?
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+async fn notes_save(app: AppHandle, state: tauri::State<'_, AppState>, item: ps_core::note::NoteItem) -> Result<(), String> {
+    let path = state.data_dir.join("index.db");
+    run_blocking(move || ps_core::note::NoteStore::open(&path)?.save(&item))
+        .await?
+        .map_err(|error| error.to_string())?;
+    let _ = app.emit("notes:changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+async fn notes_delete(app: AppHandle, state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    let path = state.data_dir.join("index.db");
+    run_blocking(move || ps_core::note::NoteStore::open(&path)?.delete(&id))
+        .await?
+        .map_err(|error| error.to_string())?;
+    let _ = app.emit("notes:changed", ());
+    Ok(())
+}
+
+#[tauri::command]
+fn agent_tasks(state: tauri::State<'_, AppState>, limit: Option<usize>) -> Vec<ps_agent::AgentTask> {
+    state.agent_tasks.tasks(limit.unwrap_or(50).min(200))
+}
+
+#[tauri::command]
+fn agent_task_tree(state: tauri::State<'_, AppState>, limit: Option<usize>) -> Vec<ps_agent::AgentTaskNode> {
+    state.agent_tasks.tree(limit.unwrap_or(50).min(200))
+}
+
+#[tauri::command]
+fn agent_task(state: tauri::State<'_, AppState>, task_id: String) -> Option<ps_agent::AgentTask> {
+    state.agent_tasks.task(&task_id)
+}
+
+#[tauri::command]
+fn agent_permissions(
+    state: tauri::State<'_, AppState>,
+    task_id: String,
+) -> Option<ps_agent::AgentPermissionState> {
+    state.agent_tasks.permissions(&task_id)
+}
+
+#[tauri::command]
+fn agent_stop_all(state: tauri::State<'_, AppState>) -> Vec<ps_agent::AgentTask> {
+    let tasks = state.agent_tasks.stop_all("user stopped all");
+    if let Ok(mut slot) = state.pi_agent.lock() {
+        for client in slot.drain(..) {
+            client.shutdown();
+        }
+    }
+    tasks
+}
+
+#[tauri::command]
+fn agent_pause(state: tauri::State<'_, AppState>, task_id: String) -> Result<(), String> {
+    state.agent_tasks.pause(&task_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn agent_resume(state: tauri::State<'_, AppState>, task_id: String) -> Result<(), String> {
+    state.agent_tasks.resume(&task_id).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn list_monitors() -> Vec<MonitorInfo> {
+    monitors::enumerate()
+}
+
+#[tauri::command]
+async fn show_island(app: AppHandle) {
+    show_island_window(&app);
+}
+
+#[tauri::command]
+fn hide_island(app: AppHandle) {
+    hide_island_window(&app);
+}
+
+#[tauri::command]
+fn set_island_geometry(app: AppHandle, window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+    let width = width.clamp(240.0, 900.0);
+    let height = height.clamp(40.0, 760.0);
+    place_island(&app, &window, width, height);
+    Ok(())
+}
+
+#[tauri::command]
+fn app_info() -> serde_json::Value {
+    serde_json::json!({
+        "name": "ProtonSearch",
+        "version": env!("CARGO_PKG_VERSION"),
+        "protocol": ps_ipc::PROTOCOL_VERSION,
+        "dataSchema": ps_ipc::DATA_SCHEMA_VERSION,
+        "platform": std::env::consts::OS,
+        "arch": std::env::consts::ARCH,
+        "perfHooks": perf_hooks_enabled(),
+    })
+}
+
+/// Windows account name for the Home greeting, first letter capitalised.
+#[tauri::command]
+fn os_user_name() -> Option<String> {
+    let name = std::env::var("USERNAME").ok()?;
+    let mut chars = name.trim().chars();
+    let first = chars.next()?;
+    Some(first.to_uppercase().chain(chars).collect())
+}
+
+/// When main() began, for the startup-time stat.
+static PROCESS_START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
+/// Counts an allow-listed usage event from the UI (card opens, errors).
+#[tauri::command]
+fn usage_track(event: String) {
+    usage::track(&event);
+}
+
+fn main() {
+    let _ = PROCESS_START.set(std::time::Instant::now());
+    tauri::Builder::default()
+        .register_uri_scheme_protocol("pscard", |ctx, request| plugin_card_response(ctx.app_handle(), request.uri().path()))
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+dispatch_window_action(app, show_primary_launcher);
+        }))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, shortcut, event| {
+                    if event.state() == ShortcutState::Pressed {
+                        // The launcher's chord (or a startup fallback) wins; then P.AI, then quick note.
+                        let settings = app.state::<AppState>().engine.settings();
+                        let pressed = shortcut.id();
+                        let is = |accel: &str| {
+                            accel.parse::<tauri_plugin_global_shortcut::Shortcut>().map(|s| s.id() == pressed).unwrap_or(false)
+                        };
+                        let action: fn(&AppHandle) = if is(&settings.hotkey) {
+                            toggle_primary_launcher
+                        } else if is(&settings.pai_hotkey) {
+                            open_pai_voice
+                        } else if is(&settings.note_hotkey) {
+                            open_quick_note
+                        } else {
+                            toggle_primary_launcher
+                        };
+                        dispatch_window_action(app, action);
+                    }
+                })
+                .build(),
+        )
+        .setup(|app| {
+            let verbose = std::env::var_os("PROTONSEARCH_VERBOSE").is_some();
+            let step = |name: &str| {
+                if verbose {
+                    eprintln!("[setup] {name}");
+                }
+            };
+            step("engine: opening");
+            let data_dir = ps_core::paths::v2_data_dir();
+            // Clipboard history lasts one session: unpinned items are cleared at every start.
+            let _ = ps_sources::clipboard::clear_unpinned(&data_dir.join("index.db"));
+            let config = engine_config(data_dir.clone());
+            let engine = Arc::new(Engine::open(config).map_err(|e| format!("engine init: {e}"))?);
+            let clip_app = app.handle().clone();
+            engine.set_clipboard_change_callback(Arc::new(move || {
+                let _ = clip_app.emit("clipboard:change", ());
+            }));
+            let settings = engine.settings();
+            if settings.launcher.island.cards.iter().any(|c| c.id == ps_ipc::IslandCardId::Clipboard && c.enabled)
+                && !settings.privacy.clipboard_history
+            {
+                let mut privacy = settings.privacy;
+                privacy.clipboard_history = true;
+                let mut patch = ps_ipc::SettingsPatch::default();
+                patch.privacy = Some(privacy);
+                let _ = engine.update_settings(patch);
+            }
+            let agent_task_app = app.handle().clone();
+            let mut agent_redactions: Vec<String> = Vec::new();
+            for key in [
+                "OPENAI_API_KEY",
+                "ANTHROPIC_API_KEY",
+                "GEMINI_API_KEY",
+                "GOOGLE_API_KEY",
+                "OPENROUTER_API_KEY",
+                "DEEPSEEK_API_KEY",
+                "AZURE_OPENAI_API_KEY",
+                "XAI_API_KEY",
+                "GROQ_API_KEY",
+            ] {
+                if let Ok(value) = std::env::var(key) {
+                    if value.len() >= 8 {
+                        agent_redactions.push(value);
+                    }
+                }
+            }
+            let agent_tasks = Arc::new(
+                ps_agent::AgentTaskService::open(&data_dir, agent_redactions)
+                    .map_err(|e| format!("agent task store: {e}"))?
+                    .with_listener(Arc::new(move |task: &ps_agent::AgentTask| {
+                        let _ = agent_task_app.emit("agent:task", task);
+                    })),
+            );
+            auto_update_check(app.handle().clone(), engine.clone(), data_dir.clone());
+            usage::init(&data_dir);
+            usage::install_panic_hook();
+            let usage_engine = engine.clone();
+            usage::spawn_loop(move || usage_engine.settings().privacy.usage_stats);
+            app.manage(AppState {
+                engine: engine.clone(),
+                data_dir,
+                pi_agent: Mutex::new(Vec::new()),
+                agent_tasks,
+            });
+            if perf_hooks_enabled() {
+                start_ui_stall_probe(app.handle());
+            }
+
+            step("hotkey: registering");
+            let shortcut = app.state::<AppState>().engine.settings().hotkey;
+            let mut active_hotkey = shortcut.clone();
+            if let Err(err) = app.global_shortcut().register(shortcut.as_str()) {
+                eprintln!("[setup] global shortcut '{shortcut}' could not be registered: {err}");
+                let mut registered = false;
+                for fallback in HOTKEY_FALLBACKS {
+                    if app.global_shortcut().register(fallback).is_ok() {
+                        active_hotkey = fallback.to_string();
+                        registered = true;
+                        eprintln!("[setup] registered fallback global shortcut: {fallback}");
+                        break;
+                    }
+                }
+                if registered {
+                    let _ = ps_windows::show_toast(
+                        "ProtonSearch",
+                        &format!("'{shortcut}' is in use by another app (e.g. PowerToys). Press '{active_hotkey}' to search."),
+                    );
+                }
+            }
+
+            register_extra_hotkeys(app.handle(), &active_hotkey, &app.state::<AppState>().engine.settings());
+            step("tray: building");
+            if let Err(err) = build_tray(app.handle(), &active_hotkey) {
+                eprintln!("[setup] warning: could not create system tray icon: {err}");
+            }
+
+            step("windows: creating in background");
+            let window_app = app.handle().clone();
+            let first_run = !engine.settings().onboarding_complete;
+            sync_launch_at_login(engine.settings().launch_at_login);
+            // Started by Windows at sign-in: get the windows ready but show nothing.
+            let autostart = std::env::args().any(|arg| arg == AUTOSTART_ARG);
+            std::thread::spawn(move || {
+                if first_run || autostart {
+                    // Onboarding shows first; a sign-in start only prewarms the windows.
+                    if first_run {
+                        show_main_window(&window_app);
+                    }
+                    if let Err(err) = create_windows(&window_app) {
+                        eprintln!("[setup] failed to create launcher window: {err}");
+                    }
+                } else {
+                    show_primary_launcher(&window_app);
+                }
+            });
+            #[cfg(windows)]
+            trim_idle_memory_loop(app.handle().clone());
+            usage::startup(PROCESS_START.get().map(|t| t.elapsed().as_millis() as u64).unwrap_or(0));
+            step("setup: complete");
+
+            // Start scanners after windows exist so the launcher is usable while
+            // indexing warms up. Never blocks the UI thread.
+            let engine_for_bg = engine.clone();
+            std::thread::spawn(move || engine_for_bg.spawn_background());
+
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            search,
+            open_result,
+            confirm_native_action,
+            get_status,
+            get_settings,
+            update_settings,
+            get_activity,
+            get_onboarding,
+            complete_onboarding,
+            get_ocr_engines,
+            download_ocr_engine,
+            install_tesseract_ocr,
+            open_windows_language_settings,
+            pick_folder,
+            calendar_status,
+            update_check,
+            update_install,
+            plugins_list,
+            plugin_source,
+            plugin_set_enabled,
+            plugin_set_config,
+            plugin_install,
+            plugin_store_list,
+            plugin_store_install,
+            plugin_uninstall,
+            usage_track,
+            calendar_connect,
+            calendar_disconnect,
+            calendar_events,
+            calendar_add,
+            calendar_delete,
+            index_command,
+            set_launcher_geometry,
+            list_monitors,
+            show_island,
+            hide_island,
+            set_island_geometry,
+            hide_launcher,
+            launcher_hidden,
+            show_launcher,
+            show_main,
+            quit_app,
+            set_hotkey,
+            agent_status,
+            agent_models,
+            pi_install_status,
+            pi_install_plan,
+            pi_install,
+            pi_install_cancel,
+            pi_connect,
+            pi_providers,
+            pi_provider_save,
+            pi_endpoint_save,
+            pi_provider_remove,
+            agent_tasks,
+            agent_delete,
+            agent_rename,
+            todos_list,
+            todos_import,
+            todos_save,
+            todos_delete,
+            notes_list,
+            notes_save,
+            notes_delete,
+            agent_task_tree,
+            agent_task,
+            agent_permissions,
+            agent_stop_all,
+            agent_pause,
+            agent_resume,
+            agent_start,
+            agent_cancel,
+            agent_approve,
+            agent_stop,
+            perf_mark,
+            get_preview,
+            get_controls_status,
+            control_set_wifi,
+            control_set_bluetooth,
+            control_connect_wifi,
+            control_open_settings,
+            tts_speak,
+            tts_status,
+            tts_key_save,
+            system_open_settings_uri,
+            system_set_dark_mode,
+            system_set_resolution,
+            control_set_volume,
+            control_set_muted,
+            control_set_brightness,
+            control_set_audio_output,
+            control_media,
+            clipboard_set_pinned,
+            git_branch_commits,
+            get_media_session,
+            show_local_toast,
+            notifications_list,
+            notifications_dismiss,
+            notifications_clear,
+            app_info,
+            os_user_name,
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building ProtonSearch")
+        .run(|app_handle, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                if let Some(state) = app_handle.try_state::<AppState>() {
+                    if let Ok(mut slot) = state.pi_agent.lock() {
+                        for client in slot.drain(..) {
+                            client.shutdown();
+                        }
+                    }
+
+                }
+            }
+        });
+}
+
+#[cfg(test)]
+mod window_creation_regression_tests {
+    use super::*;
+    #[test]
+    fn same_chord_ignores_spelling_and_order() {
+        assert!(same_chord("Shift+Alt+Space", "Alt+Shift+Space"));
+        assert!(same_chord("alt+shift+space", "Alt+Shift+Space"));
+        assert!(!same_chord("Alt+Space", "Alt+Shift+Space"));
+    }
+    #[test]
+    fn default_settings_pass_validation_with_every_card() {
+        // Regression: a hard-coded "8 cards" check rejected every settings save once
+        // Weather and P.AI made it 10.
+        assert_eq!(validate_settings(&Settings::default()), Ok(()));
+    }
+
+    #[test]
+    fn lazy_window_creation_stays_off_sync_commands_and_ui_callbacks() {
+        let source = include_str!("main.rs");
+        for command in ["update_settings", "show_launcher", "show_main", "show_island"] {
+            assert!(source.contains(&format!("async fn {command}(")));
+        }
+        assert!(source.contains("dispatch_window_action(app, show_main_window)"));
+        assert!(source.contains("dispatch_window_action(app, show_primary_launcher)"));
+        assert!(source.contains("dispatch_window_action(tray.app_handle(), toggle_primary_launcher)"));
+        assert!(source.contains("dispatch_window_action(app, toggle_primary_launcher)"));
+    }
+
+    #[test]
+    fn startup_prewarms_off_setup_thread_and_prioritizes_onboarding() {
+        let source = include_str!("main.rs");
+        let worker = source
+            .split("let window_app = app.handle().clone();")
+            .nth(1)
+            .unwrap();
+        assert!(
+            worker.find("std::thread::spawn(move ||").unwrap()
+                < worker.find("create_windows(&window_app)").unwrap()
+        );
+        assert!(
+            worker.find("show_main_window(&window_app)").unwrap()
+                < worker.find("create_windows(&window_app)").unwrap()
+        );
+    }
+    #[test]
+    fn preview_permits_are_bounded_and_released_after_unwind() {
+        let permits: Vec<_> = (0..MAX_CONCURRENT_PREVIEWS)
+            .map(|_| PreviewPermit::try_acquire().unwrap())
+            .collect();
+        assert!(PreviewPermit::try_acquire().is_err());
+        drop(permits);
+        assert!(PreviewPermit::try_acquire().is_ok());
+
+        let panic_result = std::panic::catch_unwind(|| {
+            let _permit = PreviewPermit::try_acquire().unwrap();
+            panic!("simulated preview panic");
+        });
+        assert!(panic_result.is_err());
+        assert!(PreviewPermit::try_acquire().is_ok());
+    }
+}

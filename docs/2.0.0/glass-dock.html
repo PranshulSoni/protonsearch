@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Proton 2.0 · Adaptive widget dock</title>
+<link rel="stylesheet" href="unified-dock.css?v=interactive-5"/>
+<link rel="stylesheet" href="widget-polish.css?v=interactive-5"/>
+<script src="widget-library.js?v=interactive-5" defer></script>
+<script src="concept.js?v=interactive-5" defer></script>
+<script src="widget-runtime.js?v=interactive-6" defer></script>
+</head>
+<body>
+<div class="concept-caption"><a href="index.html" target="_top">PROTON / 2.0</a><span>Interactive concept · sample data · saved only in this browser</span><span id="menuClock" aria-hidden="true"></span></div>
+<main aria-label="Proton adaptive widget dock concept" class="dock-stage">
+<div aria-label="Dock profile" class="mode-switch" role="tablist">
+<button aria-selected="true" class="mode-btn active" data-mode="daily" role="tab" id="tab-daily" aria-controls="panel-daily">Daily</button>
+<button aria-selected="false" class="mode-btn" data-mode="founder" role="tab" id="tab-founder" aria-controls="panel-founder">Founder</button>
+<button aria-label="Customize dock" class="mode-btn mode-add" id="modeAdd" aria-controls="settingsPopover" aria-expanded="false">Customize</button>
+</div>
+<div class="settings-popover" id="settingsPopover" role="dialog" aria-label="Customize dock">
+<div class="manager-head">
+<div><strong>Customize dock</strong><p id="managerProfile">Daily profile</p></div>
+<button aria-label="Close widget manager" class="manager-close" id="managerClose" type="button"><span data-static-icon="close"></span></button>
+</div>
+<button class="edit-layout-btn" id="editLayoutButton" type="button"><span data-static-icon="apps"></span><b>Edit layout</b><small>Move widgets and resize their width</small></button>
+<div class="height-control">
+  <div class="height-control-head"><b>Dock height</b><output id="dockHeightValue" for="dockHeightRange">82 px</output></div>
+  <input aria-label="Dock height" id="dockHeightRange" min="76" max="142" step="2" type="range" value="82"/>
+  <div class="height-control-scale"><span>Compact</span><span>Tall</span></div>
+</div>
+<div class="appearance-control">
+  <div class="height-control-head"><b>Widget style</b><output id="appearanceValue">Capsules</output></div>
+  <div class="appearance-toggle" id="appearanceToggle">
+    <button type="button" data-appearance="capsules" class="active">Capsules</button>
+    <button type="button" data-appearance="lines">Lines</button>
+  </div>
+</div>
+
+<div class="manager-label">Weather &amp; services</div>
+<div class="service-widget-options" id="serviceWidgetOptions"></div>
+<div class="manager-label">Other widgets</div>
+<div class="widget-options" id="widgetOptions"></div>
+<details class="custom-widget-builder" id="customWidgetBuilder">
+<summary>Add custom widget</summary>
+<form id="customWidgetForm">
+<label>Label<input id="customLabel" name="label" required maxlength="40" placeholder="Reading goal" autocomplete="off"/></label>
+<label>Value<input id="customValue" name="value" required maxlength="32" placeholder="12 / 20" autocomplete="off"/></label>
+<label>Detail<input id="customDetail" name="detail" maxlength="80" placeholder="Books this year" autocomplete="off"/></label>
+<button type="submit">Create metric widget</button>
+<p id="customWidgetStatus" role="status">Add your own text metric. Up to 12 custom widgets.</p>
+</form></details>
+<div class="gallery-title">Widgets gallery</div>
+<div class="widget-gallery" id="widgetGallery"></div>
+<div class="manager-actions">
+<button id="showAllWidgets" type="button">Show all</button>
+<button id="resetLayout" type="button">Reset layout</button>
+</div>
+<p class="manager-note">Each profile keeps its own widgets, order, width, and dock height. The dock width always fits the visible widgets.</p>
+</div>
+<div class="layout-toolbar" id="layoutToolbar" aria-label="Widget layout editor">
+  <div class="layout-selection"><small>Selected widget</small><b id="selectedWidgetName">Select a widget</b><span id="selectedWidgetSize">Click any card, then use the controls</span></div>
+  <div class="layout-group" data-needs-selection><button type="button" data-editor-action="left" title="Move left" aria-label="Move left"><span data-static-icon="previous"></span></button><button type="button" data-editor-action="right" title="Move right" aria-label="Move right"><span data-static-icon="next"></span></button></div>
+  <div class="layout-group" data-needs-selection><button type="button" data-editor-action="narrow" title="Reduce widget width" aria-label="Reduce widget width">W-</button><button type="button" data-editor-action="wide" title="Increase widget width" aria-label="Increase widget width">W+</button></div>
+  <div class="layout-group"><button type="button" data-dock-action="shorter" title="Reduce dock height" aria-label="Reduce dock height">H-</button><button type="button" data-dock-action="taller" title="Increase dock height" aria-label="Increase dock height">H+</button></div>
+  <div class="layout-group"><button type="button" class="danger" data-needs-selection data-editor-action="hide">Hide</button><button type="button" id="manageWidgets">Widgets</button></div>
+  <button type="button" class="layout-button primary" id="doneEditing">Done</button>
+</div>
+<nav aria-label="Dock" class="dock-shell">
+<div class="dock-track" id="dockTrack">
+<section class="dock-panel daily-panel active" data-panel="daily" role="tabpanel" id="panel-daily" aria-labelledby="tab-daily">
+<!-- Widget library composes this profile before the layout editor initializes. -->
+</section>
+<section class="dock-panel founder-panel" data-panel="founder" role="tabpanel" id="panel-founder" aria-labelledby="tab-founder">
+<!-- Widget library composes this profile before the layout editor initializes. -->
+</section>
+</div>
+</nav>
+</main>
+
+</body>
+</html>

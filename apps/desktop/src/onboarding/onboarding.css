@@ -1,0 +1,505 @@
+/* First-run onboarding: one centred card, a six-step progress bar, and steps
+   that slide in from the direction of travel so Back and Continue read as
+   movement. Colours, type and motion from tokens.css; every duration is 0 ms
+   under reduced motion. */
+
+.onboarding-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  padding: 24px;
+  background: var(--ps-ground);
+  overflow-y: auto;
+}
+
+.onboard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-7);
+  width: min(100%, 640px);
+  min-height: min(560px, calc(100vh - 48px));
+  padding: var(--space-7) var(--space-8) var(--space-6);
+  border: var(--ps-border) solid var(--ps-line);
+  border-radius: var(--ps-radius-window);
+  background: var(--ps-surface);
+  /* The only raised surface on this screen (L6 elevation, REVIEW_1 §8.2). */
+  box-shadow:
+    0 2px 6px rgba(36, 60, 43, 0.08),
+    0 8px 16px rgba(36, 60, 43, 0.06);
+}
+
+:root[data-theme="dark"] .onboard {
+  box-shadow:
+    0 2px 6px rgba(0, 0, 0, 0.3),
+    0 8px 16px rgba(0, 0, 0, 0.28);
+}
+
+/* Progress: one segment per step; done and current segments fill left to right. */
+.onboard-progress {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.onboard-progress li {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+  color: var(--ps-ink-3);
+  font-size: var(--ps-text-meta);
+  line-height: var(--ps-leading-meta);
+}
+
+.onboard-progress .is-current {
+  color: var(--ps-ink);
+  font-weight: var(--ps-fw-semibold);
+}
+
+.onboard-progress-bar {
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--ps-radius-full);
+  background: var(--ps-progress-track);
+}
+
+.onboard-progress-bar::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--ps-progress-fill);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--ps-dur-progress) var(--ps-ease-out);
+}
+
+.is-done > .onboard-progress-bar::after,
+.is-current > .onboard-progress-bar::after {
+  transform: scaleX(1);
+}
+
+/* Twelve steps don't fit as labels: bars only, one caption below, labels kept for screen readers. */
+.onboard-progress-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.onboard-progress-caption {
+  margin: calc(var(--space-5) * -1) 0 0;
+  color: var(--ps-ink-3);
+  font-size: var(--ps-text-meta);
+}
+
+.onboard-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.onboard-step {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  animation: onboard-in var(--ps-dur-progress) var(--ps-ease-out) both;
+}
+
+.onboard-step[data-dir="back"] {
+  animation-name: onboard-in-back;
+}
+
+@keyframes onboard-in {
+  from {
+    opacity: 0;
+    transform: translateX(24px);
+  }
+}
+
+@keyframes onboard-in-back {
+  from {
+    opacity: 0;
+    transform: translateX(-24px);
+  }
+}
+
+.onboard-step > .segmented {
+  align-self: flex-start;
+}
+
+/* Welcome and done are moments, not forms: centred in the card. */
+.onboard-step.is-hero {
+  align-items: center;
+  margin-block: auto;
+  text-align: center;
+}
+
+.onboard-step.is-hero .onboard-lead {
+  margin-inline: auto;
+}
+
+.onboard-step h1 {
+  margin: 0;
+  color: var(--ps-ink);
+  font-size: var(--ps-text-h1-setup);
+  font-weight: var(--ps-fw-semibold);
+  letter-spacing: -0.03em;
+  line-height: var(--ps-leading-setup);
+}
+
+.onboard-lead {
+  max-width: 480px;
+  margin: var(--space-2) 0 0;
+  color: var(--ps-ink-2);
+  font-size: var(--ps-text-lead);
+  line-height: var(--ps-leading-lead);
+}
+
+.onboard-lead .kbd {
+  font-size: var(--ps-text-small);
+}
+
+.onboard-note {
+  margin: 0;
+  color: var(--ps-ink-2);
+  font-size: var(--ps-text-small);
+  line-height: var(--ps-leading-small);
+}
+
+.onboard-input {
+  width: min(100%, 360px);
+  height: 40px;
+  padding: 0 var(--space-3);
+  border: var(--ps-border) solid var(--ps-control-border);
+  border-radius: var(--ps-radius-field);
+  background: var(--ps-surface-raised);
+  color: var(--ps-ink);
+  font: inherit;
+  font-size: var(--ps-text-body);
+}
+
+.onboard-input::placeholder {
+  color: var(--ps-ink-3);
+}
+
+/* Stand-in desktop for the island preview: a flat wallpaper and the top of one
+   window, so the glass tint has something to show through. Fixed colours: the
+   desktop behind the real island does not follow the app theme. */
+.onboard-preview {
+  position: relative;
+  height: 120px;
+  overflow: hidden;
+  border-radius: var(--ps-radius-row);
+  background: #6d8494;
+}
+
+.onboard-preview::before {
+  content: "";
+  position: absolute;
+  top: 40px;
+  left: 14%;
+  width: 44%;
+  height: 120px;
+  border-radius: 8px 8px 0 0;
+  background: #eef1f3;
+}
+
+/* Same colours as the real island (island.css): solid #000 / #f3f5f7; glass tint
+   rgba(10,12,16, .08 + .52g) dark and rgba(255,255,255, .06 + .40g) light. No
+   blur: the island window is transparent, so it has no backdrop to blur either. */
+.onboard-pill {
+  position: absolute;
+  top: 20px;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 220px;
+  height: 40px;
+  padding: 0 14px;
+  border: 1px solid #222224;
+  border-top-color: #333336;
+  border-radius: var(--ps-radius-full);
+  background-color: #000000;
+  color: #f6f7f8;
+  font-size: var(--ps-text-small);
+  transform: translateX(-50%);
+  transition:
+    background-color var(--ps-dur-base) var(--ps-ease-standard),
+    border-color var(--ps-dur-base) var(--ps-ease-standard),
+    color var(--ps-dur-base) var(--ps-ease-standard);
+}
+
+.onboard-pill-hint {
+  color: #9ba3ae;
+}
+
+.onboard-preview[data-look="light"] .onboard-pill {
+  border-color: #d2d9e0;
+  background-color: #f3f5f7;
+  color: #15191e;
+}
+
+.onboard-preview[data-look="light"] .onboard-pill-hint {
+  color: #4b555f;
+}
+
+.onboard-pill.is-glass {
+  border-color: rgba(255, 255, 255, 0.22);
+  border-top-color: rgba(255, 255, 255, 0.34);
+  background-color: rgba(10, 12, 16, calc(0.08 + var(--glass) * 0.52));
+  background-image: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.12),
+    rgba(255, 255, 255, 0.02) 42%,
+    rgba(255, 255, 255, 0.06)
+  );
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.5),
+    inset -1px -1px 0 rgba(255, 255, 255, 0.12);
+}
+
+.onboard-preview[data-look="light"] .onboard-pill.is-glass {
+  border-color: rgba(20, 28, 36, 0.16);
+  border-top-color: rgba(20, 28, 36, 0.22);
+  background-color: rgba(255, 255, 255, calc(0.06 + var(--glass) * 0.4));
+  background-image: none;
+  box-shadow:
+    inset 1px 1px 0 rgba(255, 255, 255, 0.6),
+    inset -1px -1px 0 rgba(20, 28, 36, 0.06);
+}
+
+.onboard-rows {
+  display: flex;
+  flex-direction: column;
+}
+
+.onboard-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: 48px;
+  border-top: var(--ps-border) solid var(--ps-line-soft);
+  color: var(--ps-ink);
+  font-size: var(--ps-text-body);
+}
+
+.onboard-row:first-child {
+  border-top: 0;
+}
+
+.onboard-range {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ps-ink-3);
+  font-size: var(--ps-text-meta);
+}
+
+.onboard-range input {
+  width: 160px;
+  accent-color: var(--ps-accent);
+}
+
+/* Larger caps: the saved combo is what this step is about. */
+.onboard-shortcut .kbd {
+  min-width: 36px;
+  padding: 7px 10px;
+  border-bottom-width: 2px;
+  border-radius: var(--ps-radius-control);
+  font-size: var(--ps-text-body);
+}
+
+.onboard-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: auto;
+  padding-top: var(--space-5);
+}
+
+.onboard-nav .btn-primary {
+  margin-left: auto;
+}
+
+@media (max-width: 560px) {
+  .onboard {
+    gap: var(--space-6);
+    padding: var(--space-6) var(--space-5) var(--space-5);
+  }
+
+  .onboard-range input {
+    width: 110px;
+  }
+}
+
+@media (max-height: 600px) {
+  .onboarding-stage {
+    align-items: flex-start;
+    padding: 14px;
+  }
+
+  .onboard {
+    gap: var(--space-5);
+    padding-top: var(--space-5);
+  }
+}
+
+/* Onboarding → app crossfade (View Transition API); --ps-dur-panel = 160 ms. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: var(--ps-dur-panel);
+  animation-timing-function: var(--ps-ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 0ms;
+  }
+}
+
+:root[data-motion="reduced"]::view-transition-old(root),
+:root[data-motion="reduced"]::view-transition-new(root) {
+  animation-duration: 0ms;
+}
+
+@media (forced-colors: active) {
+  .onboard-progress-bar {
+    border: 1px solid CanvasText;
+  }
+
+  .onboard-progress-bar::after {
+    background: Highlight;
+  }
+}
+
+/* Search depth: two choice cards. */
+.onboard-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+}
+
+.onboard-choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4);
+  border: var(--ps-border) solid var(--ps-line);
+  border-radius: var(--ps-radius-row);
+  background: transparent;
+  color: var(--ps-ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.onboard-choice span {
+  color: var(--ps-ink-2);
+  font-size: var(--ps-text-small);
+  line-height: var(--ps-leading-small);
+}
+
+.onboard-choice.is-checked {
+  border-color: var(--ps-accent);
+  box-shadow: inset 0 0 0 1px var(--ps-accent);
+}
+
+/* Rows with a second line of explanation. */
+.onboard-row small {
+  display: block;
+  color: var(--ps-ink-3);
+  font-size: var(--ps-text-meta);
+}
+
+/* Folders: checkbox, name and path, per-folder mode. */
+.onboard-folder-list,
+.onboard-excluded,
+.onboard-demo-results,
+.onboard-tips {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.onboard-folder {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: var(--ps-border) solid var(--ps-line-soft);
+}
+
+.onboard-folder-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.onboard-folder-name span {
+  overflow: hidden;
+  color: var(--ps-ink-3);
+  font-size: var(--ps-text-meta);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.onboard-folder-actions {
+  display: flex;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.onboard-excluded li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--ps-ink-2);
+  font-size: var(--ps-text-small);
+}
+
+/* Try it: live results and tips. */
+.onboard-demo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  align-items: flex-start;
+}
+
+.onboard-demo-results {
+  width: 100%;
+}
+
+.onboard-demo-results li {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-2) 0;
+  border-top: var(--ps-border) solid var(--ps-line-soft);
+}
+
+.onboard-demo-results span {
+  color: var(--ps-ink-3);
+  font-size: var(--ps-text-meta);
+}
+
+.onboard-tips li {
+  margin-top: var(--space-1);
+  color: var(--ps-ink-2);
+  font-size: var(--ps-text-small);
+}
+
+@media (max-width: 560px) {
+  .onboard-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

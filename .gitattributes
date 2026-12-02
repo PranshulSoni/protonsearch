@@ -1,2 +1,7 @@
 *.onnx filter=lfs diff=lfs merge=lfs -text
 *.bin filter=lfs diff=lfs merge=lfs -text
+# PDF xref tables hold byte offsets; CRLF conversion corrupts them.
+*.pdf binary
+
+# Plugin Store packages are served byte for byte from main and checked by SHA-256.
+plugin-store/packages/*.psplugin.json -text

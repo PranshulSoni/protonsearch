@@ -1,0 +1,260 @@
+// The only module allowed to talk to the Tauri shell (or the browser mock).
+import { invoke } from "@tauri-apps/api/core";
+import type {
+  SearchResult,
+  ActionSpec,
+  AgentApprovalResponse,
+  AgentModel,
+  AgentRunRequest,
+  AgentStatus,
+  PiInstallStatus,
+  PiInstallPlan,
+  PiProvider,
+  AgentTask,
+  AgentTaskNode,
+  AgentPermissionState,
+  ControlsStatus,
+  MediaSessionInfo,
+  MonitorInfo,
+  PreviewPayload,
+  ActivityItem,
+  ActivityQuery,
+  AppInfo,
+  EngineStatus,
+  IndexCommand,
+  OcrEngine,
+  OcrEngineDetails,
+  OnboardingInput,
+  OnboardingState,
+  NativeCommand,
+  OpenOutcome,
+  SearchRequest,
+  SearchResponse,
+  Settings,
+  SettingsPatch,
+  CalendarEvent,
+  CalendarStatus,
+  NewCalendarEvent,
+  PluginInfo,
+  PluginStoreListing,
+  UpdateCheckResult,
+} from "./types";
+
+export function isTauriRuntime(): boolean {
+  return typeof window !== "undefined" && "__TAURI_INTERNALS__" in (window as unknown as Record<string, unknown>);
+}
+
+/** Which global shortcut set_hotkey changes. */
+export type HotkeyKind = "launcher" | "pai" | "note";
+
+type Bridge = {
+  search(req: SearchRequest): Promise<SearchResponse>;
+  openResult(action: ActionSpec): Promise<OpenOutcome>;
+  getStatus(): Promise<EngineStatus>;
+  getSettings(): Promise<Settings>;
+  updateSettings(patch: SettingsPatch): Promise<Settings>;
+  setHotkey(hotkey: string, kind?: HotkeyKind): Promise<Settings>;
+  confirmNativeAction(command: NativeCommand): Promise<OpenOutcome>;
+  agentStatus(): Promise<AgentStatus>;
+  agentModels(): Promise<AgentModel[]>;
+  piInstallStatus(refresh?: boolean): Promise<PiInstallStatus>;
+  piInstallPlan(): Promise<PiInstallPlan>;
+  piInstall(version: string, confirmed: boolean): Promise<void>;
+  piInstallCancel(): Promise<void>;
+  piConnect(): Promise<void>;
+  piProviders(): Promise<PiProvider[]>;
+  piProviderSave(provider: string, apiKey: string): Promise<PiProvider[]>;
+  piEndpointSave(name: string, baseUrl: string, apiKey: string, models: string[]): Promise<PiProvider[]>;
+  piProviderRemove(provider: string): Promise<PiProvider[]>;
+  listMonitors(): Promise<MonitorInfo[]>;
+  showIsland(): Promise<void>;
+  hideIsland(): Promise<void>;
+  setIslandGeometry(width: number, height: number): Promise<void>;
+  perfMark(label: string, epochMs: number): Promise<void>;
+  agentStart(request: AgentRunRequest, parentId?: string | null): Promise<void>;
+  agentDelete(taskId: string): Promise<void>;
+  agentRename(taskId: string, title: string): Promise<void>;
+  agentCancel(runId?: string | null): Promise<void>;
+  agentApprove(response: AgentApprovalResponse): Promise<void>;
+  agentStop(): Promise<void>;
+  agentTasks(limit?: number): Promise<AgentTask[]>;
+  agentTaskTree(limit?: number): Promise<AgentTaskNode[]>;
+  agentTask(taskId: string): Promise<AgentTask | null>;
+  agentPermissions(taskId: string): Promise<AgentPermissionState | null>;
+  agentStopAll(): Promise<AgentTask[]>;
+  agentPause(taskId: string): Promise<void>;
+  agentResume(taskId: string): Promise<void>;
+  getActivity(query?: ActivityQuery): Promise<ActivityItem[]>;
+  getOnboarding(): Promise<OnboardingState>;
+  completeOnboarding(input: OnboardingInput): Promise<Settings>;
+  getOcrEngines(): Promise<OcrEngineDetails[]>;
+  downloadOcrEngine(engine: OcrEngine): Promise<Settings>;
+  installTesseractOcr(): Promise<Settings>;
+  openWindowsLanguageSettings(): Promise<void>;
+  /** Native folder picker; null when cancelled. */
+  pickFolder(): Promise<string | null>;
+  indexCommand(command: IndexCommand): Promise<void>;
+  setLauncherGeometry(height: number, preview: boolean): Promise<void>;
+  getPreview(resultId: string, maxChars?: number): Promise<PreviewPayload>;
+  getControlsStatus(): Promise<ControlsStatus>;
+  setVolume(percent: number): Promise<void>;
+  setMuted(muted: boolean): Promise<void>;
+  setBrightness(percent: number): Promise<void>;
+  setAudioOutput(deviceId: string): Promise<void>;
+  setWifi(enabled: boolean): Promise<void>;
+  setBluetooth(enabled: boolean): Promise<void>;
+  connectWifi(ssid: string): Promise<void>;
+  openSettings(page: string): Promise<void>;
+  /** Any Windows Settings page by its ms-settings name, e.g. "display" or "colors". */
+  openSettingsUri(page: string): Promise<void>;
+  setDarkMode(on: boolean): Promise<void>;
+  /** MP3 (base64) of `text` in an Azure neural voice; fails when no key is set up. */
+  ttsSpeak(text: string, voice: string): Promise<string>;
+  pluginsList(): Promise<PluginInfo[]>;
+  pluginSource(id: string, file: string): Promise<string>;
+  pluginSetEnabled(id: string, enabled: boolean): Promise<PluginInfo[]>;
+  pluginSetConfig(id: string, values: Record<string, unknown>): Promise<PluginInfo[]>;
+  /** Installs or updates a plugin from a folder holding its manifest.json. */
+  pluginInstall(folder: string): Promise<PluginInfo[]>;
+  pluginStoreList(): Promise<PluginStoreListing[]>;
+  pluginStoreInstall(id: string, approval: string): Promise<PluginInfo[]>;
+  pluginUninstall(id: string): Promise<PluginInfo[]>;
+  /** Newest stable release from GitHub, when newer than this build. */
+  updateCheck(): Promise<UpdateCheckResult>;
+  /** Downloads, verifies and starts the installer for that version; the app then closes. */
+  updateInstall(version: string): Promise<void>;
+  calendarStatus(): Promise<CalendarStatus>;
+  /** Opens Google sign-in in the browser; resolves once it finishes (up to 5 minutes). */
+  calendarConnect(): Promise<CalendarStatus>;
+  calendarDisconnect(): Promise<CalendarStatus>;
+  calendarEvents(timeMin: string, timeMax: string): Promise<CalendarEvent[]>;
+  calendarAdd(event: NewCalendarEvent): Promise<CalendarEvent>;
+  calendarDelete(id: string): Promise<void>;
+  /** Counts an allow-listed usage event (e.g. "card_open:notes"); others are ignored. */
+  usageTrack(event: string): Promise<void>;
+  ttsStatus(): Promise<{ configured: boolean; region: string | null }>;
+  ttsKeySave(region: string, key: string): Promise<{ configured: boolean; region: string | null }>;
+  setResolution(width: number, height: number): Promise<void>;
+  /** `positionMs` is the target of a "seek". */
+  mediaCommand(action: string, positionMs?: number): Promise<void>;
+  setClipboardPinned(id: string, pinned: boolean): Promise<void>;
+  gitBranchCommits(repo: string, branch: string): Promise<SearchResult[]>;
+  getMediaSession(): Promise<MediaSessionInfo | null>;
+  showLocalToast(title: string, body: string): Promise<void>;
+  notificationsDismiss(notificationId: string): Promise<void>;
+  notificationsClear(): Promise<void>;
+  hideLauncher(): Promise<void>;
+  showLauncher(): Promise<void>;
+  showMain(): Promise<void>;
+  quitApp(): Promise<void>;
+  appInfo(): Promise<AppInfo>;
+  osUserName(): Promise<string | null>;
+};
+
+const tauriBridge: Bridge = {
+  search: (req) => invoke<SearchResponse>("search", { req }),
+  openResult: (action) => invoke<OpenOutcome>("open_result", { action }),
+  getStatus: () => invoke<EngineStatus>("get_status"),
+  getSettings: () => invoke<Settings>("get_settings"),
+  updateSettings: (patch) => invoke<Settings>("update_settings", { patch }),
+  setHotkey: (hotkey, kind) => invoke<Settings>("set_hotkey", { hotkey, kind: kind ?? null }),
+  confirmNativeAction: (command) => invoke<OpenOutcome>("confirm_native_action", { command }),
+  agentStatus: () => invoke<AgentStatus>("agent_status"),
+  agentModels: () => invoke<AgentModel[]>("agent_models"),
+  listMonitors: () => invoke<MonitorInfo[]>("list_monitors"),
+  showIsland: () => invoke<void>("show_island"),
+  hideIsland: () => invoke<void>("hide_island"),
+  setIslandGeometry: (width, height) => invoke<void>("set_island_geometry", { width, height }),
+  getPreview: (resultId, maxChars) =>
+    invoke<PreviewPayload>("get_preview", {
+      req: { resultId, maxChars: maxChars ?? null },
+    }),
+  getControlsStatus: () => invoke<ControlsStatus>("get_controls_status"),
+  setVolume: (percent) => invoke<void>("control_set_volume", { percent }),
+  setMuted: (muted) => invoke<void>("control_set_muted", { muted }),
+  setBrightness: (percent) => invoke<void>("control_set_brightness", { percent }),
+  setAudioOutput: (deviceId) => invoke<void>("control_set_audio_output", { deviceId }),
+  setWifi: (enabled) => invoke<void>("control_set_wifi", { enabled }),
+  setBluetooth: (enabled) => invoke<void>("control_set_bluetooth", { enabled }),
+  connectWifi: (ssid) => invoke<void>("control_connect_wifi", { ssid }),
+  openSettings: (page) => invoke<void>("control_open_settings", { page }),
+  openSettingsUri: (page) => invoke<void>("system_open_settings_uri", { page }),
+  setDarkMode: (on) => invoke<void>("system_set_dark_mode", { on }),
+  ttsSpeak: (text, voice) => invoke<string>("tts_speak", { text, voice }),
+  pluginsList: () => invoke<PluginInfo[]>("plugins_list"),
+  pluginSource: (id, file) => invoke<string>("plugin_source", { id, file }),
+  pluginSetEnabled: (id, enabled) => invoke<PluginInfo[]>("plugin_set_enabled", { id, enabled }),
+  pluginSetConfig: (id, values) => invoke<PluginInfo[]>("plugin_set_config", { id, values }),
+  pluginInstall: (folder) => invoke<PluginInfo[]>("plugin_install", { folder }),
+  pluginStoreList: () => invoke<PluginStoreListing[]>("plugin_store_list"),
+  pluginStoreInstall: (id, approval) => invoke<PluginInfo[]>("plugin_store_install", { id, approval }),
+  pluginUninstall: (id) => invoke<PluginInfo[]>("plugin_uninstall", { id }),
+  updateCheck: () => invoke<UpdateCheckResult>("update_check"),
+  updateInstall: (version) => invoke<void>("update_install", { version }),
+  calendarStatus: () => invoke<CalendarStatus>("calendar_status"),
+  calendarConnect: () => invoke<CalendarStatus>("calendar_connect"),
+  calendarDisconnect: () => invoke<CalendarStatus>("calendar_disconnect"),
+  calendarEvents: (timeMin, timeMax) => invoke<CalendarEvent[]>("calendar_events", { timeMin, timeMax }),
+  calendarAdd: (event) => invoke<CalendarEvent>("calendar_add", { event }),
+  calendarDelete: (id) => invoke<void>("calendar_delete", { id }),
+  usageTrack: (event) => invoke<void>("usage_track", { event }),
+  ttsStatus: () => invoke("tts_status"),
+  ttsKeySave: (region, key) => invoke("tts_key_save", { region, key }),
+  setResolution: (width, height) => invoke<void>("system_set_resolution", { width, height }),
+  mediaCommand: (action, positionMs) =>
+    invoke<void>("control_media", { action, positionMs: positionMs ?? null }),
+  setClipboardPinned: (id, pinned) => invoke<void>("clipboard_set_pinned", { id, pinned }),
+  gitBranchCommits: (repo, branch) => invoke<SearchResult[]>("git_branch_commits", { repo, branch }),
+  getMediaSession: () => invoke<MediaSessionInfo | null>("get_media_session"),
+  showLocalToast: (title, body) => invoke<void>("show_local_toast", { title, body }),
+  notificationsDismiss: (notificationId) =>
+    invoke<void>("notifications_dismiss", { notificationId }),
+  notificationsClear: () => invoke<void>("notifications_clear"),
+  perfMark: (label, epochMs) => invoke<void>("perf_mark", { label, epochMs }),
+  piInstallStatus: (refresh = false) => invoke<PiInstallStatus>("pi_install_status", { refresh }),
+  piInstallPlan: () => invoke<PiInstallPlan>("pi_install_plan"),
+  piInstall: (version, confirmed) => invoke<void>("pi_install", { version, confirmed }),
+  piInstallCancel: () => invoke<void>("pi_install_cancel"),
+  piConnect: () => invoke<void>("pi_connect"),
+  piProviders: () => invoke<PiProvider[]>("pi_providers"),
+  piProviderSave: (provider, apiKey) => invoke<PiProvider[]>("pi_provider_save", { provider, apiKey }),
+  piEndpointSave: (name, baseUrl, apiKey, models) =>
+    invoke<PiProvider[]>("pi_endpoint_save", { name, baseUrl, apiKey, models }),
+  piProviderRemove: (provider) => invoke<PiProvider[]>("pi_provider_remove", { provider }),
+  agentStart: (request, parentId) => invoke<void>("agent_start", { request, parentId: parentId ?? null }),
+  agentDelete: (taskId) => invoke<void>("agent_delete", { taskId }),
+  agentRename: (taskId, title) => invoke<void>("agent_rename", { taskId, title }),
+  agentCancel: (runId) => invoke<void>("agent_cancel", { runId: runId ?? null }),
+  agentApprove: (response) => invoke<void>("agent_approve", { response }),
+  agentStop: () => invoke<void>("agent_stop"),
+  agentTasks: (limit) => invoke<AgentTask[]>("agent_tasks", { limit: limit ?? null }),
+  agentTaskTree: (limit) => invoke<AgentTaskNode[]>("agent_task_tree", { limit: limit ?? null }),
+  agentTask: (taskId) => invoke<AgentTask | null>("agent_task", { taskId }),
+  agentPermissions: (taskId) => invoke<AgentPermissionState | null>("agent_permissions", { taskId }),
+  agentStopAll: () => invoke<AgentTask[]>("agent_stop_all"),
+  agentPause: (taskId) => invoke<void>("agent_pause", { taskId }),
+  agentResume: (taskId) => invoke<void>("agent_resume", { taskId }),
+  getActivity: (query) => invoke<ActivityItem[]>("get_activity", { query: query ?? null }),
+  getOnboarding: () => invoke<OnboardingState>("get_onboarding"),
+  completeOnboarding: (input) => invoke<Settings>("complete_onboarding", { input }),
+  getOcrEngines: () => invoke<OcrEngineDetails[]>("get_ocr_engines"),
+  downloadOcrEngine: (engine) => invoke<Settings>("download_ocr_engine", { engine }),
+  installTesseractOcr: () => invoke<Settings>("install_tesseract_ocr"),
+  openWindowsLanguageSettings: () => invoke<void>("open_windows_language_settings"),
+  pickFolder: () => invoke<string | null>("pick_folder"),
+  indexCommand: (command) => invoke<void>("index_command", { command }),
+  setLauncherGeometry: (height, preview) =>
+    invoke<void>("set_launcher_geometry", { height, preview }),
+  hideLauncher: () => invoke<void>("hide_launcher"),
+  showLauncher: () => invoke<void>("show_launcher"),
+  showMain: () => invoke<void>("show_main"),
+  quitApp: () => invoke<void>("quit_app"),
+  appInfo: () => invoke<AppInfo>("app_info"),
+  osUserName: () => invoke<string | null>("os_user_name"),
+};
+
+export const api: Bridge = isTauriRuntime()
+  ? tauriBridge
+  : (await import("./mock")).mockBridge;
+
+export { invoke };

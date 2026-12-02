@@ -1,0 +1,9 @@
+{
+  "id": "color-converter",
+  "name": "Color Converter",
+  "version": "1.0.0",
+  "description": "Type a color like \"#ff8800\", \"rgb(255, 136, 0)\" or \"hsl(32, 100%, 50%)\" to see it in the other formats; Enter copies one.",
+  "author": "ProtonSearch",
+  "apiVersion": 1,
+  "main": "main.js"
+}

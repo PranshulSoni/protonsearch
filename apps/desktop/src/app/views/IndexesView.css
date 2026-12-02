@@ -1,0 +1,39 @@
+/* Search & Indexing page. Panels, rows, switches and callouts come from ui.css and
+   desktop.css; only the parts unique to this page live here. */
+
+.indexes-engines {
+  margin-top: var(--space-5);
+}
+
+.indexes-disclosure {
+  margin-top: var(--space-3);
+}
+
+.indexes-disclosure summary {
+  cursor: pointer;
+  color: var(--ps-ink);
+  font-size: var(--ps-text-small);
+  font-weight: var(--ps-fw-semibold);
+}
+
+.indexes-disclosure-body {
+  margin-top: var(--space-2);
+  color: var(--ps-ink-2);
+  font-size: var(--ps-text-meta);
+  line-height: 1.55;
+}
+
+.indexes-disclosure-body p {
+  margin: 0;
+}
+
+.indexes-disclosure-body p + p {
+  margin-top: var(--space-1);
+}
+
+/* Equal-width mode options so every location row lines up. */
+.root-row .segmented {
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}

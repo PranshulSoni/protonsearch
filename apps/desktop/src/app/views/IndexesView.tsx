@@ -1,0 +1,693 @@
+// Search & indexes route: locations, per-root depth, index status, exclusions,
+// and storage diagnostics. Mutations are real Settings patches and
+// index commands; the UI never invents progress or counts.
+
+import { useCallback, useRef, useState } from "react";
+import { useApp } from "../../App";
+import { api } from "../../bridge/api";
+import type {
+  IndexCommand,
+  IndexingSettings,
+  RootMode,
+  RootStatus,
+} from "../../bridge/types";
+import { formatNumber } from "../../lib/format";
+import {
+  indexCountText,
+  indexHealth,
+  relativeTime,
+  rootStatusText,
+  stateLabel,
+  summarizeWarnings,
+} from "../describe";
+import {
+  removeRoot,
+  rootDisplayName,
+  samePath,
+  setRootMode,
+  validateExcludedPath,
+  validateRootPath,
+} from "../roots";
+import { SECTION_EYEBROWS } from "../sections";
+import { OcrEngineSelector } from "../OcrEngineSelector";
+import "./IndexesView.css";
+import {
+  Callout,
+  Dot,
+  EmptyState,
+  Icon,
+  Panel,
+  RouteHeading,
+  StateNotice,
+  SavedStamp,
+  SegmentedControl,
+  Switch,
+  useSavedStamp,
+  IndexProgress,
+  isIndexBusy,
+} from "../ui";
+
+type RebuildCommand = Extract<IndexCommand, "rebuild" | "rebuild_content" | "rebuild_ocr">;
+
+// Two indexing modes. A location saved as "content" (documents only, from the older
+// three-way choice) is shown as Filenames + OCR until it is chosen again; see the note in the row.
+const MODE_OPTIONS: { value: RootMode; label: string }[] = [
+  { value: "names_only", label: "Filenames" },
+  { value: "content_and_ocr", label: "Filenames + OCR" },
+];
+
+function modeOf(mode: RootMode): RootMode {
+  return mode === "names_only" ? "names_only" : "content_and_ocr";
+}
+
+const REBUILD: Record<RebuildCommand, { label: string; confirm: string }> = {
+  rebuild: {
+    label: "Rebuild index…",
+    confirm:
+      "Rebuild the index? Search stays available while filenames are re-scanned. This can take a few minutes and uses more CPU.",
+  },
+  rebuild_content: {
+    label: "Rebuild document OCR…",
+    confirm:
+      "Rebuild document OCR? Document text is read again in the background and search stays available.",
+  },
+  rebuild_ocr: {
+    label: "Rebuild image OCR…",
+    confirm:
+      "Rebuild image OCR? Screenshots and images are read again in the background. This uses the most CPU.",
+  },
+};
+
+const HEALTHY_ROOT_STATES = new Set(["ready", "indexing", "starting", "paused", "off"]);
+
+function rootTone(root: RootStatus): "ok" | "busy" | "warn" | "error" {
+  if (root.state === "error" || root.errors > 0) return "error";
+  if (root.state === "ready") return "ok";
+  if (root.state === "paused") return "warn";
+  return "busy";
+}
+
+export default function IndexesView() {
+  const { settings, status, updateSettings, indexCommand, refreshStatus } = useApp();
+  const { savedKey, markSaved } = useSavedStamp();
+  const [actionError, setActionError] = useState<{
+    title: string;
+    body: string;
+    retry?: () => void;
+  } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [rootError, setRootError] = useState<string | null>(null);
+  const [excludedError, setExcludedError] = useState<string | null>(null);
+  const [removeTarget, setRemoveTarget] = useState<string | null>(null);
+  const [rebuildTarget, setRebuildTarget] = useState<RebuildCommand | null>(null);
+  const confirmTriggerRef = useRef<HTMLElement | null>(null);
+
+  const roots = settings.indexing.roots;
+  const excludedPaths = settings.indexing.excludedPaths;
+  const health = indexHealth(status);
+  const paused = settings.indexing.paused || status?.state === "paused";
+  const warningSummary = summarizeWarnings(status?.warnings ?? []);
+  const unavailableRoots = (status?.roots ?? []).filter(
+    (root) => root.enabled && !HEALTHY_ROOT_STATES.has(root.state),
+  );
+
+  const patchIndexing = useCallback(
+    async (patch: Partial<IndexingSettings>, stamp = "locations") => {
+      setActionError(null);
+      try {
+        await updateSettings({ indexing: { ...settings.indexing, ...patch } });
+        markSaved(stamp);
+      } catch {
+        setActionError({
+          title: "Couldn't save that change.",
+          body: "Your previous setting is still active.",
+          retry: () => void patchIndexing(patch, stamp),
+        });
+      }
+    },
+    [settings.indexing, updateSettings, markSaved],
+  );
+
+  const changeMode = (path: string, mode: RootMode) => {
+    void patchIndexing({ roots: setRootMode(roots, path, mode) });
+  };
+
+  // Native folder picker; null means the user cancelled.
+  const pickFolder = async (): Promise<string | null> => {
+    try {
+      return await api.pickFolder();
+    } catch {
+      setActionError({ title: "Couldn't open the folder picker.", body: "Nothing was changed." });
+      return null;
+    }
+  };
+
+  const addLocation = async () => {
+    const picked = await pickFolder();
+    if (picked === null) return;
+    const validation = validateRootPath(roots, picked);
+    if (!validation.ok) {
+      setRootError(validation.error ?? "Check the folder path.");
+      return;
+    }
+    setRootError(null);
+    await patchIndexing({
+      roots: [...roots, { path: validation.path, mode: "names_only", enabled: true }],
+    });
+  };
+
+  const rememberTrigger = () => {
+    confirmTriggerRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+  };
+
+  const closeRemoveConfirm = () => {
+    setRemoveTarget(null);
+    confirmTriggerRef.current?.focus();
+  };
+
+  const closeRebuildConfirm = () => {
+    setRebuildTarget(null);
+    confirmTriggerRef.current?.focus();
+  };
+
+  const confirmRemove = async () => {
+    if (!removeTarget) return;
+    setBusy("remove");
+    setActionError(null);
+    try {
+      await updateSettings({
+        indexing: { ...settings.indexing, roots: removeRoot(roots, removeTarget) },
+      });
+      markSaved("locations");
+    } catch {
+      setActionError({
+        title: "Couldn't save that change.",
+        body: "Your previous setting is still active.",
+        retry: () => void confirmRemove(),
+      });
+    } finally {
+      setBusy(null);
+      closeRemoveConfirm();
+    }
+  };
+
+  const addExclusion = async () => {
+    const picked = await pickFolder();
+    if (picked === null) return;
+    const validation = validateExcludedPath(excludedPaths, picked);
+    if (!validation.ok) {
+      setExcludedError(validation.error ?? "Check the folder path.");
+      return;
+    }
+    setExcludedError(null);
+    await patchIndexing({ excludedPaths: [...excludedPaths, validation.path] }, "exclusions");
+  };
+
+  const removeExclusion = (path: string) => {
+    void patchIndexing(
+      { excludedPaths: excludedPaths.filter((entry) => !samePath(entry, path)) },
+      "exclusions",
+    );
+  };
+
+  const togglePaused = async () => {
+    setBusy("pause");
+    setActionError(null);
+    setNotice(null);
+    try {
+      await indexCommand(paused ? "resume" : "pause");
+      await updateSettings({ indexing: { ...settings.indexing, paused: !paused } });
+      markSaved("status");
+    } catch {
+      setActionError({
+        title: "Couldn't reach the local engine.",
+        body: "Indexing state is unchanged.",
+        retry: () => void togglePaused(),
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const runRebuild = async () => {
+    if (!rebuildTarget) return;
+    setBusy(rebuildTarget);
+    setActionError(null);
+    setNotice(null);
+    try {
+      await indexCommand(rebuildTarget);
+      setNotice("Rebuild requested from the local engine.");
+      markSaved("status");
+    } catch {
+      setActionError({
+        title: "Couldn't start the rebuild.",
+        body: "Your existing index is unchanged.",
+      });
+    } finally {
+      setBusy(null);
+      closeRebuildConfirm();
+    }
+  };
+
+  const setContentEnabled = (next: boolean) => {
+    void patchIndexing({ contentEnabled: next }, "capabilities");
+  };
+
+  const setOcrEnabled = (next: boolean) => {
+    void patchIndexing({ ocrEnabled: next }, "capabilities");
+  };
+
+  return (
+    <div className="view">
+      <RouteHeading eyebrow={SECTION_EYEBROWS.indexes}>Search &amp; Indexing</RouteHeading>
+      <p className="page-lead">
+        Choose what ProtonSearch can find, without blocking the fast filename index.
+      </p>
+      {actionError ? (
+        <StateNotice
+          role="alert"
+          title={actionError.title}
+          body={actionError.body}
+          actionLabel={actionError.retry ? "Try again" : undefined}
+          onAction={actionError.retry}
+        />
+      ) : null}
+
+      <Panel
+        id="indexes-locations"
+        title="Locations"
+        hint="Filenames: names and paths only. Filenames + OCR: names, paths and the text inside documents and images."
+        actions={<SavedStamp show={savedKey === "locations"} />}
+      >
+        {roots.length === 0 ? (
+          <EmptyState
+            title="No locations yet."
+            body="Add a folder so ProtonSearch can find your files."
+            action={
+              <button type="button" className="btn" onClick={() => void addLocation()}>
+                Add location
+              </button>
+            }
+          />
+        ) : null}
+        <div className="config-list">
+          {roots.map((root) => {
+            const live = status?.roots.find((entry) => samePath(entry.path, root.path));
+            return (
+              <div className="config-row root-row" key={root.path}>
+                <div className="config-main">
+                  <div className="config-title">{rootDisplayName(root.path)}</div>
+                  <div className="config-path" title={root.path}>
+                    {root.path}
+                  </div>
+                  <div className="config-sub">
+                    {live ? (
+                      <>
+                        <Dot tone={rootTone(live)} />
+                        {rootStatusText(live)}
+                        {live.errors > 0 ? " · " + formatNumber(live.errors) + " errors" : ""}
+                      </>
+                    ) : root.enabled === false ? (
+                      "Not included in the index"
+                    ) : (
+                      "Waiting for the engine to report this location"
+                    )}
+                  </div>
+                  {root.mode === "content" ? (
+                    <p className="config-desc">Reads documents only. Select Filenames + OCR to include images.</p>
+                  ) : null}
+                </div>
+                <div className="config-actions">
+                  <SegmentedControl
+                    label={"Mode for " + root.path}
+                    value={modeOf(root.mode)}
+                    options={MODE_OPTIONS}
+                    onChange={(mode) => changeMode(root.path, mode)}
+                  />
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label={"Remove " + rootDisplayName(root.path) + " from the index"}
+                    title="Remove location"
+                    onClick={() => {
+                      rememberTrigger();
+                      setRemoveTarget(root.path);
+                    }}
+                  >
+                    <Icon name="close" size={16} />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {removeTarget ? (
+          <div
+            className="confirm-bar"
+            role="group"
+            aria-label="Confirm removal"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                closeRemoveConfirm();
+              }
+            }}
+          >
+            <p className="confirm-text">
+              Remove {rootDisplayName(removeTarget)} from the index? Results from this folder stop
+              appearing. Your files are not changed.
+            </p>
+            <div className="confirm-actions">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                autoFocus
+                onClick={closeRemoveConfirm}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger"
+                disabled={busy !== null}
+                onClick={() => void confirmRemove()}
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        <div className="section-actions">
+          <button type="button" className="btn" onClick={() => void addLocation()}>
+            Add location…
+          </button>
+        </div>
+        {rootError ? (
+          <p className="field-error" role="alert">
+            {rootError}
+          </p>
+        ) : null}
+      </Panel>
+
+      <Panel
+        id="indexes-capabilities"
+        title="Search depth"
+        hint="Applies to locations set to Filenames + OCR."
+        actions={<SavedStamp show={savedKey === "capabilities"} />}
+      >
+        <div className="config-list">
+          <div className="config-row">
+            <div className="config-main">
+              <div className="config-title">Document OCR</div>
+              <p className="config-desc">
+                Read text inside PDFs, Office documents, Markdown and source code.
+              </p>
+            </div>
+            <Switch
+              checked={settings.indexing.contentEnabled}
+              label="Document OCR"
+              onChange={setContentEnabled}
+            />
+          </div>
+          <div className="config-row">
+            <div className="config-main">
+              <div className="config-title">Image OCR</div>
+              <p className="config-desc">Read text in screenshots and photos.</p>
+            </div>
+            <Switch
+              checked={settings.indexing.ocrEnabled}
+              label="Image OCR"
+              onChange={setOcrEnabled}
+            />
+          </div>
+        </div>
+        {!settings.indexing.contentEnabled ? (
+          <Callout tone="warn" role="status">
+            Document OCR is off. Documents in Filenames + OCR locations are indexed by filename only.
+          </Callout>
+        ) : null}
+        {!settings.indexing.ocrEnabled ? (
+          <Callout tone="warn" role="status">
+            Image OCR is off. Images in Filenames + OCR locations are indexed by filename only.
+          </Callout>
+        ) : null}
+        <div className="indexes-engines">
+          <OcrEngineSelector
+            value={settings.ocrEngine}
+            onChange={(ocrEngine) => updateSettings({ ocrEngine })}
+          />
+        </div>
+      </Panel>
+
+      <Panel
+        id="indexes-status"
+        title="Index status"
+        hint="Reported by the local engine. No estimates are shown."
+        actions={<SavedStamp show={savedKey === "status"} />}
+      >
+        {status ? (
+          <>
+            <div className="status-line">
+              <Dot tone={health.tone} />
+              <span className="status-word">{health.label}</span>
+              {isIndexBusy(status) ? null : (
+                <span className="status-detail">Last scan completed {relativeTime(status.lastUpdated)}</span>
+              )}
+              <button type="button" className="linkbtn" onClick={() => void indexCommand("refresh")}>
+                Refresh
+              </button>
+            </div>
+            {isIndexBusy(status) ? <IndexProgress status={status} /> : null}
+            {status.state === "error" ? (
+              <p className="muted">New files aren&apos;t being added. Existing search still works.</p>
+            ) : status.state === "paused" ? (
+              <p className="muted">
+                Existing results stay searchable, but new files are not being picked up.
+              </p>
+            ) : status.state === "starting" && !status.reindexing ? (
+              <p className="muted">The local engine is warming up.</p>
+            ) : null}
+            <dl className="metric-list">
+              <div className="metric-row">
+                <dt>Files</dt>
+                <dd>{indexCountText(status)}</dd>
+              </div>
+              <div className="metric-row">
+                <dt>Documents</dt>
+                <dd>{formatNumber(status.contentDocuments)}</dd>
+              </div>
+              <div className="metric-row">
+                <dt>OCR documents</dt>
+                <dd>{formatNumber(status.ocrDocuments)}</dd>
+              </div>
+              <div className="metric-row">
+                <dt>Sources</dt>
+                <dd>{formatNumber(status.sources.length)}</dd>
+              </div>
+            </dl>
+            {warningSummary ? (
+              <details className="indexes-disclosure">
+                <summary>Review skipped items ({status.warnings.length})</summary>
+                <div className="indexes-disclosure-body">
+                  <p>{warningSummary.body}</p>
+                  {warningSummary.details && <p>{warningSummary.details}</p>}
+                </div>
+              </details>
+            ) : null}
+          </>
+        ) : (
+          <StateNotice
+            title="Couldn't read the index status."
+            body="The local search engine didn't respond. Your settings are unaffected."
+            actionLabel="Try again"
+            onAction={() => void refreshStatus()}
+          />
+        )}
+
+        <div className="btn-row">
+          <button
+            type="button"
+            className="btn"
+            disabled={busy !== null}
+            onClick={() => void togglePaused()}
+          >
+            {paused ? "Resume indexing" : "Pause indexing"}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={busy !== null}
+            onClick={() => {
+              rememberTrigger();
+              setRebuildTarget("rebuild");
+            }}
+          >
+            {REBUILD.rebuild.label}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={busy !== null || !settings.indexing.contentEnabled}
+            onClick={() => {
+              rememberTrigger();
+              setRebuildTarget("rebuild_content");
+            }}
+          >
+            {REBUILD.rebuild_content.label}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={busy !== null || !settings.indexing.ocrEnabled}
+            onClick={() => {
+              rememberTrigger();
+              setRebuildTarget("rebuild_ocr");
+            }}
+          >
+            {REBUILD.rebuild_ocr.label}
+          </button>
+        </div>
+
+        {rebuildTarget ? (
+          <div
+            className="confirm-bar"
+            role="group"
+            aria-label="Confirm rebuild"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault();
+                closeRebuildConfirm();
+              }
+            }}
+          >
+            <p className="confirm-text">{REBUILD[rebuildTarget].confirm}</p>
+            <div className="confirm-actions">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                autoFocus
+                onClick={closeRebuildConfirm}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn"
+                disabled={busy !== null}
+                onClick={() => void runRebuild()}
+              >
+                Rebuild
+              </button>
+            </div>
+          </div>
+        ) : null}
+        {notice ? (
+          <p className="inline-note" role="status">
+            {notice}
+          </p>
+        ) : null}
+      </Panel>
+
+      <Panel
+        id="indexes-exclusions"
+        title="Exclusions"
+        hint="Skipped for content and OCR. Still searchable by name unless also removed as a location."
+        actions={
+          <>
+            <SavedStamp show={savedKey === "exclusions"} />
+            <button type="button" className="btn" onClick={() => void addExclusion()}>
+              Add exclusion…
+            </button>
+          </>
+        }
+      >
+        {excludedPaths.length === 0 ? (
+          <p className="inline-note">None. Everything in your locations is indexed.</p>
+        ) : (
+          <ul className="path-list">
+            {excludedPaths.map((path) => (
+              <li className="path-row" key={path}>
+                <span className="config-path" title={path}>
+                  {path}
+                </span>
+                <button
+                  type="button"
+                  className="icon-btn"
+                  aria-label={"Stop excluding " + path}
+                  title="Remove exclusion"
+                  onClick={() => removeExclusion(path)}
+                >
+                  <Icon name="close" size={16} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {excludedError ? (
+          <p className="field-error" role="alert">
+            {excludedError}
+          </p>
+        ) : null}
+      </Panel>
+
+      {unavailableRoots.length > 0 ? (
+        <Panel
+          id="indexes-unavailable"
+          title="Cloud & removable"
+          hint="Placeholders are indexed by name. Content is read only when available."
+        >
+          <ul className="path-list">
+            {unavailableRoots.map((root) => (
+              <li className="path-row" key={root.path}>
+                <span className="config-path" title={root.path}>
+                  {root.path}
+                </span>
+                <span className="row-state">
+                  <Icon name="alert" size={16} />
+                  {root.state === "unavailable"
+                    ? "Network location unavailable."
+                    : "Couldn't read this location."}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="field-help">
+            Local files are still searchable. Reconnect the drive to index it again.
+          </p>
+        </Panel>
+      ) : null}
+
+      <Panel
+        id="indexes-storage"
+        title="Storage & diagnostics"
+      >
+        <dl className="metric-list">
+          <div className="metric-row">
+            <dt>Filename entries</dt>
+            <dd>{indexCountText(status)}</dd>
+          </div>
+          <div className="metric-row">
+            <dt>Document texts</dt>
+            <dd>{formatNumber(status?.contentDocuments ?? 0)}</dd>
+          </div>
+          <div className="metric-row">
+            <dt>OCR texts</dt>
+            <dd>{formatNumber(status?.ocrDocuments ?? 0)}</dd>
+          </div>
+          <div className="metric-row">
+            <dt>Index state</dt>
+            <dd>{status ? stateLabel(status.state) : "Unknown"}</dd>
+          </div>
+          <div className="metric-row">
+            <dt>Last updated</dt>
+            <dd>{relativeTime(status?.lastUpdated)}</dd>
+          </div>
+        </dl>
+      </Panel>
+    </div>
+  );
+}
