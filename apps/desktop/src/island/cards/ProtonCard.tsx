@@ -295,6 +295,28 @@ export function endPaiSession(): void {
 /** P.AI is a voice assistant: past this it answers and leaves the run going in the Agents card. */
 const ANSWER_TIMEOUT_MS = 60_000;
 
+const STOP_PHRASES = new Set([
+  "stop", "stop it", "stop listening", "stop talking", "stop now", "please stop",
+  "cancel", "never mind", "nevermind", "forget it", "that's all", "thats all", "that is all",
+  "that's it", "thats it", "bye", "goodbye", "good bye", "bye bye", "quit", "exit", "close",
+  "dismiss", "go away", "shut up", "be quiet", "quiet", "enough", "i'm done", "im done",
+  "done", "no thanks", "no thank you", "nothing", "thanks that's all", "thank you that's all",
+  "thanks", "thank you", "ok thanks", "okay thanks",
+]);
+
+/**
+ * True when what was said is only "stop" (or "that's all", "never mind", "bye"...), with
+ * or without the assistant's name. Ends the conversation on the device, without asking
+ * the agent. "Stop the music" is a request, not a stop, so only whole phrases count.
+ */
+export function isStopCommand(text: string, name = currentAssistantName()): boolean {
+  let said = text.toLowerCase().replace(/[.,!?]/g, " ").replace(/\s+/g, " ").trim();
+  const lead = ["hey " + name.toLowerCase(), name.toLowerCase(), "ok", "okay", "please"];
+  for (const word of lead) if (said.startsWith(word + " ")) said = said.slice(word.length + 1);
+  for (const word of [name.toLowerCase(), "please", "now"]) if (said.endsWith(" " + word)) said = said.slice(0, -word.length - 1);
+  return STOP_PHRASES.has(said.trim());
+}
+
 function makeRecognizer(): Recognizer | null {
   const w = window as unknown as Record<string, (new () => Recognizer) | undefined>;
   const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
@@ -418,6 +440,17 @@ export function ProtonCard({ onWidth, mini = false }: { onWidth?: (width: number
     window.setTimeout(() => aliveRef.current && listenRef.current(), 250);
   };
 
+  /** Ends the conversation: stops speaking and listening, forgets the thread, closes the pill. */
+  const stopConversation = () => {
+    const recognizer = recognizerRef.current;
+    recognizerRef.current = null;
+    recognizer?.abort();
+    stopSpeaking();
+    endPaiSession();
+    setPhase("idle");
+    void runPaiActions([{ do: "hide" }]);
+  };
+
   const listen = () => {
     if (idleTimerRef.current != null) window.clearTimeout(idleTimerRef.current);
     idleTimerRef.current = null;
@@ -436,6 +469,8 @@ export function ProtonCard({ onWidth, mini = false }: { onWidth?: (width: number
     recognizer.continuous = false;
     recognizer.onresult = (event) => {
       const text = Array.from(event.results, (result) => result[0].transcript).join("");
+      // "Stop": quiet, mic off and the pill closes at once, even before the final result.
+      if (isStopCommand(text)) return stopConversation();
       // P.AI's last answer stays up until you start talking.
       setFromPai(false);
       setDone([]);
@@ -470,6 +505,8 @@ export function ProtonCard({ onWidth, mini = false }: { onWidth?: (width: number
     listenRef.current();
     return () => {
       aliveRef.current = false;
+      // Closing the pill (Esc, the close button) also silences whatever it was saying.
+      stopSpeaking();
       if (idleTimerRef.current != null) window.clearTimeout(idleTimerRef.current);
       const recognizer = recognizerRef.current;
       recognizerRef.current = null;
