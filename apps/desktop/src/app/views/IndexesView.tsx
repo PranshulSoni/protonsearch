@@ -519,7 +519,7 @@ export default function IndexesView() {
           </button>
           <button
             type="button"
-            className="btn"
+            className="btn btn-ghost"
             disabled={busy !== null}
             onClick={() => {
               rememberTrigger();
@@ -530,7 +530,7 @@ export default function IndexesView() {
           </button>
           <button
             type="button"
-            className="btn"
+            className="btn btn-ghost"
             disabled={busy !== null || !settings.indexing.contentEnabled}
             onClick={() => {
               rememberTrigger();
@@ -541,7 +541,7 @@ export default function IndexesView() {
           </button>
           <button
             type="button"
-            className="btn"
+            className="btn btn-ghost"
             disabled={busy !== null || !settings.indexing.ocrEnabled}
             onClick={() => {
               rememberTrigger();
@@ -595,14 +595,18 @@ export default function IndexesView() {
       <Panel
         id="indexes-exclusions"
         title="Exclusions"
-        hint="These folders are skipped for content and OCR."
-        actions={<SavedStamp show={savedKey === "exclusions"} />}
+        hint="Skipped for content and OCR. Still searchable by name unless also removed as a location."
+        actions={
+          <>
+            <SavedStamp show={savedKey === "exclusions"} />
+            <button type="button" className="btn" onClick={() => void addExclusion()}>
+              Add exclusion…
+            </button>
+          </>
+        }
       >
         {excludedPaths.length === 0 ? (
-          <EmptyState
-            title="No exclusions."
-            body="Everything in your locations is indexed."
-          />
+          <p className="inline-note">None. Everything in your locations is indexed.</p>
         ) : (
           <ul className="path-list">
             {excludedPaths.map((path) => (
@@ -623,20 +627,11 @@ export default function IndexesView() {
             ))}
           </ul>
         )}
-        <div className="section-actions">
-          <button type="button" className="btn" onClick={() => void addExclusion()}>
-            Add exclusion…
-          </button>
-        </div>
         {excludedError ? (
           <p className="field-error" role="alert">
             {excludedError}
           </p>
-        ) : (
-          <p className="field-help">
-            Excluded folders are still searchable by name unless they are also removed as locations.
-          </p>
-        )}
+        ) : null}
       </Panel>
 
       {unavailableRoots.length > 0 ? (

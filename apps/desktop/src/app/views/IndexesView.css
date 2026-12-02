@@ -2,9 +2,7 @@
    desktop.css; only the parts unique to this page live here. */
 
 .indexes-engines {
-  margin-top: var(--space-4);
-  padding-top: var(--space-4);
-  border-top: var(--ps-border) solid var(--ps-line-soft);
+  margin-top: var(--space-5);
 }
 
 .indexes-disclosure {

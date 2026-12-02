@@ -118,9 +118,17 @@ export default function PluginsView() {
                   <span className="plugin-version">
                     v{manifest.version}
                     {manifest.author ? ` · ${manifest.author}` : ""}
+                    {plugin.builtin ? " · Built-in" : ""}
                   </span>
                 </div>
-                {plugin.builtin ? <span className="badge badge-quiet">Built-in</span> : null}
+                <Switch
+                  checked={enabled}
+                  label={`Turn ${manifest.name} on`}
+                  disabled={!plugin.runnable && !enabled}
+                  onChange={(next) =>
+                    manifest.nativeCard ? setNative(manifest.nativeCard, next) : void run(() => api.pluginSetEnabled(manifest.id, next))
+                  }
+                />
               </div>
               {manifest.description ? <p className="plugin-desc">{manifest.description}</p> : null}
               {tags.length ? (
@@ -162,17 +170,8 @@ export default function PluginsView() {
                   </div>
                 </div>
               ) : null}
-              <div className="plugin-card-foot">
-                <Switch
-                  checked={enabled}
-                  label={`Turn ${manifest.name} on`}
-                  disabled={!plugin.runnable && !enabled}
-                  onChange={(next) =>
-                    manifest.nativeCard ? setNative(manifest.nativeCard, next) : void run(() => api.pluginSetEnabled(manifest.id, next))
-                  }
-                />
-                {plugin.issues.length ? <span className="plugin-status">Can't run</span> : null}
-                <span className="plugin-card-actions">
+              {hasSettings || !plugin.builtin ? (
+                <div className="plugin-card-foot">
                   {hasSettings ? (
                     <button
                       type="button"
@@ -184,12 +183,12 @@ export default function PluginsView() {
                     </button>
                   ) : null}
                   {!plugin.builtin ? (
-                    <button type="button" className="btn btn-ghost" onClick={() => setRemoving(manifest.id)}>
+                    <button type="button" className="btn btn-ghost plugin-uninstall" onClick={() => setRemoving(manifest.id)}>
                       Uninstall
                     </button>
                   ) : null}
-                </span>
-              </div>
+                </div>
+              ) : null}
             </li>
           );
         })}

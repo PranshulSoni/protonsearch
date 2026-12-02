@@ -77,7 +77,7 @@ export default function PluginStoreView({ onManage }: { onManage: () => void }) 
           Installed plugins
         </button>
       </div>
-      <section className="panel plugin-store-catalog" aria-label="Plugin catalog">
+      <section className="plugin-store-catalog" aria-label="Plugin catalog">
         <div className="plugin-store-toolbar">
           <div className="plugin-store-search">
             <Icon name="search" size={16} />
@@ -113,53 +113,66 @@ export default function PluginStoreView({ onManage }: { onManage: () => void }) 
             {loading ? "Loading plugins from GitHub…" : listings.length ? "No plugins match your search." : "No plugins have been published yet."}
           </p>
         ) : null}
-        <ul className="plugin-list" aria-label="Available plugins">
+        <ul className="plugin-grid" aria-label="Available plugins">
           {filtered.map((listing) => {
             const { manifest, category: group, issue, installedVersion, updateAvailable } = listing;
             const verb = updateAvailable ? "Update" : "Install";
-            const review = selected === manifest.id ? (
-              <div className="confirm-bar" role="group" aria-label={`Review ${manifest.name} permissions`}>
-                <p className="confirm-text">
-                  {manifest.permissions.length
-                    ? `Requested permissions: ${manifest.permissions.join(", ")}.`
-                    : "This plugin requests no additional permissions."}
-                </p>
-                {manifest.permissions.includes("network") ? (
-                  <p className="confirm-text">This plugin can send launcher queries over the network.</p>
-                ) : null}
-                <div className="confirm-actions">
-                  <button className="btn btn-ghost" type="button" disabled={installing} onClick={() => setSelected(null)}>Cancel</button>
-                  <button className="btn" type="button" disabled={installing} onClick={() => void install(listing)}>
-                    {installing ? "Downloading…" : `Approve and ${verb.toLowerCase()}`}
-                  </button>
-                </div>
-              </div>
-            ) : null;
+            const tags = [group, ...manifest.permissions.map((p) => `Uses ${p[0].toUpperCase()}${p.slice(1)}`)];
             return (
-              <li key={manifest.id} className="plugin-row">
-                <div className="plugin-main">
-                  <div className="plugin-title">
+              <li key={manifest.id} className="plugin-card" aria-label={manifest.name}>
+                <div className="plugin-card-head">
+                  <span className="plugin-icon" aria-hidden="true">
+                    {manifest.name.trim().charAt(0).toUpperCase() || "?"}
+                  </span>
+                  <div className="plugin-card-title">
                     <strong>{manifest.name}</strong>
-                    <span className="plugin-version">{manifest.version}</span>
+                    <span className="plugin-version">
+                      v{manifest.version}
+                      {manifest.author ? ` · ${manifest.author}` : ""}
+                      {installedVersion ? ` · Installed ${installedVersion}` : ""}
+                    </span>
                   </div>
-                  <p className="plugin-desc">{manifest.description}</p>
-                  <p className="plugin-meta">
-                    {[manifest.author, group, issue ?? `Compatible · API ${manifest.apiVersion}`, installedVersion && `Installed ${installedVersion}`]
-                      .filter(Boolean).join(" · ")}
-                  </p>
-                </div>
-                <div className="plugin-actions">
                   <button
                     className="btn"
                     type="button"
                     disabled={Boolean(issue) || loading || installing || (Boolean(installedVersion) && !updateAvailable)}
-                    aria-expanded={Boolean(review)}
-                    onClick={() => setSelected((previous) => previous === manifest.id ? null : manifest.id)}
+                    aria-expanded={selected === manifest.id}
+                    onClick={() => setSelected((previous) => (previous === manifest.id ? null : manifest.id))}
                   >
                     {installedVersion && !updateAvailable ? "Installed" : verb}
                   </button>
                 </div>
-                {review}
+                {manifest.description ? <p className="plugin-desc">{manifest.description}</p> : null}
+                <ul className="plugin-tags" aria-label="Details">
+                  {tags.map((tag) => (
+                    <li key={tag} className="badge">
+                      {tag}
+                    </li>
+                  ))}
+                </ul>
+                {issue ? (
+                  <p className="plugin-issues" role="alert">
+                    {issue}
+                  </p>
+                ) : null}
+                {selected === manifest.id ? (
+                  <div className="confirm-bar" role="group" aria-label={`Review ${manifest.name} permissions`}>
+                    <p className="confirm-text">
+                      {manifest.permissions.length
+                        ? `Requested permissions: ${manifest.permissions.join(", ")}.`
+                        : "This plugin requests no additional permissions."}
+                      {manifest.permissions.includes("network") ? " It can send launcher queries over the network." : ""}
+                    </p>
+                    <div className="confirm-actions">
+                      <button className="btn btn-ghost" type="button" disabled={installing} onClick={() => setSelected(null)}>
+                        Cancel
+                      </button>
+                      <button className="btn" type="button" disabled={installing} onClick={() => void install(listing)}>
+                        {installing ? "Downloading…" : `Approve and ${verb.toLowerCase()}`}
+                      </button>
+                    </div>
+                  </div>
+                ) : null}
               </li>
             );
           })}

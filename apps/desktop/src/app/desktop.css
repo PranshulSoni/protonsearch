@@ -814,12 +814,18 @@
 }
 
 .config-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-3) var(--space-4);
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  min-height: 52px;
   padding: var(--space-3) 0;
   border-bottom: var(--ps-border) solid var(--ps-line-soft);
+}
+
+.config-row > :last-child {
+  margin-left: auto;
 }
 
 .config-row:last-child {
@@ -828,6 +834,7 @@
 
 .config-main {
   display: flex;
+  flex: 1 1 200px;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
@@ -838,8 +845,8 @@
   align-items: center;
   gap: var(--space-2);
   color: var(--ps-ink);
-  font-size: var(--ps-text-strong);
-  font-weight: var(--ps-fw-strong);
+  font-size: var(--ps-text-small);
+  font-weight: var(--ps-fw-semibold);
 }
 
 .config-path {
@@ -1115,6 +1122,9 @@
 }
 
 .command-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 0 var(--space-6);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -1125,12 +1135,7 @@
   grid-template-columns: 28px minmax(0, 1fr) auto;
   gap: var(--space-3);
   align-items: center;
-  padding: var(--space-3) 0;
-  border-bottom: var(--ps-border) solid var(--ps-line-soft);
-}
-
-.command-row:last-child {
-  border-bottom: 0;
+  padding: var(--space-2) 0;
 }
 
 .command-icon {
@@ -1217,12 +1222,17 @@
 
 .pref-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--space-4);
-  min-height: var(--ps-app-metric-row, 44px);
-  padding: var(--space-2) 0;
+  gap: var(--space-2) var(--space-4);
+  min-height: 52px;
+  padding: var(--space-3) 0;
   border-bottom: var(--ps-border) solid var(--ps-line-soft);
+}
+
+.pref-row > :last-child {
+  margin-left: auto;
 }
 
 .pref-row:last-of-type {
@@ -1231,6 +1241,7 @@
 
 .pref-copy {
   display: flex;
+  flex: 1 1 200px;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
@@ -1324,24 +1335,12 @@
     padding: 0;
   }
 
-  .config-row {
-    grid-template-columns: 1fr;
-  }
-
-  .config-actions {
-    justify-content: flex-start;
-  }
 }
 
 @media (max-width: 700px) {
 
   .privacy-strip {
     flex-direction: column;
-  }
-
-  .pref-row {
-    flex-direction: column;
-    gap: var(--space-2);
   }
 
   .inline-add .input {
