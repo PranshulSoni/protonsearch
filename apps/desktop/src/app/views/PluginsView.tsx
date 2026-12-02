@@ -1,12 +1,12 @@
-// Plugins: everything installed, built-in or added from a folder. Each row shows what the
-// plugin provides, its permissions and whether it can run; switches, settings, updates
-// (install a newer copy) and removal live here.
+// Plugins: everything installed, built-in or added from a folder, one card each. A card
+// shows what the plugin adds, its permissions and whether it can run, with its switch,
+// settings and uninstall. Updating is installing a newer copy of the same folder.
 
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../bridge/api";
 import type { PluginInfo } from "../../bridge/types";
 import { SECTION_EYEBROWS } from "../sections";
-import { Panel, RouteHeading, StateNotice, Switch } from "../ui";
+import { RouteHeading, StateNotice, Switch } from "../ui";
 import { useIslandSettings } from "../useIslandSettings";
 
 const PERMISSION_LABEL: Record<string, string> = { network: "Network", clipboard: "Clipboard" };
@@ -55,6 +55,7 @@ export default function PluginsView() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [settingsFor, setSettingsFor] = useState<string | null>(null);
   const onIslandSaved = useCallback((ok: boolean) => setError(ok ? null : "Couldn't save that change."), []);
   const { island, saveIsland } = useIslandSettings(onIslandSaved);
 
@@ -86,7 +87,12 @@ export default function PluginsView() {
   return (
     <div className="view">
       <RouteHeading eyebrow={SECTION_EYEBROWS.plugins}>Plugins</RouteHeading>
-      <p className="page-lead">Add search results, commands and island cards. Plugins run isolated from your files and the app.</p>
+      <div className="plugin-page-head">
+        <p className="page-lead">Add search results, commands and island cards. Plugins run isolated from your files and the app.</p>
+        <button type="button" className="btn" onClick={() => void install()} title="Choose a folder that holds a plugin's manifest.json">
+          Install from folder…
+        </button>
+      </div>
       {error ? <StateNotice role="alert" title="That didn't work." body={error} /> : null}
       {notice ? (
         <p className="inline-note" role="status">
@@ -94,89 +100,100 @@ export default function PluginsView() {
         </p>
       ) : null}
 
-      <Panel
-        id="plugins-installed"
-        title="Installed"
-        hint="To install or update one, choose a folder that holds its manifest.json."
-        actions={
-          <button type="button" className="btn" onClick={() => void install()}>
-            Install from folder…
-          </button>
-        }
-      >
-        <ul className="plugin-list">
-          {(plugins ?? []).map((plugin) => {
-            const { manifest } = plugin;
-            const enabled = manifest.nativeCard ? nativeEnabled(manifest.nativeCard) : plugin.enabled;
-            return (
-              <li key={manifest.id} className="plugin-row">
-                <div className="plugin-main">
-                  <div className="plugin-title">
-                    <strong>{manifest.name}</strong>
-                    <span className="plugin-version">{manifest.version}</span>
-                    {plugin.builtin ? <span className="badge badge-quiet">Built-in</span> : null}
-                  </div>
-                  {manifest.description ? <p className="plugin-desc">{manifest.description}</p> : null}
-                  <p className="plugin-meta">
-                    {[...provides(plugin), ...manifest.permissions.map((p) => `Uses ${PERMISSION_LABEL[p] ?? p}`)].join(" · ") ||
-                      "No permissions"}
-                    {manifest.author ? ` · by ${manifest.author}` : ""}
-                  </p>
-                  {plugin.issues.length ? (
-                    <ul className="plugin-issues" role="alert">
-                      {plugin.issues.map((issue) => (
-                        <li key={issue}>{issue}</li>
-                      ))}
-                    </ul>
-                  ) : (
-                    <p className="plugin-status">{enabled ? "Running" : "Off"}</p>
-                  )}
-                  {enabled && plugin.runnable && manifest.config.length ? (
-                    <ConfigRow plugin={plugin} onSave={(values) => void run(() => api.pluginSetConfig(manifest.id, values), "Saved.")} />
-                  ) : null}
-                  {removing === manifest.id ? (
-                    <div className="confirm-bar" role="group" aria-label="Confirm removal">
-                      <p className="confirm-text">Remove {manifest.name}? Its files and settings are deleted.</p>
-                      <div className="confirm-actions">
-                        <button type="button" className="btn btn-ghost" autoFocus onClick={() => setRemoving(null)}>
-                          Cancel
-                        </button>
-                        <button
-                          type="button"
-                          className="btn btn-danger"
-                          onClick={() => {
-                            setRemoving(null);
-                            void run(() => api.pluginUninstall(manifest.id), `${manifest.name} removed.`);
-                          }}
-                        >
-                          Remove
-                        </button>
-                      </div>
-                    </div>
-                  ) : null}
+      {plugins && plugins.length === 0 ? <p className="inline-note">No plugins installed yet.</p> : null}
+      <ul className="plugin-grid" aria-label="Installed plugins">
+        {(plugins ?? []).map((plugin) => {
+          const { manifest } = plugin;
+          const enabled = manifest.nativeCard ? nativeEnabled(manifest.nativeCard) : plugin.enabled;
+          const hasSettings = enabled && plugin.runnable && manifest.config.length > 0;
+          const tags = [...provides(plugin), ...manifest.permissions.map((p) => `Uses ${PERMISSION_LABEL[p] ?? p}`)];
+          return (
+            <li key={manifest.id} className={"plugin-card" + (enabled ? "" : " is-off")} aria-label={manifest.name}>
+              <div className="plugin-card-head">
+                <span className="plugin-icon" aria-hidden="true">
+                  {manifest.name.trim().charAt(0).toUpperCase() || "?"}
+                </span>
+                <div className="plugin-card-title">
+                  <strong>{manifest.name}</strong>
+                  <span className="plugin-version">
+                    v{manifest.version}
+                    {manifest.author ? ` · ${manifest.author}` : ""}
+                  </span>
                 </div>
-                <div className="plugin-actions">
-                  {!plugin.builtin ? (
-                    <button type="button" className="btn btn-ghost" onClick={() => setRemoving(manifest.id)}>
-                      Remove
+                {plugin.builtin ? <span className="badge badge-quiet">Built-in</span> : null}
+              </div>
+              {manifest.description ? <p className="plugin-desc">{manifest.description}</p> : null}
+              {tags.length ? (
+                <ul className="plugin-tags" aria-label="What it adds">
+                  {tags.map((tag) => (
+                    <li key={tag} className="badge">
+                      {tag}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+              {plugin.issues.length ? (
+                <ul className="plugin-issues" role="alert">
+                  {plugin.issues.map((issue) => (
+                    <li key={issue}>{issue}</li>
+                  ))}
+                </ul>
+              ) : null}
+              {settingsFor === manifest.id && hasSettings ? (
+                <ConfigRow plugin={plugin} onSave={(values) => void run(() => api.pluginSetConfig(manifest.id, values), "Saved.")} />
+              ) : null}
+              {removing === manifest.id ? (
+                <div className="confirm-bar" role="group" aria-label="Confirm uninstall">
+                  <p className="confirm-text">Uninstall {manifest.name}? Its files and settings are deleted.</p>
+                  <div className="confirm-actions">
+                    <button type="button" className="btn btn-ghost" autoFocus onClick={() => setRemoving(null)}>
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-danger"
+                      onClick={() => {
+                        setRemoving(null);
+                        void run(() => api.pluginUninstall(manifest.id), `${manifest.name} uninstalled.`);
+                      }}
+                    >
+                      Uninstall
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+              <div className="plugin-card-foot">
+                <Switch
+                  checked={enabled}
+                  label={`Turn ${manifest.name} on`}
+                  disabled={!plugin.runnable && !enabled}
+                  onChange={(next) =>
+                    manifest.nativeCard ? setNative(manifest.nativeCard, next) : void run(() => api.pluginSetEnabled(manifest.id, next))
+                  }
+                />
+                {plugin.issues.length ? <span className="plugin-status">Can't run</span> : null}
+                <span className="plugin-card-actions">
+                  {hasSettings ? (
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      aria-expanded={settingsFor === manifest.id}
+                      onClick={() => setSettingsFor((open) => (open === manifest.id ? null : manifest.id))}
+                    >
+                      Settings
                     </button>
                   ) : null}
-                  <Switch
-                    checked={enabled}
-                    label={`Turn ${manifest.name} on`}
-                    disabled={!plugin.runnable && !enabled}
-                    onChange={(next) =>
-                      manifest.nativeCard
-                        ? setNative(manifest.nativeCard, next)
-                        : void run(() => api.pluginSetEnabled(manifest.id, next))
-                    }
-                  />
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      </Panel>
+                  {!plugin.builtin ? (
+                    <button type="button" className="btn btn-ghost" onClick={() => setRemoving(manifest.id)}>
+                      Uninstall
+                    </button>
+                  ) : null}
+                </span>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }
