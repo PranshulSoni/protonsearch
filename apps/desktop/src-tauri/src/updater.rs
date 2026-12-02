@@ -244,6 +244,10 @@ mod tests {
         assert!(none.update.is_none());
         let found = check("0.0.1").unwrap().update.expect("a stable release exists");
         assert!(stable_version(&found.version).is_some() && found.size > 0);
+        // The published beta is offered the stable release that followed it.
+        let from_beta = check("2.0.0-beta").unwrap().update.expect("2.0.0 offered to 2.0.0-beta");
+        assert!(stable_version(&from_beta.version) >= Some((2, 0, 0)) && from_beta.size > 0);
+        println!("2.0.0-beta is offered {} ({} bytes)", from_beta.version, from_beta.size);
     }
 
     /// Live: downloads the real newest stable installer as if this were 0.0.1 and checks its
