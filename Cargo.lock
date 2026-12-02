@@ -4247,6 +4247,7 @@ dependencies = [
  "image 0.24.9",
  "image 0.25.10",
  "oar-ocr",
+ "rayon",
  "reqwest",
  "rusqlite",
  "serde",

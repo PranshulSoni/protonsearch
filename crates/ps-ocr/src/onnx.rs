@@ -86,13 +86,34 @@ use std::sync::Mutex;
 
 static CACHED_PPOCR: Mutex<Option<(PathBuf, OnnxOcr)>> = Mutex::new(None);
 static CACHED_INDRA: Mutex<Option<(PathBuf, OnnxOcr)>> = Mutex::new(None);
+/// The pipelines' parallel image work runs here rather than on rayon's global pool,
+/// whose threads (one per core) never exit; this one goes with the models.
+static POOL: Mutex<Option<std::sync::Arc<rayon::ThreadPool>>> = Mutex::new(None);
 
-/// Drops the cached pipelines and their memory pools; the next recognition reloads them.
+/// Runs `f` on the OCR thread pool, creating it on first use.
+fn on_pool<T: Send>(f: impl FnOnce() -> T + Send) -> T {
+    let pool = POOL.lock().ok().and_then(|mut guard| {
+        if guard.is_none() {
+            *guard = rayon::ThreadPoolBuilder::new().thread_name(|i| format!("ocr-{i}")).build().ok().map(std::sync::Arc::new);
+        }
+        guard.clone()
+    });
+    match pool {
+        Some(pool) => pool.install(f),
+        None => f(),
+    }
+}
+
+/// Drops the cached pipelines, their memory pools and the OCR threads; the next
+/// recognition reloads them.
 pub fn release_models() {
     for cache in [&CACHED_PPOCR, &CACHED_INDRA] {
         if let Ok(mut guard) = cache.lock() {
             *guard = None;
         }
+    }
+    if let Ok(mut guard) = POOL.lock() {
+        *guard = None;
     }
 }
 
@@ -101,11 +122,11 @@ pub fn recognize_ppocrv6(model_dir: &Path, image: DynamicImage) -> anyhow::Resul
     let mut guard = CACHED_PPOCR.lock().map_err(|e| anyhow::anyhow!("mutex poisoned: {e}"))?;
     if let Some((cached_dir, pipeline)) = guard.as_ref() {
         if cached_dir == model_dir {
-            return pipeline.recognize(image);
+            return on_pool(|| pipeline.recognize(image));
         }
     }
     let pipeline = OnnxOcr::pp_ocrv6_tiny(model_dir)?;
-    let result = pipeline.recognize(image);
+    let result = on_pool(|| pipeline.recognize(image));
     *guard = Some((model_dir.to_path_buf(), pipeline));
     result
 }
@@ -115,11 +136,11 @@ pub fn recognize_indra(model_dir: &Path, image: DynamicImage) -> anyhow::Result<
     let mut guard = CACHED_INDRA.lock().map_err(|e| anyhow::anyhow!("mutex poisoned: {e}"))?;
     if let Some((cached_dir, pipeline)) = guard.as_ref() {
         if cached_dir == model_dir {
-            return pipeline.recognize(image).map(|text| strip_markup(&text));
+            return on_pool(|| pipeline.recognize(image)).map(|text| strip_markup(&text));
         }
     }
-    let pipeline = OnnxOcr::indra(model_dir)?;
-    let result = pipeline.recognize(image).map(|text| strip_markup(&text));
+    let pipeline = on_pool(|| OnnxOcr::indra(model_dir))?;
+    let result = on_pool(|| pipeline.recognize(image)).map(|text| strip_markup(&text));
     *guard = Some((model_dir.to_path_buf(), pipeline));
     result
 }

@@ -23,6 +23,26 @@ fn peak_commit_mb() -> f64 {
     counters.PeakPagefileUsage as f64 / 1_048_576.0
 }
 
+fn now_commit_mb() -> f64 {
+    use windows::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows::Win32::System::Threading::GetCurrentProcess;
+    let mut counters = PROCESS_MEMORY_COUNTERS::default();
+    unsafe {
+        let _ = K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, std::mem::size_of::<PROCESS_MEMORY_COUNTERS>() as u32);
+    }
+    counters.PagefileUsage as f64 / 1_048_576.0
+}
+
+fn threads() -> usize {
+    std::fs::read_dir("/proc/self/task").map(|d| d.count()).unwrap_or_else(|_| {
+        let out = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", &format!("(Get-Process -Id {}).Threads.Count", std::process::id())])
+            .output()
+            .ok();
+        out.and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse().ok()).unwrap_or(0)
+    })
+}
+
 fn main() -> anyhow::Result<()> {
     let mut args = std::env::args().skip(1);
     let model_dir = PathBuf::from(args.next().expect("model_dir"));
@@ -42,14 +62,41 @@ fn main() -> anyhow::Result<()> {
     let workers = env("OCR_WORKERS").and_then(|v| v.parse().ok()).unwrap_or(1);
 
     if env("OCR_APP").as_deref() == Some("1") {
+        let start_state = (now_commit_mb(), threads());
         let started = Instant::now();
         let mut chars = Vec::new();
-        for path in &images {
-            let doc = ps_ocr::extract_image_with_engine(path, ps_ocr::MAX_IMAGE_PIXELS, "indra", Some(&model_dir))?;
-            chars.push(doc.map_or(0, |d| d.text.chars().count()));
+        let run = |chars: &mut Vec<usize>| -> anyhow::Result<()> {
+            for path in &images {
+                let doc = ps_ocr::extract_image_with_engine(path, ps_ocr::MAX_IMAGE_PIXELS, "indra", Some(&model_dir))?;
+                chars.push(doc.map_or(0, |d| d.text.chars().count()));
+            }
+            Ok(())
+        };
+        // OCR_CYCLES=n: n passes, each followed by release_models (as the indexer does).
+        let cycles = env("OCR_CYCLES").and_then(|v| v.parse().ok()).unwrap_or(1);
+        for cycle in 1..=cycles {
+            // OCR_POOL=1: the library's rayon work runs on a pool dropped afterwards.
+            if env("OCR_POOL").as_deref() == Some("1") {
+                let pool = rayon::ThreadPoolBuilder::new().build()?;
+                pool.install(|| run(&mut chars))?;
+            } else {
+                run(&mut chars)?;
+            }
+            if cycle < cycles {
+                ps_ocr::release_models();
+                std::thread::sleep(std::time::Duration::from_millis(500));
+                println!("  after pass {cycle}: {:.0} MB, {} threads", now_commit_mb(), threads());
+            }
         }
+        let before_release = (now_commit_mb(), threads());
         ps_ocr::release_models();
-        println!("app path: peak commit {:.0} MB; {:.1}s; chars {chars:?}", peak_commit_mb(), started.elapsed().as_secs_f64());
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        println!(
+            "app path: peak commit {:.0} MB; {:.1}s; chars {chars:?}; at start {:.0} MB/{} thr; before release {:.0} MB/{} thr; after release {:.0} MB/{} thr",
+            peak_commit_mb(),
+            started.elapsed().as_secs_f64(),
+            start_state.0, start_state.1, before_release.0, before_release.1, now_commit_mb(), threads()
+        );
         return Ok(());
     }
     let before = peak_commit_mb();
