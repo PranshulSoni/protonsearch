@@ -9,6 +9,7 @@
 pub(crate) mod audio;
 pub(crate) mod bluetooth;
 pub(crate) mod brightness;
+pub(crate) mod circle_search;
 pub(crate) mod capabilities;
 pub(crate) mod clipboard;
 pub(crate) mod icons;

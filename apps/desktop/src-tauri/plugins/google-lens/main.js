@@ -1,4 +1,5 @@
-// "lens" opens Google Lens; "lens https://…/photo.jpg" searches that image.
+// "lens https://…/photo.jpg" searches that image. "lens" alone is the built-in
+// Google Lens command (select part of the screen), so this plugin adds nothing then.
 protonsearch.onSearch((query) => {
   const match = /^lens(?:\s+(.*))?$/i.exec(query.trim());
   if (!match) return [];
@@ -12,5 +13,5 @@ protonsearch.onSearch((query) => {
       },
     ];
   }
-  return [{ title: "Open Google Lens", subtitle: "Upload or paste an image to search it", url: "https://lens.google.com/" }];
+  return [];
 });

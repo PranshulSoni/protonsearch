@@ -3977,6 +3977,7 @@ fn native_action_label(command: NativeCommand) -> &'static str {
         NativeCommand::ToggleDarkMode => "toggle the theme",
         NativeCommand::PauseIndexing => "pause indexing",
         NativeCommand::ResumeIndexing => "resume indexing",
+        NativeCommand::CircleToSearch => "search the screen with Google Lens",
     }
 }
 

@@ -85,6 +85,8 @@ pub fn run_native(command: NativeCommand) -> OpenOutcome {
         NativeCommand::OpenSettings => ps_windows::open_settings().map(|_| "Opened Settings"),
         NativeCommand::OpenTaskManager => ps_windows::open_task_manager().map(|_| "Opened Task Manager"),
         NativeCommand::OpenTerminal => ps_windows::open_terminal().map(|_| "Opened terminal"),
+        // The delay lets the launcher or island close before the screen is captured.
+        NativeCommand::CircleToSearch => ps_windows::circle_to_search(250).map(|_| "Select part of the screen"),
         NativeCommand::ToggleDarkMode => toggle_dark_mode().map(|_| "Toggled app theme"),
         // Indexing state is owned by the engine; these are acknowledgements.
         NativeCommand::PauseIndexing => Ok("Indexing pause is handled by the engine"),

@@ -140,6 +140,24 @@ pub const ACTIONS: &[CatalogAction] = &[
         destructive: false,
     },
     CatalogAction {
+        id: "native:circle-to-search",
+        title: "Google Lens",
+        subtitle: "Select part of the screen and search it",
+        keywords: &["lens", "google lens", "visual search", "circle to search", "image search", "screen search"],
+        aliases: &[
+            "lens",
+            "google lens",
+            "circle to search",
+            "circle search",
+            "visual search",
+            "search screen",
+            "search my screen",
+            "search the screen",
+        ],
+        command: NativeCommand::CircleToSearch,
+        destructive: false,
+    },
+    CatalogAction {
         id: "native:task-manager",
         title: "Open Task Manager",
         subtitle: "Windows action",
@@ -393,6 +411,13 @@ mod tests {
 
     fn ids(query: &str) -> Vec<&'static str> {
         match_actions(query).iter().map(|action| action.id).collect()
+    }
+
+    #[test]
+    fn lens_opens_circle_to_search() {
+        for query in ["lens", "Google Lens", "circle to search", "visual search", "search my screen"] {
+            assert_eq!(ids(query), vec!["native:circle-to-search"], "{query}");
+        }
     }
 
     #[test]

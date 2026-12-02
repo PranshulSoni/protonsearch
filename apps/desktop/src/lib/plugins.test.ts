@@ -119,12 +119,13 @@ describe("built-in plugins", () => {
     expect(load(googleSearch, { prefix: "google" })("g rust")).toEqual([]);
   });
 
-  it("google lens searches an image link or opens Lens", () => {
+  it("google lens searches an image link; bare lens is left to the screen-search command", () => {
     const search = load(googleLens);
     expect(search("lens https://example.com/cat.jpg")).toMatchObject([
       { url: "https://lens.google.com/uploadbyurl?url=https%3A%2F%2Fexample.com%2Fcat.jpg" },
     ]);
-    expect(search("lens")).toMatchObject([{ url: "https://lens.google.com/" }]);
+    // "lens" alone is the built-in Google Lens command (select part of the screen).
+    expect(search("lens")).toEqual([]);
     expect(search("lenses")).toEqual([]);
   });
 });

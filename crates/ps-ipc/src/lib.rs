@@ -241,6 +241,8 @@ pub enum NativeCommand {
     ToggleDarkMode,
     PauseIndexing,
     ResumeIndexing,
+    /// Google Lens: select part of the screen and search it.
+    CircleToSearch,
 }
 
 /// An extra context-menu action attached to a result.

@@ -422,6 +422,20 @@ pub fn open_settings() -> anyhow::Result<()> {
     }
 }
 
+/// Google Lens circle to search: after `delay_ms`, freeze the screen and let the user
+/// drag around something; Google Lens opens searching it. Returns at once.
+pub fn circle_to_search(delay_ms: u64) -> anyhow::Result<()> {
+    #[cfg(windows)]
+    {
+        imp::circle_search::start(delay_ms)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = delay_ms;
+        anyhow::bail!("not supported on this platform")
+    }
+}
+
 /// Open Task Manager.
 pub fn open_task_manager() -> anyhow::Result<()> {
     #[cfg(windows)]

@@ -2,7 +2,7 @@
   "id": "google-lens",
   "name": "Google Lens",
   "version": "1.0.0",
-  "description": "\"lens <image link>\" searches an image with Google Lens; \"lens\" alone opens Lens to upload or paste one.",
+  "description": "\"lens <image link>\" searches an image online with Google Lens. \"lens\" alone lets you select part of the screen to search.",
   "author": "ProtonSearch",
   "apiVersion": 1,
   "main": "main.js"

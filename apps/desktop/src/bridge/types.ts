@@ -67,7 +67,8 @@ export type NativeCommand =
   | "open_terminal"
   | "toggle_dark_mode"
   | "pause_indexing"
-  | "resume_indexing";
+  | "resume_indexing"
+  | "circle_to_search";
 
 export type ActionSpec =
   | { type: "open_path"; path: string; line?: number | null; column?: number | null }
