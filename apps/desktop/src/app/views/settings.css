@@ -56,9 +56,23 @@
 .prefs-pane-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: var(--space-4);
-  min-height: 28px;
+}
+
+/* The selected tab already names the section; the heading stays for screen readers. */
+.prefs-pane-title {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.prefs-pane-head + .prefs-group,
+.prefs-pane-head + * {
+  margin-top: 0;
 }
 
 .prefs-pane-title {

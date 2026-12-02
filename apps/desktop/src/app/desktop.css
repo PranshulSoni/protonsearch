@@ -280,10 +280,7 @@
 
 /* Home: greeting, launch button, indexed-file count. */
 .home-launch {
-  margin-top: var(--space-5);
-}
-
-.home-launch .btn {
+  flex: none;
   min-height: var(--ps-field-height);
   padding: 0 var(--space-5);
   font-size: var(--ps-text-body);
@@ -293,15 +290,25 @@
   margin-left: var(--space-2);
 }
 
+/* Index count on the left, Open launcher on the right of the same card. */
 .home-stat {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
   margin-top: var(--ps-app-section-gap);
   padding: var(--ps-app-card-pad);
   border: var(--ps-border) solid var(--ps-line);
   border-radius: var(--ps-radius-window);
   background: var(--ps-surface-raised);
+}
+
+.home-stat-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  min-width: 0;
 }
 
 .home-stat-label {
@@ -365,7 +372,7 @@
 
 .home-source-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
   gap: var(--space-3);
   margin: 0;
   padding: 0;
@@ -767,20 +774,21 @@
   gap: var(--space-2);
 }
 
+/* Empty list: one compact line with a small mark, not a big centred block. */
 .todo-empty {
   display: grid;
-  justify-items: center;
-  gap: var(--space-1);
-  padding: var(--space-6) var(--space-5);
-  text-align: center;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
 }
 
 .todo-empty-mark {
   display: grid;
+  grid-row: span 2;
   place-items: center;
-  width: 36px;
-  height: 36px;
-  margin-bottom: var(--space-2);
+  width: 32px;
+  height: 32px;
   border-radius: 50%;
   background: var(--ps-surface-soft);
   color: var(--ps-ink-2);
@@ -789,23 +797,24 @@
 .todo-empty-title {
   margin: 0;
   color: var(--ps-ink);
-  font-size: var(--ps-text-lead);
+  font-size: var(--ps-text-small);
   font-weight: var(--ps-fw-semibold);
 }
 
 .todo-empty-body {
-  margin: var(--space-1) 0 0;
+  margin: 0;
   color: var(--ps-ink-2);
   font-size: var(--ps-text-small);
 }
 
+/* Narrow windows: the add form wraps only when its fields can't share a line. */
 @media (max-width: 819px) {
   .todo-add {
     flex-wrap: wrap;
   }
 
   .todo-add-title {
-    flex-basis: 100%;
+    flex-basis: 220px;
   }
 }
 
@@ -1348,14 +1357,6 @@
     min-width: 0;
   }
 
-  .command-row {
-    grid-template-columns: 28px minmax(0, 1fr);
-  }
-
-  .command-action {
-    grid-column: 2;
-    justify-self: start;
-  }
 }
 
 @media (max-height: 720px) {

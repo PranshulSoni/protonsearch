@@ -65,31 +65,30 @@ export default function HomeView() {
     <div className="view">
       <RouteHeading eyebrow={SECTION_EYEBROWS.home}>{greeting}</RouteHeading>
 
-      <div className="home-launch">
-        <button type="button" className="btn btn-primary" onClick={openIsland}>
+      <div className="home-stat">
+        <div className="home-stat-copy">
+          <p className="home-stat-label">Indexed files</p>
+          {status ? (
+            <>
+              <p className="index-stat">{indexCountText(status)}</p>
+              {note ? <p className="home-stat-note">{note}</p> : null}
+            </>
+          ) : (
+            <>
+              <p className="index-stat">—</p>
+              <p className="home-stat-note">
+                Couldn&apos;t read the index status.{" "}
+                <button type="button" className="linkbtn" onClick={() => void refreshStatus()}>
+                  Try again
+                </button>
+              </p>
+            </>
+          )}
+        </div>
+        <button type="button" className="btn btn-primary home-launch" onClick={openIsland}>
           Open launcher
           {shortcut ? <span className="kbd">{shortcut}</span> : null}
         </button>
-      </div>
-
-      <div className="home-stat">
-        <p className="home-stat-label">Indexed files</p>
-        {status ? (
-          <>
-            <p className="index-stat">{indexCountText(status)}</p>
-            {note ? <p className="home-stat-note">{note}</p> : null}
-          </>
-        ) : (
-          <>
-            <p className="index-stat">—</p>
-            <p className="home-stat-note">
-              Couldn&apos;t read the index status.{" "}
-              <button type="button" className="linkbtn" onClick={() => void refreshStatus()}>
-                Try again
-              </button>
-            </p>
-          </>
-        )}
       </div>
 
       <SourceSwitches />
