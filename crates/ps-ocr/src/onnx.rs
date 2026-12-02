@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{bail, Context};
 use image::DynamicImage;
+use oar_ocr::core::config::OrtSessionConfig;
 use oar_ocr::indra::{IndraOcr, IndraOcrBuilder};
 use oar_ocr::oarocr::{OAROCRBuilder, OAROCR};
 
@@ -34,7 +35,11 @@ impl OnnxOcr {
 
     /// Loads Indra OCR assets from a local checkpoint directory.
     pub fn indra(model_dir: impl Into<PathBuf>) -> anyhow::Result<Self> {
+        // ORT's memory-pattern planning pre-reserves buffers per input shape; Indra's shapes
+        // change with every page, so it only raises the peak (430 -> 298 MB on typical
+        // screenshots, same text and speed; measured with examples/ocr_peak.rs).
         let pipeline = IndraOcrBuilder::new(model_dir)
+            .ort_session(OrtSessionConfig::new().with_memory_pattern(false))
             .build()
             .context("loading local Indra OCR pipeline")?;
         Ok(Self::Indra(pipeline))
