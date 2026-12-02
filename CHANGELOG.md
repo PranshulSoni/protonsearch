@@ -1,0 +1,44 @@
+# Changelog
+
+## 2.0.0-beta
+
+A rebuild of ProtonSearch: a new app around a Dynamic Island at the top of the screen.
+Beta: expect rough edges, and please report them on GitHub.
+
+### Search
+- Files, folders and apps by name, with a fast filename index.
+- Text inside documents (PDF, Office, Markdown, code) and images (OCR), per location.
+- OCR engines to choose from: Windows OCR (built in), PP-OCRv6, Indra and Tesseract.
+- Browser history, clipboard, recent files and Git activity as search sources.
+- Google Lens: type `lens`, drag around anything on screen, and Google Lens searches it.
+
+### Dynamic Island
+- Cards you swipe or scroll through: clipboard, browser, media, quick settings, reminders,
+  notes, Google Calendar, weather, Git and agents, plus cards from plugins.
+- Liquid glass look, light and dark themes.
+- Reminders and new-version alerts pop up in the island.
+
+### Donna (voice assistant)
+- Ask by voice or text to search, open files and apps, change settings, add notes,
+  reminders and calendar events, and start agents. Rename her in Settings.
+- After a search she shows the results; Escape brings her back.
+- Say "stop" (or "that's all", "never mind") to end the conversation and turn the mic off.
+
+### Plugins
+- Plugins add search results, commands and island cards, each in its own sandbox with
+  explicit permissions. Install from the Plugin Store or a folder; each has its own card
+  with on/off, settings and uninstall.
+
+### Setup, updates and privacy
+- First-run setup: what to search, OCR, appearance, folders, shortcuts and privacy.
+- In-app updates from official stable releases, verified before install.
+- Optional anonymous usage stats (off by default). See PRIVACY.md.
+
+### Performance
+- Faster startup (Git sources scanned in parallel), lower OCR memory peaks, and no
+  repeated OCR of unreadable images.
+
+### Known limitations
+- Windows 10 and 11 only.
+- The installer is not code-signed yet, so Windows SmartScreen may warn on first run.
+- Beta builds only update to the next stable release, not to later betas.
