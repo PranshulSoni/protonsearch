@@ -49,16 +49,18 @@ impl OnnxOcr {
     pub fn recognize(&self, image: DynamicImage) -> anyhow::Result<String> {
         let (width, height) = (image.width(), image.height());
         if width > crate::MAX_LONG_EDGE || height > crate::MAX_LONG_EDGE {
-            bail!(
+            return Err(crate::UnreadableImage(format!(
                 "image exceeds OCR long-edge limit of {} pixels",
                 crate::MAX_LONG_EDGE
-            );
+            ))
+            .into());
         }
         if u64::from(width) * u64::from(height) > crate::MAX_IMAGE_PIXELS {
-            bail!(
+            return Err(crate::UnreadableImage(format!(
                 "image exceeds OCR pixel limit of {} pixels",
                 crate::MAX_IMAGE_PIXELS
-            );
+            ))
+            .into());
         }
         let image = image.to_rgb8();
         let image = image25::RgbImage::from_raw(width, height, image.into_raw())

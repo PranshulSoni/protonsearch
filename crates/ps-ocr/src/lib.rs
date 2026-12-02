@@ -30,6 +30,25 @@ pub mod store;
 
 pub use store::{OcrHit, OcrIndex};
 
+/// The image file itself can't be read (corrupt, not really an image, over the size
+/// limits): retrying gives the same answer until the file changes. Other OCR errors
+/// (file locked, engine missing or busy, timeout) are worth another try.
+#[derive(Debug)]
+pub struct UnreadableImage(pub String);
+
+impl std::fmt::Display for UnreadableImage {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for UnreadableImage {}
+
+/// True when `err` is an [`UnreadableImage`].
+pub fn is_unreadable_image(err: &anyhow::Error) -> bool {
+    err.downcast_ref::<UnreadableImage>().is_some()
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct OcrDocument {
     pub text: String,
@@ -220,7 +239,11 @@ pub fn release_models() {
 /// downscale far below that anyway, and a 48 MP photo would hold ~150 MB meanwhile.
 #[cfg(feature = "onnx")]
 fn open_bounded(path: &Path) -> anyhow::Result<(image::DynamicImage, u32, u32)> {
-    let img = image::open(path)?;
+    let img = image::open(path).map_err(|err| match err {
+        // A locked or vanished file may read fine next time; a truncated one won't.
+        image::ImageError::IoError(io) if io.kind() != std::io::ErrorKind::UnexpectedEof => anyhow::Error::new(io),
+        other => anyhow::Error::new(UnreadableImage(other.to_string())),
+    })?;
     let (width, height) = (img.width(), img.height());
     let img = if width.max(height) > MAX_LONG_EDGE {
         img.resize(MAX_LONG_EDGE, MAX_LONG_EDGE, image::imageops::FilterType::Triangle)
@@ -358,5 +381,25 @@ mod tests {
         release.send(()).unwrap();
         worker.join().unwrap();
         assert!(limit.try_acquire().is_ok());
+    }
+
+    #[test]
+    fn broken_images_are_unreadable_but_missing_files_are_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let good = dir.path().join("good.png");
+        image::RgbImage::new(64, 64).save(&good).unwrap();
+        let bytes = std::fs::read(&good).unwrap();
+        let truncated = dir.path().join("truncated.png");
+        std::fs::write(&truncated, &bytes[..bytes.len() / 2]).unwrap();
+        let fake = dir.path().join("fake.png");
+        std::fs::write(&fake, b"not a png at all").unwrap();
+        for path in [&truncated, &fake] {
+            let err = open_bounded(path).unwrap_err();
+            assert!(is_unreadable_image(&err), "{}: {err}", path.display());
+        }
+        assert!(open_bounded(&good).is_ok());
+        // Gone (or locked) now may be readable later: not recorded as unreadable.
+        let err = open_bounded(&dir.path().join("missing.png")).unwrap_err();
+        assert!(!is_unreadable_image(&err));
     }
 }

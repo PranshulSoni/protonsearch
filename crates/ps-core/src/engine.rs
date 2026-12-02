@@ -1979,13 +1979,7 @@ impl Engine {
     }
 
     fn set_phase(&self, phase: &str) {
-        // Profiling aid (scripts/perf-startup.ps1): PS_PHASE_LOG=<file> appends "<unix ms> <phase>".
-        if let Some(path) = std::env::var_os("PS_PHASE_LOG") {
-            use std::io::Write;
-            if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
-                let _ = writeln!(file, "{} {phase}", now_ms());
-            }
-        }
+        phase_log(phase);
         self.phase_done.store(0, Ordering::SeqCst);
         self.phase_total.store(0, Ordering::SeqCst);
         if let Ok(mut guard) = self.phase.lock() {
@@ -2397,6 +2391,17 @@ fn finish_background(engine: &Arc<Engine>) {
     engine.last_updated.store(now_ms(), Ordering::SeqCst);
 }
 
+/// Profiling aid (scripts/perf-startup.ps1): PS_PHASE_LOG=<file> appends "<unix ms> <line>"
+/// for each indexing phase and OCR'd image. Off unless the variable is set.
+fn phase_log(line: &str) {
+    if let Some(path) = std::env::var_os("PS_PHASE_LOG") {
+        use std::io::Write;
+        if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+            let _ = writeln!(file, "{} {line}", now_ms());
+        }
+    }
+}
+
 const APP_CACHE_FILE: &str = "apps-cache.json";
 
 fn load_app_cache(data_dir: &Path) -> Vec<ps_sources::AppEntry> {
@@ -2646,7 +2651,16 @@ fn ocr_worker(
             }
             continue;
         }
-        match ps_ocr::extract_image_with_engine(Path::new(&path), 16_777_216, engine_name, model_dir) {
+        let result = ps_ocr::extract_image_with_engine(Path::new(&path), 16_777_216, engine_name, model_dir);
+        phase_log(&format!(
+            "ocr {} {path}",
+            match &result {
+                Ok(Some(doc)) if !doc.text.trim().is_empty() => "text".to_string(),
+                Ok(_) => "empty".to_string(),
+                Err(err) => format!("error ({err})"),
+            }
+        ));
+        match result {
             Ok(Some(document)) if !document.text.trim().is_empty() => {
                 if let Err(err) = engine.db.ocr_upsert(
                     &path,
@@ -2667,7 +2681,15 @@ fn ocr_worker(
                     engine.push_warning(format!("OCR indexing failed for {path}: {err}"));
                 }
             }
-            Err(err) => engine.push_warning(format!("OCR failed for {path}: {err}")),
+            Err(err) => {
+                engine.push_warning(format!("OCR failed for {path}: {err}"));
+                // A corrupt or oversized image fails the same way every time: recorded like
+                // an image without text, so each start doesn't decode it (and load the model)
+                // again. A changed file has a new key and is read again.
+                if ps_ocr::is_unreadable_image(&err) {
+                    let _ = engine.db.ocr_upsert(&path, &hash, "", "", 0, 0, size, modified);
+                }
+            }
         }
     }
 }

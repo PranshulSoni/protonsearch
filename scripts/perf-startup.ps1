@@ -27,7 +27,10 @@ while (([DateTimeOffset]::Now.ToUnixTimeMilliseconds() - $start) -lt $Seconds * 
     $samples.Add([pscustomobject]@{ ms = [DateTimeOffset]::Now.ToUnixTimeMilliseconds(); commit = [int]($p.PrivateMemorySize64 / 1MB); threads = $p.Threads.Count; git = $git })
     Start-Sleep -Milliseconds 250
 }
-$phases = if (Test-Path $log) { Get-Content $log | ForEach-Object { $ms, $name = $_ -split ' ', 2; [pscustomobject]@{ ms = [int64]$ms; phase = $name } } } else { @() }
+$lines = if (Test-Path $log) { Get-Content $log | ForEach-Object { $ms, $name = $_ -split ' ', 2; [pscustomobject]@{ ms = [int64]$ms; phase = $name } } } else { @() }
+# 'ocr <result> <path>' lines name each image the OCR pass read; the rest are phases.
+$ocr = @($lines | Where-Object { $_.phase -like 'ocr *' })
+$phases = @($lines | Where-Object { $_.phase -notlike 'ocr *' })
 $phaseAt = { param($ms) ($phases | Where-Object { $_.ms -le $ms } | Select-Object -Last 1).phase }
 $last = -100
 foreach ($s in $samples) {
@@ -41,3 +44,4 @@ $src = @($samples | Where-Object { (& $phaseAt $_.ms) -eq 'sources' })
 if ($src.Count) { 'sources phase: {0:N1}s, peak commit {1} MB, peak commit + git.exe {2} MB' -f (($src[-1].ms - $src[0].ms) / 1000), ($src | Measure-Object commit -Maximum).Maximum, ($src | ForEach-Object { $_.commit + $_.git } | Measure-Object -Maximum).Maximum }
 'peak commit {0} MB at {1:N1}s during "{2}"; end {3} MB' -f $peak.commit, (($peak.ms - $start) / 1000), (& $phaseAt $peak.ms), $samples[-1].commit
 'phases:'; $phases | ForEach-Object { '  {0,5:N1}s {1}' -f (($_.ms - $start) / 1000), $_.phase }
+'OCR''d this run: {0} image(s)' -f $ocr.Count; $ocr | ForEach-Object { '  ' + $_.phase.Substring(4) }
