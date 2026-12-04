@@ -422,7 +422,6 @@ export default function IslandView() {
     (card: IslandCardId, nextVariant: IslandVariant = "default") => {
       if (!cards.includes(card)) return;
       paiReturnRef.current = null;
-      if (card !== activeCard) void api.usageTrack("card_open:" + (card.startsWith("plugin:") ? "plugin" : card)).catch(() => undefined);
       setPaiMini(false);
       setAlertItem(null);
       const nextCompact = card === "search" && !query.trim();

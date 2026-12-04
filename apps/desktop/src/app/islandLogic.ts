@@ -44,7 +44,7 @@ export const CARD_META: Record<IslandCardId, CardMeta> = {
   git: { title: "Git", description: "Repository status, branches and changes.", icon: "git" },
   bell: { title: "Reminders", description: "Reminders with due times, repeats and alerts.", icon: "todo" },
   notes: { title: "Notes", description: "Quick notes, saved on this PC.", icon: "todo" },
-  calendar: { title: "Calendar", description: "Your Google Calendar: month view, agenda, quick add.", icon: "todo" },
+  calendar: { title: "Calendar", description: "A tear-off calendar for notes on dates, kept on this PC.", icon: "todo" },
   weather: { title: "Weather", description: "Current weather and forecast for your city.", icon: "home" },
   proton: { title: "Donna", description: "Talk to ProtonSearch and let it run the app for you.", icon: "workflows" },
 };

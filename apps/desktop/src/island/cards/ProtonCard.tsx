@@ -1,5 +1,6 @@
 import { pluginContextForPai } from "../../lib/plugins";
 import { localIso } from "./CalendarCard";
+import { listEvents } from "../../lib/calendarStore";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { api } from "../../bridge/api";
@@ -387,13 +388,15 @@ export function ProtonCard({ onWidth, mini = false }: { onWidth?: (width: number
       // Plugins with the "pai" permission answer too; P.AI can run their commands.
       const pluginText = await pluginContextForPai(prompt).catch(() => "");
       if (pluginText) context += `\n\nResults from the user's plugins:\n${pluginText}`;
-      // Asking about the schedule? P.AI gets the next 7 days of Google Calendar events.
+      // Asking about the schedule? P.AI gets the next 7 days of the island calendar.
       if (/\b(calendar|schedule|events?|meetings?|agenda|free|busy)\b/i.test(prompt)) {
         const from = new Date();
         const to = new Date(from.getTime() + 7 * 86_400_000);
-        const events = await api.calendarEvents(localIso(from), localIso(to)).catch(() => null);
-        const text = events?.map((event) => `- ${event.start} to ${event.end}: ${event.title}`).join("\n").slice(0, 3000);
-        context += `\n\nThe user's Google Calendar, next 7 days:\n${events === null ? "(not connected)" : text || "(nothing scheduled)"}`;
+        const text = listEvents(localIso(from), localIso(to))
+          .map((event) => `- ${event.start} to ${event.end}: ${event.title}`)
+          .join("\n")
+          .slice(0, 3000);
+        context += `\n\nThe user's calendar, next 7 days:\n${text || "(nothing scheduled)"}`;
       }
       await api.agentStart(
         buildAgentRunRequest(runId, `P.AI (your name: ${currentAssistantName()}; now ${localNow()}): ${prompt}${context}`, null, "off"),

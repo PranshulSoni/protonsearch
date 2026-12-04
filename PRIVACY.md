@@ -1,6 +1,6 @@
 # ProtonSearch privacy policy
 
-_Applies to ProtonSearch 2.0 for Windows. Last updated: 2 December 2026._
+_Applies to ProtonSearch 2.0 for Windows. Last updated: 4 December 2026._
 
 ProtonSearch indexes and searches your PC on your PC. Your files, file names, search text,
 clipboard, browser history, notes and reminders are stored only in your user folder and are
@@ -13,7 +13,10 @@ Everything ProtonSearch keeps is in `%APPDATA%\protonsearch\v2`:
 
 - the search index (file names, paths, and text read from documents and images by OCR),
 - settings, notes, reminders, recent activity and per-session clipboard history,
-- tokens for services you connect (for example Google Calendar).
+- keys you add for optional services (for example an AI provider or Azure voices).
+
+The island calendar's entries are kept in the app's own browser profile on your PC
+(`%LOCALAPPDATA%\com.protonssearch.v2`).
 
 Uninstalling ProtonSearch removes the app. To remove your data too, delete that folder.
 
@@ -21,9 +24,7 @@ Uninstalling ProtonSearch removes the app. To remove your data too, delete that 
 
 | Feature | When | What is sent | Sent to |
 |---|---|---|---|
-| Anonymous usage stats | Only if you turn it on (off by default; Settings or setup) | One summary per finished day: a random install ID, the app version, counts of allow-listed actions (for example "launcher opened", "result opened", "plugin installed"), and average startup and search times. Never file names, paths, search text, clipboard, history, prompts, notes or keys. | The developer's Supabase project (insert-only) |
-| Google Calendar | Only after you connect your Google account | The events you view, add or change, through Google's API; sign-in happens in your browser | Google |
-| Donna (voice assistant) and Agents | Only after you connect an AI provider | Your request; for questions about notes, your recent notes; for questions about your schedule, the next 7 days of calendar events; results from plugins you allowed. Agents can read files you point them at and send them to the provider. | The AI provider you chose (for example OpenAI, Anthropic, OpenRouter) |
+| Donna (voice assistant) and Agents | Only after you connect an AI provider | Your request; for questions about notes, your recent notes; for questions about your schedule, the next 7 days of your island calendar; results from plugins you allowed. Agents can read files you point them at and send them to the provider. | The AI provider you chose (for example OpenAI, Anthropic, OpenRouter) |
 | Voice input | While Donna's microphone is listening | Your speech audio, for speech-to-text | Microsoft, through the speech recognition built into Microsoft Edge WebView2 |
 | Natural voices | Only if you add your own Azure Speech key | The text of Donna's replies, to be spoken | Microsoft Azure |
 | Google Lens | Only when you select part of the screen with "lens" | The image of the area you selected | Google |
@@ -38,6 +39,7 @@ These services handle data under their own privacy policies.
 
 ## What we never do
 
+- No telemetry, analytics or usage statistics: ProtonSearch does not collect data about how you use it.
 - No advertising, no selling or sharing of data.
 - No recording of your screen, microphone or keystrokes in the background.
 - No access to your files from outside your PC.

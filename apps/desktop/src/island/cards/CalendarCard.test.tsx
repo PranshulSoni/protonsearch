@@ -2,6 +2,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { CalendarCard, eventLine, localIso, parseLine } from "./CalendarCard";
+import { addEvent } from "../../lib/calendarStore";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -23,16 +24,19 @@ const flush = async () => {
 };
 
 describe("CalendarCard", () => {
-  it("connects and shows Google events as the day's note", async () => {
+  it("shows entries kept on this PC as the day's note, with nothing to connect", async () => {
+    localStorage.clear();
+    const today = new Date();
+    const at = (h: number, m: number) => localIso(new Date(today.getFullYear(), today.getMonth(), today.getDate(), h, m));
+    addEvent({ title: "Design review", start: at(10, 0), end: at(11, 0), allDay: false });
+    addEvent({ title: "Gym", start: at(18, 30), end: at(19, 30), allDay: false });
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
     await act(async () => root.render(<CalendarCard />));
     await flush();
 
-    const connect = [...host.querySelectorAll("button")].find((b) => b.textContent === "Connect Google Calendar");
-    await act(async () => connect!.click());
-    await flush();
+    expect([...host.querySelectorAll("button")].some((b) => /connect|google/i.test(b.textContent ?? ""))).toBe(false);
     const notes = [...host.querySelectorAll("textarea")].map((t) => t.value);
     expect(notes).toContain("10:00 Design review\n18:30 Gym");
     await act(async () => root.unmount());

@@ -201,7 +201,6 @@ export function openWithPlugins(action: ActionSpec): Promise<OpenOutcome> {
   if (action.type === "run_workflow" && action.id.startsWith(RUN_PREFIX)) {
     const rest = action.id.slice(RUN_PREFIX.length);
     const split = rest.indexOf(":");
-    void api.usageTrack("plugin_command").catch(() => undefined);
     return runCommand(rest.slice(0, split), rest.slice(split + 1));
   }
   return api.openResult(action);

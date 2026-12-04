@@ -32,9 +32,6 @@ import type {
   SearchResponse,
   Settings,
   SettingsPatch,
-  CalendarEvent,
-  CalendarStatus,
-  NewCalendarEvent,
   PluginInfo,
   PluginStoreListing,
   UpdateCheckResult,
@@ -123,15 +120,7 @@ type Bridge = {
   updateCheck(): Promise<UpdateCheckResult>;
   /** Downloads, verifies and starts the installer for that version; the app then closes. */
   updateInstall(version: string): Promise<void>;
-  calendarStatus(): Promise<CalendarStatus>;
   /** Opens Google sign-in in the browser; resolves once it finishes (up to 5 minutes). */
-  calendarConnect(): Promise<CalendarStatus>;
-  calendarDisconnect(): Promise<CalendarStatus>;
-  calendarEvents(timeMin: string, timeMax: string): Promise<CalendarEvent[]>;
-  calendarAdd(event: NewCalendarEvent): Promise<CalendarEvent>;
-  calendarDelete(id: string): Promise<void>;
-  /** Counts an allow-listed usage event (e.g. "card_open:notes"); others are ignored. */
-  usageTrack(event: string): Promise<void>;
   ttsStatus(): Promise<{ configured: boolean; region: string | null }>;
   ttsKeySave(region: string, key: string): Promise<{ configured: boolean; region: string | null }>;
   setResolution(width: number, height: number): Promise<void>;
@@ -191,13 +180,6 @@ const tauriBridge: Bridge = {
   pluginUninstall: (id) => invoke<PluginInfo[]>("plugin_uninstall", { id }),
   updateCheck: () => invoke<UpdateCheckResult>("update_check"),
   updateInstall: (version) => invoke<void>("update_install", { version }),
-  calendarStatus: () => invoke<CalendarStatus>("calendar_status"),
-  calendarConnect: () => invoke<CalendarStatus>("calendar_connect"),
-  calendarDisconnect: () => invoke<CalendarStatus>("calendar_disconnect"),
-  calendarEvents: (timeMin, timeMax) => invoke<CalendarEvent[]>("calendar_events", { timeMin, timeMax }),
-  calendarAdd: (event) => invoke<CalendarEvent>("calendar_add", { event }),
-  calendarDelete: (id) => invoke<void>("calendar_delete", { id }),
-  usageTrack: (event) => invoke<void>("usage_track", { event }),
   ttsStatus: () => invoke("tts_status"),
   ttsKeySave: (region, key) => invoke("tts_key_save", { region, key }),
   setResolution: (width, height) => invoke<void>("system_set_resolution", { width, height }),

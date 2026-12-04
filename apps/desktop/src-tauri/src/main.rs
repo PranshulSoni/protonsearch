@@ -6,11 +6,9 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-mod calendar;
 mod updater;
 mod plugin_store;
 mod plugins;
-mod usage;
 mod tts;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -179,7 +177,6 @@ fn place_launcher(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64)
 }
 
 fn show_launcher_window(app: &AppHandle) {
-    usage::track("launcher_open");
     let win = match ensure_launcher_window(app) {
         Ok(win) => win,
         Err(err) => {
@@ -335,7 +332,6 @@ fn hide_island_window(app: &AppHandle) {
 }
 
 fn show_island_window(app: &AppHandle) {
-    usage::track("island_open");
     let win = match ensure_island_window(app) {
         Ok(win) => win,
         Err(err) => {
@@ -898,23 +894,12 @@ async fn search(state: tauri::State<'_, AppState>, req: SearchRequest) -> Result
     let response = tauri::async_runtime::spawn_blocking(move || engine.search(&req))
         .await
         .map_err(|e| format!("search task failed: {e}"))?;
-    usage::search_latency(response.took_ms);
     Ok(response)
 }
 
 #[tauri::command]
 async fn open_result(state: tauri::State<'_, AppState>, action: ActionSpec) -> Result<OpenOutcome, String> {
     let engine = state.engine.clone();
-    usage::track("result_open");
-    usage::track(match &action {
-        ActionSpec::OpenPath { .. } | ActionSpec::RevealPath { .. } => "result_kind:file",
-        ActionSpec::OpenUrl { .. } => "result_kind:url",
-        ActionSpec::LaunchApp { .. } => "result_kind:app",
-        ActionSpec::CopyText { .. } | ActionSpec::CopyImage { .. } => "result_kind:clipboard",
-        ActionSpec::RunNative { .. } => "result_kind:native",
-        ActionSpec::RunWorkflow { .. } => "result_kind:action",
-        _ => "result_kind:other",
-    });
     Ok(
         tauri::async_runtime::spawn_blocking(move || engine.execute_action(action))
             .await
@@ -1061,7 +1046,6 @@ fn complete_onboarding(
     state: tauri::State<'_, AppState>,
     input: OnboardingInput,
 ) -> Result<Settings, String> {
-    usage::track(if input.skipped { "onboarding_skip" } else { "onboarding_complete" });
     let settings = state
         .engine
         .complete_onboarding(input)
@@ -1455,8 +1439,6 @@ async fn agent_start(
     request: AgentRunRequest,
     parent_id: Option<String>,
 ) -> Result<(), String> {
-    // P.AI questions run as agent runs whose prompt starts with "P.AI".
-    usage::track(if request.prompt.starts_with("P.AI") { "pai_ask" } else { "agent_start" });
     run_blocking(move || agent_start_blocking(&app, &app.state::<AppState>(), request, parent_id)).await?
 }
 
@@ -1909,7 +1891,6 @@ fn plugin_set_config(
 /// Installs or updates a plugin from a folder the user picked.
 #[tauri::command]
 fn plugin_install(app: AppHandle, state: tauri::State<'_, AppState>, folder: String) -> Result<Vec<plugins::PluginInfo>, String> {
-    usage::track("plugin_install");
     plugins_changed(&app, plugins::install(&state.data_dir, Path::new(&folder)))
 }
 
@@ -1926,7 +1907,6 @@ async fn plugin_store_install(
     id: String,
     approval: String,
 ) -> Result<Vec<plugins::PluginInfo>, String> {
-    usage::track("plugin_store_install");
     let data_dir = state.data_dir.clone();
     let result = run_blocking(move || plugin_store::install(&data_dir, &id, &approval)).await?;
     plugins_changed(&app, result)
@@ -1934,7 +1914,6 @@ async fn plugin_store_install(
 
 #[tauri::command]
 fn plugin_uninstall(app: AppHandle, state: tauri::State<'_, AppState>, id: String) -> Result<Vec<plugins::PluginInfo>, String> {
-    usage::track("plugin_uninstall");
     plugins_changed(&app, plugins::uninstall(&state.data_dir, &id))
 }
 
@@ -1995,53 +1974,6 @@ fn auto_update_check(app: AppHandle, engine: Arc<Engine>, data_dir: PathBuf) {
         }
         let _ = std::fs::write(marker, &update.version);
     });
-}
-
-#[tauri::command]
-fn calendar_status(state: tauri::State<'_, AppState>) -> calendar::CalendarStatus {
-    calendar::status(&state.data_dir)
-}
-
-/// Opens Google sign-in in the browser and waits for it (up to 5 minutes).
-#[tauri::command]
-async fn calendar_connect(state: tauri::State<'_, AppState>) -> Result<calendar::CalendarStatus, String> {
-    let (engine, data_dir) = (state.engine.clone(), state.data_dir.clone());
-    run_blocking(move || {
-        calendar::connect(&data_dir, |url| {
-            let outcome = engine.execute_action(ActionSpec::OpenUrl { url: url.to_string() });
-            if outcome.ok { Ok(()) } else { Err("Couldn't open the browser for Google sign-in.".into()) }
-        })
-    })
-    .await?
-}
-
-#[tauri::command]
-async fn calendar_disconnect(state: tauri::State<'_, AppState>) -> Result<calendar::CalendarStatus, String> {
-    let data_dir = state.data_dir.clone();
-    run_blocking(move || calendar::disconnect(&data_dir)).await
-}
-
-#[tauri::command]
-async fn calendar_events(
-    state: tauri::State<'_, AppState>,
-    time_min: String,
-    time_max: String,
-) -> Result<Vec<calendar::CalendarEvent>, String> {
-    let data_dir = state.data_dir.clone();
-    run_blocking(move || calendar::events(&data_dir, &time_min, &time_max)).await?
-}
-
-#[tauri::command]
-async fn calendar_add(state: tauri::State<'_, AppState>, event: calendar::NewEvent) -> Result<calendar::CalendarEvent, String> {
-    let data_dir = state.data_dir.clone();
-    usage::track("calendar_event_add");
-    run_blocking(move || calendar::add(&data_dir, &event)).await?
-}
-
-#[tauri::command]
-async fn calendar_delete(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
-    let data_dir = state.data_dir.clone();
-    run_blocking(move || calendar::delete(&data_dir, &id)).await?
 }
 
 #[tauri::command]
@@ -2509,17 +2441,8 @@ fn os_user_name() -> Option<String> {
     Some(first.to_uppercase().chain(chars).collect())
 }
 
-/// When main() began, for the startup-time stat.
-static PROCESS_START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
-
-/// Counts an allow-listed usage event from the UI (card opens, errors).
-#[tauri::command]
-fn usage_track(event: String) {
-    usage::track(&event);
-}
 
 fn main() {
-    let _ = PROCESS_START.set(std::time::Instant::now());
     tauri::Builder::default()
         .register_uri_scheme_protocol("pscard", |ctx, request| plugin_card_response(ctx.app_handle(), request.uri().path()))
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -2603,10 +2526,11 @@ dispatch_window_action(app, show_primary_launcher);
                     })),
             );
             auto_update_check(app.handle().clone(), engine.clone(), data_dir.clone());
-            usage::init(&data_dir);
-            usage::install_panic_hook();
-            let usage_engine = engine.clone();
-            usage::spawn_loop(move || usage_engine.settings().privacy.usage_stats);
+            // Usage stats and the Google Calendar connection were removed in 2.0: delete
+            // what earlier builds left in the data folder (counts, the Google sign-in token).
+            for leftover in ["usage.json", "google-calendar.json"] {
+                let _ = std::fs::remove_file(data_dir.join(leftover));
+            }
             app.manage(AppState {
                 engine: engine.clone(),
                 data_dir,
@@ -2666,7 +2590,6 @@ dispatch_window_action(app, show_primary_launcher);
             });
             #[cfg(windows)]
             trim_idle_memory_loop(app.handle().clone());
-            usage::startup(PROCESS_START.get().map(|t| t.elapsed().as_millis() as u64).unwrap_or(0));
             step("setup: complete");
 
             // Start scanners after windows exist so the launcher is usable while
@@ -2691,7 +2614,6 @@ dispatch_window_action(app, show_primary_launcher);
             install_tesseract_ocr,
             open_windows_language_settings,
             pick_folder,
-            calendar_status,
             update_check,
             update_install,
             plugins_list,
@@ -2702,12 +2624,6 @@ dispatch_window_action(app, show_primary_launcher);
             plugin_store_list,
             plugin_store_install,
             plugin_uninstall,
-            usage_track,
-            calendar_connect,
-            calendar_disconnect,
-            calendar_events,
-            calendar_add,
-            calendar_delete,
             index_command,
             set_launcher_geometry,
             list_monitors,

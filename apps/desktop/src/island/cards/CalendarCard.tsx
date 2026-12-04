@@ -1,16 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarDays } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { TearOffCalendar, type CalendarNotes } from "@/components/ui/tear-off-calendar";
-import { api } from "../../bridge/api";
-import type { CalendarEvent, CalendarStatus } from "../../bridge/types";
-import { CardEmpty, CardHeader } from "./CardChrome";
+import type { CalendarEvent } from "../../bridge/types";
+import { addEvent, CALENDAR_CHANGED, deleteEvent, listEvents } from "../../lib/calendarStore";
 
 /**
- * Calendar card: the 21st.dev Tear-off Calendar over Google Calendar's primary calendar.
- * A day's sticky note lists that day's events, one per line ("10:00 Standup"; all-day
- * events have no time). Pinning a note or adding a line creates the event in Google
- * Calendar; removing a line deletes that event.
+ * Calendar card: the 21st.dev Tear-off Calendar over a calendar kept on this PC
+ * (lib/calendarStore). A day's sticky note lists that day's entries, one per line
+ * ("10:00 Standup"; all-day entries have no time). Pinning a note or adding a line
+ * adds the entry; removing a line deletes it. No account, nothing synced.
  */
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -53,37 +51,29 @@ export function parseLine(day: string, line: string): { title: string; start: st
 const lines = (text: string | undefined) => (text ?? "").split("\n").map((l) => l.trim()).filter(Boolean);
 
 export function CalendarCard() {
-  const [status, setStatus] = useState<CalendarStatus | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [month, setMonth] = useState(() => {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), 1);
   });
   const [events, setEvents] = useState<CalendarEvent[]>([]);
-  // Shown while a change is being written to Google, so the pad doesn't jump back.
-  const [pending, setPending] = useState<CalendarNotes | null>(null);
-
-  useEffect(() => {
-    api.calendarStatus().then(setStatus, () => setStatus({ available: false, connected: false }));
-  }, []);
 
   // The month on top and the one under it (it shows while a sheet is being torn).
-  const load = useCallback(async () => {
+  const load = useCallback(() => {
     const from = new Date(month.getFullYear(), month.getMonth(), 1);
     const to = new Date(month.getFullYear(), month.getMonth() + 2, 1);
-    try {
-      setEvents(await api.calendarEvents(localIso(from), localIso(to)));
-      setError(null);
-    } catch (reason) {
-      setError(String(reason));
-      api.calendarStatus().then(setStatus, () => undefined);
-    }
+    setEvents(listEvents(localIso(from), localIso(to)));
   }, [month]);
 
   useEffect(() => {
-    if (status?.connected) void load();
-  }, [status?.connected, load]);
+    load();
+    // Donna or another window added or removed an entry.
+    window.addEventListener(CALENDAR_CHANGED, load);
+    window.addEventListener("storage", load);
+    return () => {
+      window.removeEventListener(CALENDAR_CHANGED, load);
+      window.removeEventListener("storage", load);
+    };
+  }, [load]);
 
   const notes = useMemo(() => {
     const byDay: CalendarNotes = {};
@@ -95,67 +85,17 @@ export function CalendarCard() {
     return byDay;
   }, [events]);
 
-  const onNotesChange = async (next: CalendarNotes) => {
-    setPending(next);
-    try {
-      for (const key of new Set([...Object.keys(notes), ...Object.keys(next)])) {
-        const before = lines(notes[key]?.text);
-        const after = lines(next[key]?.text);
-        for (const line of after.filter((l) => !before.includes(l))) await api.calendarAdd(parseLine(key, line));
-        const gone = before.filter((l) => !after.includes(l));
-        for (const event of events.filter((e) => eventDay(e) === key && gone.includes(eventLine(e)))) {
-          await api.calendarDelete(event.id);
-        }
-      }
-      setError(null);
-    } catch (reason) {
-      setError(String(reason));
-    } finally {
-      await load();
-      setPending(null);
+  // A pinned note's lines are entries: new lines are added, removed lines deleted.
+  const onNotesChange = (next: CalendarNotes) => {
+    for (const key of new Set([...Object.keys(notes), ...Object.keys(next)])) {
+      const before = lines(notes[key]?.text);
+      const after = lines(next[key]?.text);
+      for (const line of after.filter((l) => !before.includes(l))) addEvent(parseLine(key, line));
+      const gone = before.filter((l) => !after.includes(l));
+      for (const event of events.filter((e) => eventDay(e) === key && gone.includes(eventLine(e)))) deleteEvent(event.id);
     }
+    load();
   };
-
-  const connect = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      setStatus(await api.calendarConnect());
-    } catch (reason) {
-      setError(String(reason));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  if (!status) return <div className="flex-1" />;
-  if (!status.available) {
-    return (
-      <div className="flex flex-1 flex-col p-4">
-        <CardHeader icon={CalendarDays} title="Calendar" />
-        <CardEmpty title="Calendar isn't set up in this build" hint="The Google client file was missing when ProtonSearch was built." />
-      </div>
-    );
-  }
-  if (!status.connected) {
-    return (
-      <div className="flex flex-1 flex-col gap-3 p-4">
-        <CardHeader icon={CalendarDays} title="Calendar" subtitle="Google Calendar" />
-        <div className="flex flex-1 flex-col items-center justify-center gap-3 text-center">
-          <span className="text-[12px] text-fg-3">See and add events from your Google Calendar.</span>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void connect()}
-            className="ps-liquid-btn h-9 rounded-full px-4 text-[13px] font-medium text-fg outline-none focus-visible:ring-2 focus-visible:ring-hi disabled:opacity-60"
-          >
-            {busy ? "Waiting for Google sign-in…" : "Connect Google Calendar"}
-          </button>
-          {error ? <p role="alert" className="line-clamp-2 text-[12px] text-danger">{error}</p> : null}
-        </div>
-      </div>
-    );
-  }
 
   return (
     // ScrollArea, not a plain overflow div: the island re-measures cards when their DOM
@@ -165,13 +105,12 @@ export function CalendarCard() {
       {/* The paper grain is an SVG noise filter painted on every sheet: costly in the island. */}
       <style>{".toc-paper::before{content:none}"}</style>
       <TearOffCalendar
-        notes={pending ?? notes}
-        onNotesChange={(next) => void onNotesChange(next)}
+        notes={notes}
+        onNotesChange={onNotesChange}
         onMonthChange={setMonth}
         weekStartsOn={1}
         loadNoteFont={false}
       />
-      {error ? <p role="alert" className="line-clamp-2 px-2 text-[12px] text-danger">{error}</p> : null}
     </div>
     </ScrollArea>
   );

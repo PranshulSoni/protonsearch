@@ -12,7 +12,6 @@ import { HotkeyCapture } from "../HotkeyInput";
 import { SECTION_EYEBROWS, type Section } from "../sections";
 import { useIslandSettings } from "../useIslandSettings";
 import { RouteHeading, SegmentedControl, StateNotice, Switch } from "../ui";
-import CalendarAccountRow from "./CalendarAccountRow";
 import UpdateRows from "./UpdateRows";
 import IntegrationsSettings from "./IntegrationsSettings";
 import IslandCardsSettings from "./IslandSettingsView";
@@ -186,22 +185,6 @@ export default function PreferencesView({ onNavigate }: { onNavigate: (section: 
                       options={WEB_SEARCH_ENGINES}
                       disabled={!settings.webSearchEnabled}
                       onChange={(engine) => void apply({ webSearchEngine: engine })}
-                    />
-                  </PrefRow>
-                </div>
-              </div>
-              <div className="prefs-group">
-                <h3 className="prefs-group-title">Accounts</h3>
-                <div className="prefs-rows">
-                  <CalendarAccountRow onStatus={flash} />
-                  <PrefRow
-                    title="Share anonymous usage stats"
-                    description="Counts and timings only. Never files, searches, clipboard, browsing, prompts or keys."
-                  >
-                    <Switch
-                      checked={settings.privacy.usageStats}
-                      label="Share anonymous usage stats"
-                      onChange={(next) => void apply({ privacy: { ...settings.privacy, usageStats: next } })}
                     />
                   </PrefRow>
                 </div>

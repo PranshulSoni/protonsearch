@@ -628,9 +628,6 @@ pub struct PrivacySettings {
     pub recent_files: bool,
     /// Always false in v2; present so the UI can show "no telemetry" truthfully.
     pub telemetry: bool,
-    /// Opt-in anonymous usage stats (counts and timings only; see usage.rs). Off by default.
-    #[serde(default)]
-    pub usage_stats: bool,
 }
 
 impl Default for PrivacySettings {
@@ -644,7 +641,6 @@ impl Default for PrivacySettings {
             applications: true,
             recent_files: true,
             telemetry: false,
-            usage_stats: false,
         }
     }
 }

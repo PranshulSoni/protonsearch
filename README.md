@@ -74,7 +74,7 @@ You can change all of these later in Settings. Agents are optional; they need No
 
 ## Privacy
 
-Your index, clipboard and browser history stay on your PC, in `%APPDATA%\protonsearch\v2`. There is no account. Anonymous usage stats are off unless you turn them on, and features that use the internet (Google Calendar, Donna and agents, Google Lens, weather, updates, plugins) only do so when you use them. [PRIVACY.md](PRIVACY.md) lists exactly what each one sends and where.
+Your index, clipboard and browser history stay on your PC, in `%APPDATA%\protonsearch\v2`. There is no account and no telemetry: ProtonSearch collects nothing about how you use it. Features that use the internet (Donna and agents, Google Lens, weather, updates, plugins) only do so when you use them. [PRIVACY.md](PRIVACY.md) lists exactly what each one sends and where.
 
 ## Updates
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- No telemetry: the optional anonymous usage stats are removed. Nothing is collected or sent,
+  and data from earlier builds is deleted from your data folder on first start.
+- Calendar: the Google Calendar connection is removed. The island calendar keeps your notes
+  on this PC (no account, nothing synced), and Donna adds to and reads from it.
+
 ## 2.0.0
 
 The first stable release of the rebuilt ProtonSearch. Everything in 2.0.0-beta, plus:

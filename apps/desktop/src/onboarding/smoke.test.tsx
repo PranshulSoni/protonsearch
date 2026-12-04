@@ -180,12 +180,9 @@ describe("onboarding smoke", () => {
     expect(caps(".onboard-shortcut")).toEqual(["Ctrl", "Space"]);
     await click(primary());
 
-    // Privacy: usage stats start off and are opt-in.
+    // Privacy: there is no usage-stats switch; ProtonSearch collects nothing.
     expect(title()).toBe("Privacy and startup");
-    const stats = () => container.querySelector('[role="switch"][aria-label="Share anonymous usage stats"]');
-    expect(stats()?.getAttribute("aria-checked")).toBe("false");
-    await click(stats() as HTMLElement);
-    expect(stats()?.getAttribute("aria-checked")).toBe("true");
+    expect(container.querySelector('[aria-label="Share anonymous usage stats"]')).toBeNull();
     await click(primary());
 
     // Try it: a live search box over the real index.

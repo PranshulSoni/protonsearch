@@ -266,8 +266,6 @@ export interface PrivacySettings {
   applications: boolean;
   recentFiles: boolean;
   telemetry: boolean;
-  /** Opt-in anonymous usage stats (counts and timings only). */
-  usageStats: boolean;
 }
 
 export interface AgentSettings {
@@ -306,13 +304,7 @@ export type IslandCardId =
   /** A card plugin's own island card. */
   | `plugin:${string}`;
 
-/** Google Calendar connection. available = this build has a Google client. */
-export interface CalendarStatus {
-  available: boolean;
-  connected: boolean;
-}
-
-/** A primary-calendar event. start/end are RFC 3339, or YYYY-MM-DD when allDay. */
+/** An island calendar entry (kept on this PC). start/end are local ISO, or YYYY-MM-DD when allDay. */
 export interface CalendarEvent {
   id: string;
   title: string;

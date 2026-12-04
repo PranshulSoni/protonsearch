@@ -477,17 +477,6 @@ export default function OnboardingView() {
           <div className="onboard-rows">
             <div className="onboard-row">
               <span>
-                Share anonymous usage stats
-                <small>Counts and timings only. Never files, searches, clipboard, browsing, prompts or keys.</small>
-              </span>
-              <Switch
-                checked={settings.privacy.usageStats}
-                label="Share anonymous usage stats"
-                onChange={(usageStats) => void save({ privacy: { ...settings.privacy, usageStats } })}
-              />
-            </div>
-            <div className="onboard-row">
-              <span>
                 Start with Windows
                 <small>Starts in the background when you sign in.</small>
               </span>

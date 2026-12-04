@@ -11,8 +11,5 @@ it("keeps the calendar card light (sheets under the top one and loose copies mou
   const root = createRoot(host);
   await act(async () => root.render(<CalendarCard />));
   for (let i = 0; i < 6; i++) await act(async () => await Promise.resolve());
-  const b = [...host.querySelectorAll("button")].find((x) => x.textContent === "Connect Google Calendar");
-  await act(async () => b!.click());
-  for (let i = 0; i < 6; i++) await act(async () => await Promise.resolve());
   expect(host.querySelectorAll("*").length).toBeLessThan(400);
 });
