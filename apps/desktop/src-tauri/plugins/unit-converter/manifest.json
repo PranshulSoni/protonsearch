@@ -5,8 +5,18 @@
   "description": "Converts length, weight, temperature, volume and data sizes: \"10 km to mi\", \"72 f in c\". Also adds a converter card to the island.",
   "author": "ProtonSearch",
   "apiVersion": 1,
-  "permissions": ["clipboard"],
+  "permissions": [
+    "clipboard"
+  ],
   "main": "main.js",
   "card": "card.html",
-  "config": [{ "key": "decimals", "label": "Decimal places", "type": "number", "default": 4 }]
+  "config": [
+    {
+      "key": "decimals",
+      "label": "Decimal places",
+      "type": "number",
+      "default": 4
+    }
+  ],
+  "stage": "release"
 }

@@ -131,8 +131,13 @@ export default function PluginsView() {
                 />
               </div>
               {manifest.description ? <p className="plugin-desc">{manifest.description}</p> : null}
-              {tags.length ? (
+              {tags.length || manifest.stage ? (
                 <ul className="plugin-tags" aria-label="What it adds">
+                  {manifest.stage ? (
+                    <li className={"badge" + (manifest.stage === "beta" ? " badge-warn" : "")}>
+                      {manifest.stage === "beta" ? "Beta" : "Release"}
+                    </li>
+                  ) : null}
                   {tags.map((tag) => (
                     <li key={tag} className="badge">
                       {tag}

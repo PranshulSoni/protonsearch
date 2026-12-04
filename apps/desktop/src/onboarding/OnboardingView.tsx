@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useApp } from "../App";
 import { api } from "../bridge/api";
-import type { RootConfig, SearchResult, SettingsPatch } from "../bridge/types";
+import type { PluginInfo, RootConfig, SearchResult, SettingsPatch } from "../bridge/types";
 import { Logo } from "../components/Logo";
 import { displayHotkey, hotkeyCapTokens } from "../app/hotkey";
 import { HotkeyCapture } from "../app/HotkeyInput";
@@ -72,6 +72,10 @@ const COPY: Record<OnboardingStepId, { title: string; lead?: string }> = {
   sources: {
     title: "What else should search include?",
     lead: "Each source can be turned off any time on Home.",
+  },
+  plugins: {
+    title: "Pre-installed plugins",
+    lead: "These come with ProtonSearch. Notes and Weather start on; turn on any others you like. You can change them any time on the Plugins page.",
   },
   shortcut: {
     title: "Set your shortcut",
@@ -158,6 +162,48 @@ function DemoSearch() {
       <button type="button" className="btn" onClick={() => void api.showIsland().catch(() => undefined)}>
         Open the Dynamic Island
       </button>
+    </div>
+  );
+}
+
+/** Setup's plugin step: every built-in plugin with its Release/Beta tag and a switch. */
+function PluginChoices() {
+  const { settings, updateSettings } = useApp();
+  const [plugins, setPlugins] = useState<PluginInfo[]>([]);
+  useEffect(() => {
+    api.pluginsList().then((list) => setPlugins(list.filter((plugin) => plugin.builtin)), () => setPlugins([]));
+  }, []);
+  // Island-card plugins (Notes, Weather, Calendar, Donna) are their island card's switch.
+  const cards = settings.launcher.island.cards;
+  const isOn = (plugin: PluginInfo) =>
+    plugin.manifest.nativeCard ? cards.some((card) => card.id === plugin.manifest.nativeCard && card.enabled) : plugin.enabled;
+  const setOn = async (plugin: PluginInfo, enabled: boolean) => {
+    const native = plugin.manifest.nativeCard;
+    if (native) {
+      await updateSettings({
+        launcher: {
+          ...settings.launcher,
+          island: { ...settings.launcher.island, cards: cards.map((card) => (card.id === native ? { ...card, enabled } : card)) },
+        },
+      });
+    } else {
+      setPlugins((await api.pluginSetEnabled(plugin.manifest.id, enabled)).filter((item) => item.builtin));
+    }
+  };
+  return (
+    <div className="onboard-rows">
+      {plugins.map((plugin) => (
+        <div key={plugin.manifest.id} className="onboard-row">
+          <span>
+            {plugin.manifest.name}{" "}
+            <span className={"badge" + (plugin.manifest.stage === "beta" ? " badge-warn" : "")}>
+              {plugin.manifest.stage === "beta" ? "Beta" : "Release"}
+            </span>
+            <small>{plugin.manifest.description}</small>
+          </span>
+          <Switch checked={isOn(plugin)} label={`Turn ${plugin.manifest.name} on`} onChange={(next) => void setOn(plugin, next)} />
+        </div>
+      ))}
     </div>
   );
 }
@@ -460,6 +506,9 @@ export default function OnboardingView() {
 
       case "sources":
         return <SourceSwitches />;
+
+      case "plugins":
+        return <PluginChoices />;
 
       case "shortcut":
         return (

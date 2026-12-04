@@ -552,9 +552,26 @@ geometry.mockRestore();
     expect(alert()?.textContent).toContain("Downloading");
   });
 
-  it("goes back to the assistant, listening again, when Escape closes the results it asked for", async () => {
+  it("keeps Donna's shortcut silent while the Donna plugin is off", async () => {
     const element = await renderIsland();
     await waitFor(() => element.querySelectorAll(".island-dot-button").length === 8);
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("pai:island", { detail: { do: "card", card: "pai", mini: true } }));
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    });
+    expect(element.querySelector('[aria-label="Talk to Donna"]')).toBeNull();
+  });
+
+  it("goes back to the assistant, listening again, when Escape closes the results it asked for", async () => {
+    // Donna is a plugin that starts off; this test turns her island card on.
+    const base = await api.getSettings();
+    const island = base.launcher.island;
+    const settingsSpy = vi.spyOn(api, "getSettings").mockResolvedValue({
+      ...base,
+      launcher: { ...base.launcher, island: { ...island, cards: [...island.cards, { id: "proton", enabled: true }] } },
+    });
+    const element = await renderIsland();
+    await waitFor(() => element.querySelectorAll(".island-dot-button").length === 9);
     const pai = (detail: unknown) =>
       act(async () => {
         window.dispatchEvent(new CustomEvent("pai:island", { detail }));
@@ -580,6 +597,7 @@ geometry.mockRestore();
       await new Promise((resolve) => setTimeout(resolve, 300));
     });
     expect(talk()).toBeNull();
+    settingsSpy.mockRestore();
   });
 
   it("returns to Search when Escape follows a card switch", async () => {

@@ -108,6 +108,8 @@ export default function IslandView() {
     () => [...visibleIslandCards(settings), ...cardPlugins.map((p) => `plugin:${p.manifest.id}` as IslandCardId)],
     [settings, cardPlugins],
   );
+  const cardsRef = useRef(cards);
+  cardsRef.current = cards;
   // Until the bootstrap settings arrive, the look cached by the settings page
   // paints the first frame, so the surface never flashes the default style.
   const [cachedLook] = useState(readIslandLook);
@@ -396,6 +398,8 @@ export default function IslandView() {
   useEffect(
     () =>
       onPai<PaiAction>(PAI_ISLAND_EVENT, (action) => {
+        // Donna is a plugin (beta, off by default): while it's off, her shortcut does nothing.
+        if (action.do === "card" && (action.card === "pai" || action.card === "proton") && !cardsRef.current.includes("proton")) return;
         if (action.mini === true && visibilityRef.current !== "hidden" && paiMiniRef.current) return hideRef.current();
         if (visibilityRef.current !== "hidden" || action.do === "hide") return applyPaiRef.current(action);
         pendingPaiRef.current = action;

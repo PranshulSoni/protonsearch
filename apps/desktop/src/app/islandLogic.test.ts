@@ -93,7 +93,8 @@ describe("island card model", () => {
     });
     const reset = resetIslandToV9(dirty);
     expect(reset.cards.map((card) => card.id)).toEqual(V9_CARD_ORDER);
-    expect(reset.cards.every((card) => card.enabled)).toBe(true);
+    // As in a fresh install: everything on except the Donna (beta) and Calendar plugin cards.
+    expect(reset.cards.filter((card) => !card.enabled).map((card) => card.id).sort()).toEqual(["calendar", "proton"]);
     expect(reset.defaultCard).toBe("search");
   });
 

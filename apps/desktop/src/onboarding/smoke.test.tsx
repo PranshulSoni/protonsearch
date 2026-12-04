@@ -118,12 +118,12 @@ describe("onboarding smoke", () => {
     const choice = (label: string) =>
       [...container.querySelectorAll<HTMLButtonElement>(".onboard-choice")].find((el) => el.textContent?.startsWith(label + "F") || el.querySelector("strong")?.textContent === label);
     await click(choice("Filenames"));
-    expect(caption()).toBe("Step 3 of 11 · Search");
+    expect(caption()).toBe("Step 3 of 12 · Search");
     await click(primary());
     expect(title()).toBe("Your assistant and Agents");
     await click(button("Back"));
     await click(choice("Filenames + OCR"));
-    expect(caption()).toBe("Step 3 of 12 · Search");
+    expect(caption()).toBe("Step 3 of 13 · Search");
     await click(primary());
     expect(title()).toBe("Pick an OCR engine");
     expect(container.querySelector<HTMLSelectElement>("#ocr-engine")?.value).toBe("windows");
@@ -167,9 +167,18 @@ describe("onboarding smoke", () => {
     expect(container.querySelector(".onboard-excluded")?.textContent).toContain("Skip");
     await click(primary());
 
-    // Sources, then the shortcut: Esc cancels recording; Ctrl+Space is recorded.
+    // Sources, then the pre-installed plugins (Donna is tagged Beta), then the shortcut.
     expect(title()).toBe("What else should search include?");
     await click(primary());
+    expect(title()).toBe("Pre-installed plugins");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    const pluginRows = () => [...container.querySelectorAll(".onboard-row")].map((row) => row.textContent ?? "");
+    expect(pluginRows().some((text) => text.startsWith("Donna") && text.includes("Beta"))).toBe(true);
+    expect(pluginRows().filter((text) => !text.startsWith("Donna")).every((text) => text.includes("Release"))).toBe(true);
+    await click(primary());
+    // The shortcut: Esc cancels recording; Ctrl+Space is recorded.
     expect(title()).toBe("Set your shortcut");
     expect(caps(".onboard-shortcut")).toEqual(["Alt", "Space"]);
     await click(button("Change"));

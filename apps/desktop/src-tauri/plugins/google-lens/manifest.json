@@ -5,5 +5,6 @@
   "description": "\"lens <image link>\" searches an image online with Google Lens. \"lens\" alone lets you select part of the screen to search.",
   "author": "ProtonSearch",
   "apiVersion": 1,
-  "main": "main.js"
+  "main": "main.js",
+  "stage": "release"
 }

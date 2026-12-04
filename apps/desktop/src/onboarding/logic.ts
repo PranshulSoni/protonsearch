@@ -14,6 +14,7 @@ export const ONBOARDING_STEPS = [
   { id: "appearance", label: "Look" },
   { id: "folders", label: "Folders" },
   { id: "sources", label: "Sources" },
+  { id: "plugins", label: "Plugins" },
   { id: "shortcut", label: "Shortcut" },
   { id: "privacy", label: "Privacy" },
   { id: "demo", label: "Try it" },

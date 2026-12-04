@@ -94,7 +94,7 @@ ocrEngine: "windows",
 describe("onboarding step model", () => {
   it("follows the setup order, with the OCR engine step only when OCR is on", () => {
     const ids = onboardingSteps(true).map((step) => step.id);
-    expect(ids).toEqual(["welcome", "name", "search", "ocr", "ai", "appearance", "folders", "sources", "shortcut", "privacy", "demo", "done"]);
+    expect(ids).toEqual(["welcome", "name", "search", "ocr", "ai", "appearance", "folders", "sources", "plugins", "shortcut", "privacy", "demo", "done"]);
     expect(onboardingSteps(false).map((step) => step.id)).toEqual(ids.filter((id) => id !== "ocr"));
   });
 

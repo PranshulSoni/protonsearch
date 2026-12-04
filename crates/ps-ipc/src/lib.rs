@@ -880,7 +880,8 @@ pub fn default_island_cards() -> Vec<IslandCardConfig> {
         IslandCardId::Calendar,
     ]
     .into_iter()
-    .map(|id| IslandCardConfig { id, enabled: true })
+    // Plugin cards that start off in a fresh install: Donna (beta) and Calendar.
+    .map(|id| IslandCardConfig { id, enabled: !matches!(id, IslandCardId::Proton | IslandCardId::Calendar) })
     .collect()
 }
 

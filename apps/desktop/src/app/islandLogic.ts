@@ -180,7 +180,8 @@ export function setDefaultCard(cards: IslandCardConfig[], preferred: IslandCardI
 export function resetIslandToV9(island: IslandSettings): IslandSettings {
   return normalizeIslandSettings({
     ...island,
-    cards: V9_CARD_ORDER.map((id) => ({ id, enabled: true })),
+    // Same as a fresh install: the Donna (beta) and Calendar plugin cards start off.
+    cards: V9_CARD_ORDER.map((id) => ({ id, enabled: id !== "proton" && id !== "calendar" })),
     defaultCard: "search",
   });
 }

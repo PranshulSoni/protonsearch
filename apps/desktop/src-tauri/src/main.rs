@@ -2572,6 +2572,9 @@ dispatch_window_action(app, show_primary_launcher);
             step("windows: creating in background");
             let window_app = app.handle().clone();
             let first_run = !engine.settings().onboarding_complete;
+            if first_run {
+                plugins::seed_fresh_install(&app.state::<AppState>().data_dir);
+            }
             sync_launch_at_login(engine.settings().launch_at_login);
             // Started by Windows at sign-in: get the windows ready but show nothing.
             let autostart = std::env::args().any(|arg| arg == AUTOSTART_ARG);

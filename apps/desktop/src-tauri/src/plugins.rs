@@ -53,6 +53,9 @@ pub struct Manifest {
     /// the island card's switch; it has no main or card file.
     #[serde(default)]
     pub native_card: Option<String>,
+    /// "release" or "beta", shown as a tag on the plugin's card.
+    #[serde(default)]
+    pub stage: Option<String>,
     #[serde(default)]
     pub config: Vec<ConfigField>,
     /// Other plugin id to minimum version, e.g. {"unit-converter": "1.0.0"}.
@@ -95,6 +98,7 @@ const BUILTIN: &[(&str, &[(&str, &str)])] = &[
     (include_str!("../plugins/calendar/manifest.json"), &[]),
     (include_str!("../plugins/notes/manifest.json"), &[]),
     (include_str!("../plugins/weather/manifest.json"), &[]),
+    (include_str!("../plugins/donna/manifest.json"), &[]),
 ];
 
 fn plugins_dir(data_dir: &Path) -> PathBuf {
@@ -200,6 +204,7 @@ pub fn list(data_dir: &Path) -> Vec<PluginInfo> {
                             main: None,
                             card: None,
                             native_card: None,
+                            stage: None,
                             config: Vec::new(),
                             dependencies: BTreeMap::new(),
                         },
@@ -266,6 +271,27 @@ pub fn source(data_dir: &Path, id: &str, file: &str) -> Result<String, String> {
         return Err("The plugin file is too large.".into());
     }
     std::fs::read_to_string(path).map_err(|e| e.to_string())
+}
+
+/// Built-in plugins that start on in a fresh install; every other one starts off (it is
+/// listed in Plugins and in setup). Island-card plugins follow the default island cards.
+const DEFAULT_ON: &[&str] = &["notes", "weather"];
+
+/// First run only: turns off the built-in plugins that aren't on by default. Does nothing
+/// once plugins.json exists, so an existing install's choices are never changed.
+pub fn seed_fresh_install(data_dir: &Path) {
+    if state_file(data_dir).exists() {
+        return;
+    }
+    let mut state = State::default();
+    for (text, _) in BUILTIN {
+        if let Ok(manifest) = serde_json::from_str::<Manifest>(text) {
+            if manifest.native_card.is_none() && !DEFAULT_ON.contains(&manifest.id.as_str()) {
+                state.disabled.push(manifest.id);
+            }
+        }
+    }
+    let _ = save_state(data_dir, &state);
 }
 
 pub fn set_enabled(data_dir: &Path, id: &str, enabled: bool) -> Result<Vec<PluginInfo>, String> {
@@ -446,6 +472,25 @@ pub fn uninstall(data_dir: &Path, id: &str) -> Result<Vec<PluginInfo>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_fresh_install_starts_with_only_the_default_plugins_on() {
+        let data = temp("seed");
+        seed_fresh_install(&data);
+        let all = list(&data);
+        let on = |id: &str| all.iter().find(|p| p.manifest.id == id).map(|p| p.enabled);
+        // Search-type built-ins start off; island-card ones follow the default cards.
+        for id in ["google-search", "google-lens", "unit-converter"] {
+            assert_eq!(on(id), Some(false), "{id}");
+        }
+        let donna = all.iter().find(|p| p.manifest.id == "donna").expect("Donna is a built-in plugin");
+        assert_eq!((donna.manifest.stage.as_deref(), donna.manifest.native_card.as_deref()), (Some("beta"), Some("proton")));
+        assert!(all.iter().filter(|p| p.builtin && p.manifest.id != "donna").all(|p| p.manifest.stage.as_deref() == Some("release")));
+        // An install that already has choices is never changed.
+        set_enabled(&data, "google-search", true).unwrap();
+        seed_fresh_install(&data);
+        assert_eq!(list(&data).iter().find(|p| p.manifest.id == "google-search").map(|p| p.enabled), Some(true));
+    }
 
     fn temp(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!("ps-plugins-{name}-{}", std::process::id()));

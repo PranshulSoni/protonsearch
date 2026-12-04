@@ -335,6 +335,8 @@ export interface PluginManifest {
   card?: string | null;
   /** Built-in island card this plugin is (calendar, notes, weather). */
   nativeCard?: string | null;
+  /** "release" or "beta", shown as a tag. */
+  stage?: "release" | "beta" | null;
   config: { key: string; label: string; type: "text" | "number" | "boolean"; default: unknown }[];
   dependencies: Record<string, string>;
 }

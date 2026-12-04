@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Donna is now a built-in plugin, tagged Beta and off by default; turn it on in Plugins or setup.
+  While it is off, her shortcut does nothing.
+- Built-in plugins carry a Release or Beta tag. A fresh install starts with only Notes and Weather on;
+  setup has a new step listing the pre-installed plugins to turn on. Existing installs keep their choices.
 - No telemetry: the optional anonymous usage stats are removed. Nothing is collected or sent,
   and data from earlier builds is deleted from your data folder on first start.
 - Calendar: the Google Calendar connection is removed. The island calendar keeps your notes

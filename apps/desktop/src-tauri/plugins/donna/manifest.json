@@ -1,0 +1,10 @@
+{
+  "id": "donna",
+  "name": "Donna",
+  "version": "1.0.0",
+  "description": "Voice assistant in the island: ask by voice or text to find files, change settings, add notes and reminders, and start agents. Needs an AI provider (AI page). In beta.",
+  "author": "ProtonSearch",
+  "apiVersion": 1,
+  "stage": "beta",
+  "nativeCard": "proton"
+}
