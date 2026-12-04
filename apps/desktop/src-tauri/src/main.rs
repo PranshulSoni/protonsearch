@@ -143,13 +143,11 @@ struct AppState {
     agent_tasks: Arc<ps_agent::AgentTaskService>,
 }
 
-/// Position the frameless launcher near the top-center of the monitor under the
-/// cursor (multi-monitor correctness), clamped into that monitor's work area.
-/// How much to scale the UI on a monitor so it looks the same size everywhere: 1.0 on a
-/// 1536 x 864 work area (a 1080p laptop at 125%), smaller on small screens, larger on big
-/// ones, within 0.85..1.35. Takes the work area in logical pixels.
+/// How much to shrink the UI so it fits a small screen: 1.0 on a work area of at least
+/// 1536 x 864 logical pixels, down to 0.85 below that. Never enlarges: Windows' display
+/// scaling already sizes the UI for big and high-DPI screens.
 fn ui_scale(logical_width: f64, logical_height: f64) -> f64 {
-    (logical_width / 1536.0).min(logical_height / 864.0).clamp(0.85, 1.35)
+    (logical_width / 1536.0).min(logical_height / 864.0).clamp(0.85, 1.0)
 }
 
 /// The UI scale for the monitor a window is on (1.0 if unknown).
@@ -163,6 +161,8 @@ fn window_ui_scale(win: &WebviewWindow) -> f64 {
     }
 }
 
+/// Position the frameless launcher near the top-center of the monitor under the
+/// cursor (multi-monitor correctness), clamped into that monitor's work area.
 fn place_launcher(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
     let cursor = app
         .cursor_position()
@@ -2749,10 +2749,9 @@ mod ui_scale_tests {
     fn the_ui_looks_the_same_size_on_small_and_big_screens() {
         assert_eq!(ui_scale(1536.0, 864.0), 1.0); // 1080p laptop at 125%
         assert!(ui_scale(1366.0, 768.0) < 1.0); // small laptop: smaller
-        assert!(ui_scale(2560.0, 1440.0) > 1.3); // big monitor at 100%: larger
+        assert_eq!(ui_scale(1872.0, 1200.0), 1.0); // 2880x1800 at 150%: as designed, not enlarged
+        assert_eq!(ui_scale(2560.0, 1440.0), 1.0); // big monitor: Windows scaling handles it
         assert_eq!(ui_scale(1024.0, 600.0), 0.85); // never tiny
-        assert_eq!(ui_scale(3840.0, 2160.0), 1.35); // never huge
-        assert!((ui_scale(1440.0, 900.0) - 0.9375).abs() < 1e-9); // 2880x1800 at 200%
     }
 }
 
