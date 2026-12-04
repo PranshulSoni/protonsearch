@@ -424,6 +424,11 @@
   font-weight: var(--ps-fw-label);
 }
 
+/* A plugin's settings need room: its card spans the whole row while they are open. */
+.plugin-card.is-open {
+  grid-column: 1 / -1;
+}
+
 .plugin-card.is-off .plugin-icon {
   border-color: var(--ps-line);
   background: var(--ps-surface-soft);

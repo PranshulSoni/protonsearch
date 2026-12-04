@@ -8,6 +8,7 @@ import type { PluginInfo } from "../../bridge/types";
 import { SECTION_EYEBROWS } from "../sections";
 import { RouteHeading, StateNotice, Switch } from "../ui";
 import { useIslandSettings } from "../useIslandSettings";
+import { NATIVE_PLUGIN_SETTINGS } from "./PluginSettings";
 
 const PERMISSION_LABEL: Record<string, string> = { network: "Network", clipboard: "Clipboard" };
 
@@ -105,10 +106,17 @@ export default function PluginsView() {
         {(plugins ?? []).map((plugin) => {
           const { manifest } = plugin;
           const enabled = manifest.nativeCard ? nativeEnabled(manifest.nativeCard) : plugin.enabled;
-          const hasSettings = enabled && plugin.runnable && manifest.config.length > 0;
+          // Island-card plugins (Donna, Notes) bring their own settings; others use manifest config.
+          const nativeSettings = manifest.nativeCard ? NATIVE_PLUGIN_SETTINGS[manifest.nativeCard] : undefined;
+          const hasSettings = enabled && plugin.runnable && (manifest.config.length > 0 || Boolean(nativeSettings));
+          const settingsOpen = settingsFor === manifest.id && hasSettings;
           const tags = [...provides(plugin), ...manifest.permissions.map((p) => `Uses ${PERMISSION_LABEL[p] ?? p}`)];
           return (
-            <li key={manifest.id} className={"plugin-card" + (enabled ? "" : " is-off")} aria-label={manifest.name}>
+            <li
+              key={manifest.id}
+              className={"plugin-card" + (enabled ? "" : " is-off") + (settingsOpen ? " is-open" : "")}
+              aria-label={manifest.name}
+            >
               <div className="plugin-card-head">
                 <span className="plugin-icon" aria-hidden="true">
                   {manifest.name.trim().charAt(0).toUpperCase() || "?"}
@@ -152,7 +160,8 @@ export default function PluginsView() {
                   ))}
                 </ul>
               ) : null}
-              {settingsFor === manifest.id && hasSettings ? (
+              {settingsOpen && nativeSettings ? nativeSettings() : null}
+              {settingsOpen && !nativeSettings ? (
                 <ConfigRow plugin={plugin} onSave={(values) => void run(() => api.pluginSetConfig(manifest.id, values), "Saved.")} />
               ) : null}
               {removing === manifest.id ? (

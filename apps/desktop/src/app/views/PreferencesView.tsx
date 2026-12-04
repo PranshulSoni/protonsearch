@@ -3,7 +3,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "../../App";
-import { assistantName } from "./AssistantSettings";
 import { api, type HotkeyKind } from "../../bridge/api";
 import type { AppInfo, SettingsPatch, WebSearchEngine } from "../../bridge/types";
 import { formatNumber } from "../../lib/format";
@@ -141,20 +140,6 @@ export default function PreferencesView({ onNavigate }: { onNavigate: (section: 
                 <div className="prefs-rows">
                   <PrefRow title="Shortcut" description="Opens the launcher.">
                     <HotkeyCapture value={settings.hotkey} onCommit={(accel) => applyHotkey(accel)} />
-                  </PrefRow>
-                  <PrefRow title={`${assistantName(settings)} shortcut`} description={`Opens ${assistantName(settings)}.`}>
-                    <HotkeyCapture
-                      value={settings.paiHotkey}
-                      defaultHotkey="Alt+Shift+Space"
-                      onCommit={(accel) => applyHotkey(accel, "pai")}
-                    />
-                  </PrefRow>
-                  <PrefRow title="Quick note shortcut" description="Starts a new note.">
-                    <HotkeyCapture
-                      value={settings.noteHotkey}
-                      defaultHotkey="Alt+Shift+N"
-                      onCommit={(accel) => applyHotkey(accel, "note")}
-                    />
                   </PrefRow>
                   <PrefRow title="Start with Windows" description="Starts in the background when you sign in.">
                     <Switch

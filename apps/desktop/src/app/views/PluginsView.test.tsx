@@ -5,7 +5,15 @@ import { api } from "../../bridge/api";
 import type { PluginInfo } from "../../bridge/types";
 import PluginsView from "./PluginsView";
 
-vi.mock("../useIslandSettings", () => ({ useIslandSettings: () => ({ island: { cards: [] }, saveIsland: vi.fn() }) }));
+vi.mock("../useIslandSettings", () => ({
+  useIslandSettings: () => ({ island: { cards: [{ id: "proton", enabled: true }] }, saveIsland: vi.fn() }),
+}));
+vi.mock("../../App", () => ({
+  useApp: () => ({
+    settings: { assistantName: "Donna", paiHotkey: "Alt+Shift+Space", noteHotkey: "Alt+Shift+N" },
+    updateSettings: vi.fn(),
+  }),
+}));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 function plugin(id: string, name: string, builtin: boolean, extra: Partial<PluginInfo["manifest"]> = {}): PluginInfo {
@@ -53,5 +61,19 @@ describe("Plugins page", () => {
     await act(async () => color.querySelector<HTMLButtonElement>(".confirm-bar .btn-danger")!.click());
     expect(uninstall).toHaveBeenCalledExactlyOnceWith("color-converter");
     expect([...container.querySelectorAll(".plugin-card")].map((card) => card.getAttribute("aria-label"))).toEqual(["Google Search"]);
+  });
+
+  it("keeps Donna's own settings (name, shortcut, voice) inside her plugin card", async () => {
+    vi.spyOn(api, "pluginsList").mockResolvedValue([plugin("donna", "Donna", true, { main: null, nativeCard: "proton", stage: "beta" })]);
+    vi.spyOn(api, "ttsStatus").mockResolvedValue({ configured: false, region: null });
+    container = document.createElement("div");
+    root = createRoot(container);
+    await act(async () => root.render(<PluginsView />));
+    const card = container.querySelector<HTMLElement>('.plugin-card[aria-label="Donna"]')!;
+    await act(async () => [...card.querySelectorAll("button")].find((b) => b.textContent === "Settings")!.click());
+    expect(card.classList.contains("is-open")).toBe(true);
+    expect(card.querySelector('input[aria-label="Assistant name"]')).not.toBeNull();
+    expect(card.textContent).toContain("Opens Donna.");
+    expect(card.textContent).toContain("How Donna sounds");
   });
 });

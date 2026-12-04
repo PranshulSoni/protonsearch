@@ -145,6 +145,24 @@ struct AppState {
 
 /// Position the frameless launcher near the top-center of the monitor under the
 /// cursor (multi-monitor correctness), clamped into that monitor's work area.
+/// How much to scale the UI on a monitor so it looks the same size everywhere: 1.0 on a
+/// 1536 x 864 work area (a 1080p laptop at 125%), smaller on small screens, larger on big
+/// ones, within 0.85..1.35. Takes the work area in logical pixels.
+fn ui_scale(logical_width: f64, logical_height: f64) -> f64 {
+    (logical_width / 1536.0).min(logical_height / 864.0).clamp(0.85, 1.35)
+}
+
+/// The UI scale for the monitor a window is on (1.0 if unknown).
+fn window_ui_scale(win: &WebviewWindow) -> f64 {
+    match win.current_monitor() {
+        Ok(Some(m)) => {
+            let area = m.work_area();
+            ui_scale(area.size.width as f64 / m.scale_factor(), area.size.height as f64 / m.scale_factor())
+        }
+        _ => 1.0,
+    }
+}
+
 fn place_launcher(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
     let cursor = app
         .cursor_position()
@@ -280,15 +298,19 @@ fn place_island(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
         }
     };
     let pad = ISLAND_SHADOW_PAD;
+    // The page is zoomed to the monitor's UI scale (same apparent size on every screen);
+    // width/height and the clamps below are page pixels, the window is zoom times larger.
+    let zoom = ui_scale(mw / scale, mh / scale);
+    let _ = win.set_zoom(zoom);
     // The surface keeps its V9 size; the native window adds transparent padding
     // around it so the shadow renders instead of being cut at the window edge.
     // Clamp the surface into the monitor so an oversized card cannot escape.
-    let max_surface_w = (mw / scale - 16.0).max(240.0);
-    let max_surface_h = (mh / scale - 16.0).max(40.0);
+    let max_surface_w = (mw / scale / zoom - 16.0).max(240.0);
+    let max_surface_h = (mh / scale / zoom - 16.0).max(40.0);
     let surface_w = width.clamp(240.0, max_surface_w);
     let surface_h = height.clamp(40.0, max_surface_h);
-    let pw = surface_w * scale;
-    let ph = surface_h * scale;
+    let pw = surface_w * zoom * scale;
+    let ph = surface_h * zoom * scale;
     let (fx, fy) = match placement.anchor {
         ps_ipc::IslandAnchor::TopLeft => (0.0, 0.0),
         ps_ipc::IslandAnchor::TopCenter => (0.5, 0.0),
@@ -313,9 +335,9 @@ fn place_island(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
     let max_y = (my + mh - ph - margin).max(min_y);
     surface_x = surface_x.clamp(min_x, max_x);
     surface_y = surface_y.clamp(min_y, max_y);
-    let pad_px = pad * scale;
-    let window_w = surface_w + pad * 2.0;
-    let window_h = surface_h + pad * 2.0;
+    let pad_px = pad * zoom * scale;
+    let window_w = (surface_w + pad * 2.0) * zoom;
+    let window_h = (surface_h + pad * 2.0) * zoom;
     let _ = win.set_size(LogicalSize::new(window_w, window_h));
     let _ = win.set_position(PhysicalPosition::new(
         (surface_x - pad_px) as i32,
@@ -635,8 +657,10 @@ fn build_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         let scale = monitor.scale_factor();
         let mw = monitor.size().width as f64 / scale;
         let mh = monitor.size().height as f64 / scale;
-        let width = 1180.0_f64.min(mw - 48.0).max(560.0);
-        let height = 800.0_f64.min(mh - 96.0).max(480.0);
+        let zoom = window_ui_scale(&main);
+        let _ = main.set_zoom(zoom);
+        let width = (1180.0 * zoom).min(mw - 48.0).max(560.0);
+        let height = (800.0 * zoom).min(mh - 96.0).max(480.0);
         let _ = main.set_size(tauri::LogicalSize::new(width, height));
         let _ = main.center();
     }
@@ -1153,8 +1177,11 @@ fn set_launcher_geometry(
     // `height` is the CARD content height reported by the UI; the native window
     // adds transparent padding for the shadow.
     let content_height = height.clamp(160.0, 760.0);
-    let width = launcher_window_width(preview);
-    let window_height = launcher_window_height(content_height);
+    // The page is zoomed to the monitor's UI scale; the window is sized to match.
+    let zoom = window_ui_scale(&window);
+    let _ = window.set_zoom(zoom);
+    let width = launcher_window_width(preview) * zoom;
+    let window_height = launcher_window_height(content_height) * zoom;
     window
         .set_size(tauri::LogicalSize::new(width, window_height))
         .map_err(|e| e.to_string())?;
@@ -2712,6 +2739,21 @@ dispatch_window_action(app, show_primary_launcher);
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod ui_scale_tests {
+    use super::ui_scale;
+
+    #[test]
+    fn the_ui_looks_the_same_size_on_small_and_big_screens() {
+        assert_eq!(ui_scale(1536.0, 864.0), 1.0); // 1080p laptop at 125%
+        assert!(ui_scale(1366.0, 768.0) < 1.0); // small laptop: smaller
+        assert!(ui_scale(2560.0, 1440.0) > 1.3); // big monitor at 100%: larger
+        assert_eq!(ui_scale(1024.0, 600.0), 0.85); // never tiny
+        assert_eq!(ui_scale(3840.0, 2160.0), 1.35); // never huge
+        assert!((ui_scale(1440.0, 900.0) - 0.9375).abs() < 1e-9); // 2880x1800 at 200%
+    }
 }
 
 #[cfg(test)]
