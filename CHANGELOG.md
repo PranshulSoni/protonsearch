@@ -1,7 +1,13 @@
 # Changelog
 
-## Unreleased
+## 2.0.1
 
+- New S logo across the app, tray, icons and installer; the installer has its own branded sidebar and header.
+- The UI only shrinks on small screens and never grows past its designed size.
+- Security: agent answers can no longer trigger risky actions without asking; the updater download can't be swapped mid-way;
+  a stricter content security policy; API keys are only sent over HTTPS (or to a model on this PC).
+- Faster and lighter: indexing runs at below-normal priority, periodic rescans pause on battery, Markdown loads on demand,
+  and nothing polls while the island is hidden.
 - Donna is now a built-in plugin, tagged Beta and off by default; turn it on in Plugins or setup.
   While it is off, her shortcut does nothing.
 - Built-in plugins carry a Release or Beta tag. A fresh install starts with only Notes and Weather on;
