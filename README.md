@@ -20,8 +20,8 @@
 </p>
 
 <p align="center">
-  <a href="assets/brand/launch-2.0/video/ProtonSearch-promo-16x9.mp4"><img src="assets/brand/launch-2.0/video/poster-16x9.png" alt="Watch the ProtonSearch video" width="760" /></a><br />
-  <sub>Click to watch the 30-second tour</sub>
+  <a href="assets/brand/launch-2.0/video/ProtonSearch-promo-16x9.mp4"><img src="assets/brand/launch-2.0/video/preview.gif" alt="ProtonSearch in action: search, OCR, agents and plugins" width="760" /></a><br />
+  <sub>Click for the full 30-second video with sound</sub>
 </p>
 
 <p align="center">
