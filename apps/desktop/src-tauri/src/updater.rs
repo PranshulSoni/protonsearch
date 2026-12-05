@@ -171,12 +171,20 @@ pub fn download(current: &str, version: &str, progress: impl Fn(Progress)) -> Re
     if sha256_hex(&bytes) != digest {
         return Err("The download failed its integrity check, so it wasn't installed. Try again.".into());
     }
+    // A fresh folder and a create-new file: nothing planted in the old ones is ever reused.
     let dir = std::env::temp_dir().join("ProtonSearch-update");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir(&dir).map_err(|e| e.to_string())?;
     let safe_name: String = asset.name.chars().filter(|c| c.is_ascii_alphanumeric() || "._-".contains(*c)).collect();
     let path = dir.join(if safe_name.is_empty() { "ProtonSearch-setup.exe".to_string() } else { safe_name });
-    let mut file = std::fs::File::create(&path).map_err(|e| e.to_string())?;
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|e| e.to_string())?;
     file.write_all(&bytes).map_err(|e| e.to_string())?;
+    drop(file);
+    // Read it back right before it runs, so a swap after the first check is caught.
+    if std::fs::read(&path).map(|written| sha256_hex(&written)).ok().as_deref() != Some(digest.as_str()) {
+        let _ = std::fs::remove_file(&path);
+        return Err("The download failed its integrity check, so it wasn't installed. Try again.".into());
+    }
     Ok(path)
 }
 

@@ -257,6 +257,16 @@ export async function runPaiAction(action: PaiAction): Promise<void> {
   }
 }
 
+/**
+ * An agent run reads files and web pages, which can hold injected instructions, so only
+ * these harmless actions run on their own; the rest wait for a click on their chip.
+ */
+const AUTO_SAFE = ["search", "card", "hide", "app", "launcher", "note", "event", "todo", "reminder", "volume", "mute", "brightness", "media"];
+
+export function autoRunnable(actions: PaiAction[]): PaiAction[] {
+  return actions.filter((action) => AUTO_SAFE.includes(action.do));
+}
+
 /** Runs actions in order; one failure does not stop the rest. */
 export async function runPaiActions(actions: PaiAction[]): Promise<void> {
   for (const action of actions) await runPaiAction(action).catch(() => undefined);

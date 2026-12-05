@@ -33,6 +33,7 @@ Uninstalling ProtonSearch removes the app. To remove your data too, delete that 
 | Plugin Store | When you open it or install a plugin | Requests for the catalog and the plugin | GitHub |
 | Plugins with the "network" permission | When you use them | Whatever that plugin sends; you approve the permission before installing | The plugin's own services |
 | OCR engines | Only when you choose to download one | A download request | Hugging Face or GitHub |
+| Installing Pi or Tesseract | Only when you choose to install them | A package download request (Pi from the npm registry, Tesseract through winget) | npm or Microsoft winget sources |
 | Web results and links | When you open one | The link opens in your browser | That website |
 
 These services handle data under their own privacy policies.

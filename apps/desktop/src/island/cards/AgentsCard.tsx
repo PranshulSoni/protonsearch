@@ -8,7 +8,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { HighlightRow } from "../ui/HighlightList";
 import { CardEmpty, CardHeader } from "./CardChrome";
 import { Markdown } from "./Markdown";
-import { describePai, parsePai, runPaiActions } from "../../app/paiActions";
+import { autoRunnable, describePai, parsePai, runPaiActions } from "../../app/paiActions";
 import { Pane, iconButton } from "./controlsShared";
 
 // Red = failed, pulsing orange = working, green = done.
@@ -308,7 +308,7 @@ function Turn({ task }: { task: AgentTask }) {
   useEffect(() => {
     if (!actions.length || task.state !== "completed" || ranActions.has(task.id)) return;
     ranActions.add(task.id);
-    if (Date.now() - (task.endedAt ?? 0) < 30_000) void runPaiActions(actions);
+    if (Date.now() - (task.endedAt ?? 0) < 30_000) void runPaiActions(autoRunnable(actions));
   }, [task.id, task.state, task.endedAt, actions.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const working = task.state === "running" || task.state === "queued";
   const steps = task.log.filter((entry) => entry.level !== "error" && entry.message.startsWith("tool: "));

@@ -122,6 +122,11 @@ pub fn save_endpoint(dir: &Path, name: &str, base_url: &str, key: &str, models: 
     if !base_url.starts_with("https://") && !base_url.starts_with("http://") {
         return Err("The base URL must start with http:// or https://.".into());
     }
+    // An API key over plain http can be read on the network; allow http only for this PC.
+    let host = base_url.split("://").nth(1).unwrap_or("").split(['/', ':']).next().unwrap_or("");
+    if base_url.starts_with("http://") && !key.trim().is_empty() && !matches!(host, "localhost" | "127.0.0.1" | "[") {
+        return Err("Use https:// for a remote endpoint with an API key (http:// is only for this PC).".into());
+    }
     let models: Vec<Value> = models
         .iter()
         .map(|model| model.trim())
@@ -234,6 +239,10 @@ mod tests {
 
         save_key(&dir, "openai", " sk-a$b ").unwrap();
         let listed = save_endpoint(&dir, "My LM Studio", "http://localhost:1234/v1", "", &["qwen".into(), " ".into()]).unwrap();
+        assert!(save_endpoint(&dir, "Remote", "http://example.com/v1", "sk-x", &["m".into()]).is_err());
+        let local = dir.join("local");
+        fs::create_dir_all(&local).unwrap();
+        assert!(save_endpoint(&local, "Local", "http://127.0.0.1:1234/v1", "sk-x", &["m".into()]).is_ok());
         let auth: Value = serde_json::from_str(&fs::read_to_string(dir.join(AUTH)).unwrap()).unwrap();
         assert_eq!(auth["openai"], json!({ "type": "api_key", "key": "sk-a$$b" }));
         assert_eq!(auth["github-copilot"]["refresh"], "r", "other credentials stay");

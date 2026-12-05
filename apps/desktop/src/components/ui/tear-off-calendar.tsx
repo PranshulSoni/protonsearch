@@ -1097,7 +1097,7 @@ export function TearOffCalendar({
   weekStartsOn = 0,
   fontFamily = FONT,
   noteFontFamily = NOTE_FONT,
-  loadNoteFont = true,
+  loadNoteFont = false,
   className,
   style,
   ...props
