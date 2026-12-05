@@ -152,17 +152,21 @@ ProtonSearch numbers come from our open benchmark harness (`crates/ps-bench`) on
 
 > **"Windows protected your PC"?** The installer is not code-signed yet, so SmartScreen may warn you. Click **More info**, then **Run anyway**. Every release lists the installer's SHA-256 checksum so you can check the file is the real one.
 
+### One command (PowerShell)
+
+```powershell
+irm https://raw.githubusercontent.com/PranshulSoni/protonsearch/main/scripts/install.ps1 | iex
+```
+
+Downloads the latest installer, checks it against the release's `SHA256SUMS.txt` and runs it. [Read the script](scripts/install.ps1) first if you like.
+
 ### winget
 
 ```powershell
 winget install PranshulSoni.ProtonSearch
 ```
 
-Coming soon: the package is being submitted to the Windows Package Manager.
-
-### Microsoft Store
-
-Coming soon.
+Works once Microsoft approves the package ([microsoft/winget-pkgs#497721](https://github.com/microsoft/winget-pkgs/pull/497721)). Until then, use the command above.
 
 ### Requirements
 

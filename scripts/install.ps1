@@ -34,6 +34,19 @@ if (-not (Test-Path $installerPath)) {
     throw "Download failed: $installerPath was not created."
 }
 
+$sums = $release.assets | Where-Object { $_.name -eq "SHA256SUMS.txt" } | Select-Object -First 1
+if (-not $sums) {
+    throw "No SHA256SUMS.txt in $($release.tag_name); not running an unverified installer."
+}
+$expected = ((Invoke-RestMethod -Uri $sums.browser_download_url -Headers $headers) -split "`n" |
+    Where-Object { $_ -match [regex]::Escape($asset.name) } | Select-Object -First 1) -replace "\s.*$", ""
+$actual = (Get-FileHash -Algorithm SHA256 -Path $installerPath).Hash
+if (-not $expected -or $actual -ne $expected.Trim().ToUpper()) {
+    Remove-Item $installerPath -Force
+    throw "Checksum mismatch for $($asset.name); the download was deleted."
+}
+Write-Host "Checksum verified."
+
 Write-Host "Running ProtonSearch installer..."
 $startArgs = @{
     FilePath = $installerPath
