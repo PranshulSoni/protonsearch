@@ -1243,6 +1243,14 @@ const AUTOSTART_ARG: &str = "--autostart";
 /// Adds or removes the sign-in entry. Re-run at startup so it follows the exe if it moves.
 #[cfg(windows)]
 fn sync_launch_at_login(on: bool) {
+    if updater::is_packaged() {
+        // A Store app can't use the Run key; its manifest declares this startup task.
+        use windows::ApplicationModel::StartupTask;
+        if let Ok(task) = StartupTask::GetAsync(&windows::core::HSTRING::from("ProtonSearchStartup")).and_then(|op| op.get()) {
+            let _ = if on { task.RequestEnableAsync().and_then(|op| op.get()).map(|_| ()) } else { task.Disable() };
+        }
+        return;
+    }
     use winreg::{enums::HKEY_CURRENT_USER, RegKey};
     let Ok((key, _)) = RegKey::predef(HKEY_CURRENT_USER).create_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run") else {
         return;
@@ -1258,6 +1266,18 @@ fn sync_launch_at_login(on: bool) {
 
 #[cfg(not(windows))]
 fn sync_launch_at_login(_on: bool) {}
+
+/// A Store startup task can't pass `--autostart`; its activation kind says the same thing.
+fn started_by_startup_task() -> bool {
+    #[cfg(windows)]
+    if updater::is_packaged() {
+        use windows::ApplicationModel::{Activation::ActivationKind, AppInstance};
+        return AppInstance::GetActivatedEventArgs()
+            .and_then(|args| args.Kind())
+            .is_ok_and(|kind| kind == ActivationKind::StartupTask);
+    }
+    false
+}
 
 /// Registers the P.AI and quick-note shortcuts next to the launcher one. A shortcut on the
 /// launcher's chord, or one another app owns, is skipped.
@@ -2605,7 +2625,7 @@ dispatch_window_action(app, show_primary_launcher);
             }
             sync_launch_at_login(engine.settings().launch_at_login);
             // Started by Windows at sign-in: get the windows ready but show nothing.
-            let autostart = std::env::args().any(|arg| arg == AUTOSTART_ARG);
+            let autostart = std::env::args().any(|arg| arg == AUTOSTART_ARG) || started_by_startup_task();
             std::thread::spawn(move || {
                 if first_run || autostart {
                     // Onboarding shows first; a sign-in start only prewarms the windows.

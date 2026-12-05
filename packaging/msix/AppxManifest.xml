@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Microsoft Store package. Identity values come from Partner Center > Product identity.
+     Built by scripts/build-msix.ps1; the Store signs the package on ingestion. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap desktop rescap">
+  <Identity Name="PranshulSoni.ProtonSearch"
+            Publisher="CN=57265DD3-1432-4099-9DF4-9A256DC65814"
+            Version="__VERSION__.0"
+            ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>ProtonSearch</DisplayName>
+    <PublisherDisplayName>Pranshul_Soni</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+  </Properties>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Applications>
+    <Application Id="ProtonSearch" Executable="ProtonSearch.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="ProtonSearch"
+                          Description="Find files, apps and text in documents and screenshots from one shortcut."
+                          BackgroundColor="transparent"
+                          Square150x150Logo="Assets\Square150x150Logo.png"
+                          Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <desktop:Extension Category="windows.startupTask" Executable="ProtonSearch.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="ProtonSearchStartup" Enabled="false" DisplayName="ProtonSearch" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+  <Capabilities>
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>

@@ -122,7 +122,23 @@ fn fetch_releases() -> Result<Vec<GitHubRelease>, String> {
     serde_json::from_str(&text).map_err(|_| "GitHub's answer couldn't be read.".to_string())
 }
 
+/// True when running from the Microsoft Store (MSIX) package. The Store delivers its
+/// updates, so the GitHub updater stays off there.
+pub fn is_packaged() -> bool {
+    #[cfg(windows)]
+    unsafe {
+        let mut len = 0u32;
+        // APPMODEL_ERROR_NO_PACKAGE (15700) means an ordinary, unpackaged process.
+        windows::Win32::Storage::Packaging::Appx::GetCurrentPackageFullName(&mut len, windows::core::PWSTR::null()).0 != 15700
+    }
+    #[cfg(not(windows))]
+    false
+}
+
 pub fn check(current: &str) -> Result<UpdateCheck, String> {
+    if is_packaged() {
+        return Ok(UpdateCheck { current: current.to_string(), update: None });
+    }
     let update = pick(&fetch_releases()?, current).map(|(release, (a, b, c))| {
         let size = installer(&release).map(|(asset, _)| asset.size).unwrap_or(0);
         let notes: String = release.body.clone().unwrap_or_default().chars().take(6000).collect();
