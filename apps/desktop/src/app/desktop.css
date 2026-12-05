@@ -102,10 +102,11 @@
 }
 
 /* Wordmark: the P logo is the first letter, about 1.7x the cap height of the text, and both
-   share one baseline. The negative margin tucks "roton" under the P's bowl. */
+   share one line. */
 .wordmark {
   display: inline-flex;
-  align-items: baseline;
+  align-items: center;
+  gap: 0.4em;
   color: var(--ps-ink);
   font-size: 16px;
   line-height: 1;
@@ -114,7 +115,6 @@
 
 .wordmark-logo {
   flex: none;
-  margin-right: -0.12em;
 }
 
 .brand-name {

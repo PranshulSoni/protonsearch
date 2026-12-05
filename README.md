@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Find it. Act on it.</strong><br />
-  A fast, private search launcher for Windows that lives in a Dynamic Island.
+  The search launcher for Windows that finds files, apps, text inside documents and text inside screenshots, in under a millisecond, without anything leaving your PC.
 </p>
 
 <p align="center">
@@ -20,25 +20,137 @@
 </p>
 
 <p align="center">
-  <a href="assets/brand/launch-2.0/video/ProtonSearch-promo-16x9.mp4"><img src="assets/brand/launch-2.0/video/poster-16x9.png" alt="Watch the ProtonSearch video" width="720" /></a><br />
-  <sub>▶ Click to watch the video</sub>
+  <a href="assets/brand/launch-2.0/video/ProtonSearch-promo-16x9.mp4"><img src="assets/brand/launch-2.0/video/poster-16x9.png" alt="Watch the ProtonSearch video" width="760" /></a><br />
+  <sub>Click to watch the 30-second tour</sub>
 </p>
+
+<p align="center">
+  <a href="#install"><strong>Install</strong></a> ·
+  <a href="#why-protonsearch">Why ProtonSearch</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#speed">Speed</a> ·
+  <a href="#how-to-use-it">How to use it</a> ·
+  <a href="#privacy">Privacy</a>
+</p>
+
+---
 
 ## What is ProtonSearch?
 
-Press **`Alt + Space`** anywhere in Windows. A small island drops from the top of your screen. Type what you remember (a file name, a word inside a PDF, text in a screenshot) and press **`Enter`**.
+ProtonSearch is a launcher. Press **`Alt + Space`** from anywhere in Windows and a small island drops from the top of your screen. Type what you remember and press **`Enter`**.
 
-That's it. Everything is indexed on your own PC. No account, no cloud, no telemetry.
+- A file you saved last month, by part of its name.
+- A PDF, by a sentence inside it.
+- A screenshot, by a word that appears in the image.
+- An app, a setting, a calculation, a Google search.
+
+The same island also holds your clipboard history, music controls, notes, reminders, weather, Git activity and AI agents that work on longer tasks for you. One shortcut, one place, everything on your own PC.
+
+## Why ProtonSearch
+
+Most tools on Windows do one of these things. ProtonSearch does all of them, in one shortcut, and stays fast.
+
+| | **ProtonSearch** | Everything (voidtools) | Windows Search | PowerToys Run / Command Palette | Flow Launcher | Kensaku |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| File and folder names | **Yes** | Yes | Yes | Yes (via Windows Search) | Yes (via plugins) | Yes |
+| Text inside documents (PDF, Office, code) | **Yes, indexed** | Slow scan, not indexed | Yes | Via Windows Search | Via plugins | Yes |
+| Text inside images and screenshots (OCR) | **Yes, on-device** | No | No | No | No | Yes |
+| Launch apps, run commands, calculator | **Yes** | No | Partly | Yes | Yes | No |
+| Clipboard history, media, quick settings | **Yes, built in** | No | No | Partly | Via plugins | No |
+| AI agents with your own provider | **Yes** | No | No | No | Via plugins | No |
+| Plugins and a plugin store | **Yes** | No | No | Yes | Yes | No |
+| Dynamic Island interface, liquid glass | **Yes** | No | No | No | No | No |
+| No account, no telemetry | **Yes** | Yes | No | Optional | Yes | Yes |
+| Open source | **Yes (MIT)** | No | No | Yes | Yes | Yes |
+
+Everything is the classic for instant file names, but it only knows names. Windows Search reads documents, but it is slow to answer and cannot read screenshots. Launchers like PowerToys Run and Flow Launcher are fast to open but hand searching off to one of those two. ProtonSearch has its own engine for names, content and OCR, and puts it behind a launcher with the tools you use every day.
+
+## Features
+
+### Search everything
+
+<p align="center"><img src="assets/brand/readme/search.png" alt="ProtonSearch searching files, folders and apps" width="720" /></p>
+
+- **Files, folders and apps by name.** Typos, partial words and out-of-order words still find the right file. Results are grouped (apps, folders, files, code, documents) and ranked by how often and how recently you use them.
+- **Text inside documents.** PDF, Word, Excel, PowerPoint, Markdown, plain text and source code are indexed, so a sentence you remember is enough.
+- **Text inside images and screenshots.** On-device OCR reads your screenshots and photos. Search "invoice 4471" and find the screenshot that shows it. Choose Windows OCR (built in), PP-OCR, Indra OCR or Tesseract.
+- **Filters.** Narrow to Files, Folders, Apps, Web, Actions or OCR with one click.
+- **Actions.** Lock, sleep, restart, empty the Recycle Bin, toggle dark mode, open Task Manager or a terminal, straight from the search box. Anything risky asks first.
+- **Calculator** and unit conversions as you type.
+
+### The Dynamic Island
+
+<p align="center"><img src="assets/brand/readme/liquid-glass.png" alt="The ProtonSearch Dynamic Island in liquid glass" width="720" /></p>
+
+The island sits at the top of your screen and gets out of the way when you are done. Scroll or swipe through its cards:
+
+- **Clipboard.** Everything you copied, text and images, searchable and one click to paste again.
+- **Media.** Play, pause and skip whatever is playing.
+- **Quick settings.** Wi-Fi, Bluetooth, volume and audio output.
+- **Reminders and to-do.** Tasks with due dates, kept in one list.
+- **Browser history** from every installed browser and profile.
+- **Git.** Recent commits and branches across your repositories.
+
+Choose **liquid glass** (the island blurs and tints what is behind it, and you set how much) or **solid black**, in light or dark mode. The island scales to fit both small laptops and large monitors.
+
+### AI agents
+
+<p align="center"><img src="assets/brand/readme/agents.png" alt="An AI agent working on a task in ProtonSearch" width="720" /></p>
+
+Agents take on longer tasks while you keep working: sort a messy Downloads folder, summarise a set of documents, research a topic, draft a reply, find every file related to a project. Each task shows its progress live in the island, keeps a history you can go back to, and can be stopped at any time.
+
+- **Your provider, your key.** OpenAI, Anthropic, OpenRouter or any OpenAI-compatible endpoint, including local models. Your key stays on your PC, and a remote endpoint must use HTTPS.
+- **You stay in control.** Every step an agent takes (each file it reads, each command it runs) shows up live, and you can stop it at any time. Actions it suggests that change your settings or start another agent wait for your click.
+- **Powered by [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)**, an open-source agent runtime. ProtonSearch can install it for you after showing you exactly what it will install.
+- Agents are optional and never run unless you start one.
+
+### Donna (Beta)
+
+Donna is a voice assistant that lives in the island. Ask by voice or by typing: find a file, add a note or a reminder, change a setting, or hand a task to an agent. Donna is a plugin, off by default; turn it on in **Plugins**.
+
+### Plugins
+
+<p align="center"><img src="assets/brand/readme/plugins.png" alt="The ProtonSearch Plugins page" width="720" /></p>
+
+ProtonSearch is built to grow. Every plugin can be turned on or off, and its settings live inside its own card.
+
+| Plugin | What it does |
+|---|---|
+| **Notes** | Quick notes in the island. `Alt + Shift + N` starts a new one. |
+| **Weather** | Current weather and the forecast for your city. |
+| **Calendar** | A tear-off calendar for pinning notes to dates. |
+| **Unit Converter** | `10 km to mi`, `72 f in c`, data sizes and more. |
+| **Google Search** | Type `g` and a question to search Google. |
+| **Google Lens** | Select part of your screen and search it as an image. |
+| **Donna** (Beta) | The voice assistant described above. |
+
+More plugins arrive through the built-in **Plugin Store**. Every package is checked against its published SHA-256 before it installs, and plugins only get the permissions they declare.
+
+## Speed
+
+ProtonSearch has its own search engine, written in Rust, and it is built for speed first.
+
+| | **ProtonSearch** (measured) | Kensaku (published) |
+|---|---|---|
+| File name search, 100,000 files | **0.42 ms** average, p99 about 1.5 ms | 3.1 to 18 ms average |
+| File name search, 1,000,000 files | **2.5 ms** average, 7.2 ms p95 | not published |
+| Memory per indexed file | **about 127 bytes** | about 128 bytes |
+| Folder scan | **about 16,000 files/s** | about 10,000 files/s |
+| OCR | **about 39 screenshots/s** (4 parallel workers) | about 17 screenshots/s |
+
+That means results update on every keystroke, even with a million files, and a whole drive of screenshots becomes searchable in minutes.
+
+ProtonSearch numbers come from our open benchmark harness (`crates/ps-bench`) on an AMD Ryzen AI 9 laptop with synthetic corpora of 100,000 and 1,000,000 files; the full method and raw results are in [docs/performance](docs/performance/BENCHMARKS.md). Kensaku's numbers are the ones it publishes for Windows. They come from different machines, so treat the comparison as a guide, not a lab test. Everything and Windows Search do not offer a scriptable interface we could measure the same way, so they are compared on features above, not on milliseconds.
 
 ## Install
 
-### Download (recommended)
+### Download
 
 1. Go to the [latest release](https://github.com/PranshulSoni/protonsearch/releases/latest).
-2. Download **`ProtonSearch_x.y.z_x64-setup.exe`** and run it. No admin rights needed.
+2. Download **`ProtonSearch_x.y.z_x64-setup.exe`** and run it. Windows may ask for permission to install.
 3. Press **`Alt + Space`**.
 
-> **"Windows protected your PC"?** The installer is not code-signed yet, so SmartScreen may warn you. Click **More info → Run anyway**. Every release lists its SHA-256 checksum so you can verify the file.
+> **"Windows protected your PC"?** The installer is not code-signed yet, so SmartScreen may warn you. Click **More info**, then **Run anyway**. Every release lists the installer's SHA-256 checksum so you can check the file is the real one.
 
 ### winget
 
@@ -46,87 +158,59 @@ That's it. Everything is indexed on your own PC. No account, no cloud, no teleme
 winget install PranshulSoni.ProtonSearch
 ```
 
-*Coming soon: the package is being submitted to the winget repository.*
+Coming soon: the package is being submitted to the Windows Package Manager.
 
 ### Microsoft Store
 
-*Coming soon.*
+Coming soon.
 
-**Needs:** Windows 10 or 11, 64-bit. The Microsoft Edge WebView2 runtime is included in Windows 11 and installed automatically on Windows 10 if missing.
+### Requirements
+
+- Windows 10 or Windows 11, 64-bit.
+- Microsoft Edge WebView2. It is part of Windows 11; on Windows 10 the installer adds it if it is missing.
+
+Coming from ProtonSearch 1.x? Your settings and index are brought over on first run, and your old data is left untouched.
 
 ## How to use it
 
-| Do this | To |
+| Press | To |
 |---|---|
 | `Alt + Space` | Open or close the island |
-| Type anything | Search files, folders, apps, documents and screenshots |
-| `↑` `↓` then `Enter` | Open the result |
-| Scroll or swipe the island | Move between cards (clipboard, media, notes…) |
-| `Alt + Shift + N` | New quick note |
+| Type | Search files, folders, apps, documents and screenshots |
+| `Up` / `Down`, then `Enter` | Open a result |
+| Scroll or swipe on the island | Move between cards: clipboard, media, notes and more |
+| `Alt + Shift + N` | Start a quick note |
 | `Esc` | Close |
 
-The first time you open it, a one-minute setup asks your name, which OCR engine to use, how it should look, which plugins to turn on and which shortcut you want. You can change all of it later in **Settings**.
+**First run.** A one-minute setup asks for your name, an OCR engine, a look (liquid glass or black, light or dark), which plugins to turn on, and your shortcut. Change any of it later in **Settings**.
 
-## Features
+**Choosing what gets indexed.** Open **Settings → Search & Indexing** to add or remove folders, turn document or screenshot reading on or off, and exclude anything private.
 
-### 🔎 Search everything
-
-- **Files, folders and apps** by name, in under a millisecond.
-- **Inside documents**: PDF, Word, Excel, PowerPoint, Markdown, text and code.
-- **Inside images and screenshots** with on-device OCR. Find that screenshot by a word you remember from it.
-- **Calculator and actions** right in the search box.
-
-### 🏝️ Dynamic Island cards
-
-- **Clipboard**: everything you copied, text and images.
-- **Browser history** from every installed browser and profile.
-- **Media**: play, pause and skip whatever is playing.
-- **Quick settings**: Wi-Fi, Bluetooth, volume and audio output.
-- **To-do and reminders** with due dates.
-- **Git**: recent commits and branches in your repositories.
-
-### 🤖 Agents
-
-Give an AI agent a longer task (sort a folder, write a summary, research something) and let it work on its own while you keep going. Use your own provider: OpenAI, Anthropic, OpenRouter or any OpenAI-compatible endpoint. Agents are optional and only run when you start one.
-
-### 🧩 Plugins
-
-Built-in plugins you can turn on or off in **Plugins**, each with its own settings:
-
-| Plugin | What it does |
-|---|---|
-| **Notes** | Quick notes in the island |
-| **Weather** | Current weather and forecast |
-| **Calendar** | A tear-off calendar to pin notes to dates |
-| **Unit Converter** | `10 km to mi`, `72 f in c` |
-| **Google Search** | `g your question` |
-| **Google Lens** | Search part of your screen as an image |
-| **Donna** *(Beta)* | A voice assistant: ask by voice or text to find files, add notes and reminders, change settings and start agents |
-
-More plugins are available in the built-in **Plugin Store**.
-
-### 🎨 Looks the way you like
-
-Liquid glass or solid black, light or dark. It scales to fit small and large screens.
+**Shortcut taken?** If another app already uses `Alt + Space`, pick a different shortcut in **Settings → General**.
 
 ## Privacy
 
-Your index, clipboard, notes and history stay on your PC in `%APPDATA%\protonsearch\v2`. ProtonSearch has **no account and no telemetry**. Features that need the internet (agents, Donna, Google Lens, weather, updates, plugin store) only connect when you use them. [PRIVACY.md](PRIVACY.md) lists exactly what each one sends and where.
+ProtonSearch is local-first.
+
+- Your index, clipboard history, notes, reminders and browser history are stored only on your PC, in `%APPDATA%\protonsearch\v2`.
+- There is **no account and no telemetry**. ProtonSearch does not collect anything about you or how you use it.
+- OCR and document reading run on your PC. Your files are never uploaded.
+- Features that need the internet only connect when you use them: agents and Donna (to the AI provider you chose), Google Search and Lens, weather, update checks and the Plugin Store.
+
+[PRIVACY.md](PRIVACY.md) lists exactly what each of those features sends, and where.
 
 ## Updates
 
-ProtonSearch tells you in the island when a new version is out. Updates come only from official releases and are verified before they install. You can also check in **Settings → General → Updates**. See [CHANGELOG.md](CHANGELOG.md) for what's new.
+When a new version is out, ProtonSearch tells you in the island. Updates come only from official releases on this page and are verified before they install. You can also check in **Settings → General → Updates**. See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
-Coming from ProtonSearch 1.x? Your settings and index are imported on first run.
+## Help and feedback
 
-## Help
-
-- Something not working? [Open an issue](https://github.com/PranshulSoni/protonsearch/issues).
-- `Alt + Space` taken by another app? Pick another shortcut in **Settings → General**.
+- Found a bug or have an idea? [Open an issue](https://github.com/PranshulSoni/protonsearch/issues).
+- Like ProtonSearch? Star the repository; it helps more people find it.
 
 ## For developers
 
-Built with Tauri 2, React and Rust. To build from source you need Rust (MSVC) and Node.js:
+ProtonSearch is built with Tauri 2, React and Rust. To build from source you need Rust (MSVC toolchain) and Node.js:
 
 ```powershell
 cd apps/desktop
@@ -134,7 +218,7 @@ npm install
 npm run tauri build -- --no-bundle
 ```
 
-Tests: `cargo test --workspace` and `npm test` in `apps/desktop`. Build and packaging notes are in [docs/release/BUILD.md](docs/release/BUILD.md).
+Run the tests with `cargo test --workspace` and, in `apps/desktop`, `npm test`. Build and packaging notes are in [docs/release/BUILD.md](docs/release/BUILD.md). Want to write a plugin? Start with the examples in `plugin-store/plugins`.
 
 ## License
 

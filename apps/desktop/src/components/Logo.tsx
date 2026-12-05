@@ -46,12 +46,12 @@ export function AppTileLogo({ size = 32, className }: { size?: number; className
   return <Logo size={size} className={className} variant="tile" />;
 }
 
-/** The P logo is the first letter of "Proton Search", so the text starts at "roton". */
+/** The logo mark followed by the name. */
 export function Wordmark({ size = 22 }: { size?: number }) {
   return (
     <span className="wordmark" role="img" aria-label="ProtonSearch">
       <Logo size={size} className="wordmark-logo" />
-      <span className="brand-name">roton Search</span>
+      <span className="brand-name">ProtonSearch</span>
     </span>
   );
 }
