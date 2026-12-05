@@ -1,1 +1,1 @@
-Rendered from assets/new/logo.png (transparent mark; tile = mark on a charcoal rounded square), then npx tauri icon src-tauri/icons/source-icon.png
+Rendered from assets/brand/logo.png (transparent mark; tile = mark on a charcoal rounded square), then npx tauri icon src-tauri/icons/source-icon.png
