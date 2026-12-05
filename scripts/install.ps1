@@ -1,6 +1,6 @@
 param(
     [string]$Repo = "PranshulSoni/protonsearch",
-    [string]$AssetPattern = "protonsearchsetup*.exe",
+    [string]$AssetPattern = "ProtonSearch_*_x64-setup.exe",
     [string]$OutputDir = "$env:TEMP\ProtonSearchInstaller",
     [string[]]$InstallerArgs = @()
 )
