@@ -169,7 +169,8 @@ function Providers({ onChanged }: { onChanged: () => void }) {
   );
 }
 
-export default function AgentsSection() {
+/** Agents and AI providers. Setup shows one at a time (`only`); the AI page shows both. */
+export default function AgentsSection({ only }: { only?: "agents" | "providers" } = {}) {
   const { settings, updateSettings } = useApp();
   const [models, setModels] = useState<AgentModel[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -194,41 +195,43 @@ export default function AgentsSection() {
 
   return (
     <>
-      <Panel id="workflows-agents" title="Agents" hint="Agents run user-prompted tasks on their own, in the island's Agents card.">
-        <PiSetup onChanged={loadModels} />
-        <div className="prefs-rows">
-          <PrefRow title="Agent runs" description="Allow agents to start.">
-            <Switch
-              checked={settings.agent.enabled}
-              label="Agent runs"
-              onChange={(enabled) => void save({ ...settings.agent, enabled })}
-            />
-          </PrefRow>
-          <PrefRow title="Default model" description="Used when you start an agent.">
-            <Select
-              label="Default model"
-              value={model}
-              options={options.map((option) => ({ value: option, label: option }))}
-              onChange={(value) => void save({ ...settings.agent, model: value || null })}
-              className="prefs-select"
-            />
-          </PrefRow>
-        </div>
-        <details className="agent-safety">
-          <summary>What agents can access</summary>
-          <p>
-            Pi runs with your Windows permissions. Read tools can open any file you can read; the workspace is
-            not a sandbox. It can edit files and run PowerShell and Bash commands. There is no per-tool approval.
-            Your prompt and the files it reads are sent to the configured provider.
-          </p>
-        </details>
-        {notice ? (
-          <p role="alert" className="agent-notice">
-            {notice}
-          </p>
-        ) : null}
-      </Panel>
-      <Providers onChanged={loadModels} />
+      {only === "providers" ? null : (
+        <Panel id="workflows-agents" title="Agents" hint="Agents run user-prompted tasks on their own, in the island's Agents card.">
+          <PiSetup onChanged={loadModels} />
+          <div className="prefs-rows">
+            <PrefRow title="Agent runs" description="Allow agents to start.">
+              <Switch
+                checked={settings.agent.enabled}
+                label="Agent runs"
+                onChange={(enabled) => void save({ ...settings.agent, enabled })}
+              />
+            </PrefRow>
+            <PrefRow title="Default model" description="Used when you start an agent.">
+              <Select
+                label="Default model"
+                value={model}
+                options={options.map((option) => ({ value: option, label: option }))}
+                onChange={(value) => void save({ ...settings.agent, model: value || null })}
+                className="prefs-select"
+              />
+            </PrefRow>
+          </div>
+          <details className="agent-safety">
+            <summary>What agents can access</summary>
+            <p>
+              Pi runs with your Windows permissions. Read tools can open any file you can read; the workspace is
+              not a sandbox. It can edit files and run PowerShell and Bash commands. There is no per-tool approval.
+              Your prompt and the files it reads are sent to the configured provider.
+            </p>
+          </details>
+          {notice ? (
+            <p role="alert" className="agent-notice">
+              {notice}
+            </p>
+          ) : null}
+        </Panel>
+      )}
+      {only === "agents" ? null : <Providers onChanged={loadModels} />}
     </>
   );
 }

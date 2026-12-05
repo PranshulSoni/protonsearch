@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{anyhow, bail, Context};
 use windows::Win32::Foundation::{HWND, SIZE};
 use windows::Win32::Graphics::Gdi::{
-    DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
+    DeleteObject, GetDC, GetDIBits, GetObjectW, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER, RGBQUAD, BI_RGB,
     DIB_RGB_COLORS, HBITMAP, HDC, HGDIOBJ,
 };
 use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL;
@@ -331,8 +331,16 @@ fn apply_mask_alpha(mask: HBITMAP, mut raw: RawBitmap) -> anyhow::Result<RawBitm
     let height = raw.height;
     let stride = width.div_ceil(32) * 4;
     let mut mask_buf = vec![0u8; stride as usize * height as usize];
-    let mut bmi = BITMAPINFO::default();
-    bmi.bmiHeader = BITMAPINFOHEADER {
+    // A 1-bit DIB comes with a 2-colour table, but BITMAPINFO only has room for one:
+    // GetDIBits wrote the second colour past it and corrupted the stack (the icon
+    // size became 0xFFFFFF and the app aborted). Reserve room for both colours.
+    #[repr(C)]
+    struct MaskInfo {
+        header: BITMAPINFOHEADER,
+        colors: [RGBQUAD; 2],
+    }
+    let mut info = MaskInfo { header: BITMAPINFOHEADER::default(), colors: [RGBQUAD::default(); 2] };
+    info.header = BITMAPINFOHEADER {
         biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
         biWidth: width as i32,
         biHeight: -(height as i32),
@@ -349,7 +357,7 @@ fn apply_mask_alpha(mask: HBITMAP, mut raw: RawBitmap) -> anyhow::Result<RawBitm
             0,
             height,
             Some(mask_buf.as_mut_ptr() as *mut _),
-            &mut bmi,
+            &mut info as *mut MaskInfo as *mut BITMAPINFO,
             DIB_RGB_COLORS,
         )
     };

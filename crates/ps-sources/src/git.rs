@@ -64,7 +64,7 @@ pub fn scan_roots(roots: &[String], cancelled: &(dyn Fn() -> bool + Sync)) -> (V
     let results: Vec<std::sync::Mutex<Option<(Vec<GitEntry>, Vec<String>)>>> =
         repos.iter().map(|_| std::sync::Mutex::new(None)).collect();
     let workers = std::thread::available_parallelism()
-        .map_or(2, |n| n.get().clamp(2, 6))
+        .map_or(2, |n| n.get().clamp(2, if ps_windows::device_tier() == ps_windows::DeviceTier::Low { 2 } else { 6 }))
         .min(repos.len().max(1));
     std::thread::scope(|scope| {
         for _ in 0..workers {

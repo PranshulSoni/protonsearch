@@ -72,7 +72,8 @@ function applyChrome(settings: Settings) {
   root.dataset.density = settings.density;
   root.dataset.motion =
     settings.motion === "reduced" ||
-    (settings.motion === "system" && window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+    (settings.motion === "system" &&
+      (root.dataset.tier === "low" || window.matchMedia("(prefers-reduced-motion: reduce)").matches))
       ? "reduced"
       : "full";
 }
@@ -150,6 +151,18 @@ export default function App({ view }: { view: ViewKind }) {
 
   // Settings saved from another window (P.AI, island) reach this one too.
   useEffect(() => onPai<Settings>("settings:changed", setSettings), []);
+
+  // Low-end PCs default to reduced motion (Motion: System); the tier is known after app_info.
+  useEffect(() => {
+    void api
+      .appInfo()
+      .then((info) => {
+        if (!info.deviceTier) return;
+        document.documentElement.dataset.tier = info.deviceTier;
+        setSettings((s) => (s ? { ...s } : s));
+      })
+      .catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     if (!settings) return;

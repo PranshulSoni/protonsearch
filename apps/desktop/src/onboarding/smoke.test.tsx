@@ -118,37 +118,27 @@ describe("onboarding smoke", () => {
     const choice = (label: string) =>
       [...container.querySelectorAll<HTMLButtonElement>(".onboard-choice")].find((el) => el.textContent?.startsWith(label + "F") || el.querySelector("strong")?.textContent === label);
     await click(choice("Filenames"));
-    expect(caption()).toBe("Step 3 of 12 · Search");
+    expect(caption()).toBe("Step 3 of 11 · Search");
     await click(primary());
-    expect(title()).toBe("Your assistant and Agents");
+    expect(title()).toBe("Your agents");
     await click(button("Back"));
     await click(choice("Filenames + OCR"));
-    expect(caption()).toBe("Step 3 of 13 · Search");
+    expect(caption()).toBe("Step 3 of 12 · Search");
     await click(primary());
     expect(title()).toBe("Pick an OCR engine");
     expect(container.querySelector<HTMLSelectElement>("#ocr-engine")?.value).toBe("windows");
     await click(primary());
 
-    // Assistant and Agents: optional; the switches and the name save at once.
-    expect(title()).toBe("Your assistant and Agents");
+    // Agents: optional; two tabs, the Agents switch saves at once, providers on their own tab.
+    expect(title()).toBe("Your agents");
     const agents = container.querySelector<HTMLElement>('[role="switch"][aria-label="Agent runs"]');
     const before = agents?.getAttribute("aria-checked");
     await click(agents);
     expect(container.querySelector('[role="switch"][aria-label="Agent runs"]')?.getAttribute("aria-checked")).not.toBe(before);
+    expect(container.textContent).not.toContain("Add a provider");
+    await click(button("AI providers"));
     expect(container.textContent).toContain("Add a provider");
-    // The assistant's name: Donna by default; Enter saves it without leaving the step.
-    const named = () => container.querySelector(".onboard-note strong")?.textContent;
-    expect(named()).toBe("Donna");
-    const nameInput = container.querySelector<HTMLInputElement>('input[aria-label="Assistant name"]')!;
-    await act(async () => {
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(nameInput, "Friday");
-      nameInput.dispatchEvent(new Event("input", { bubbles: true }));
-    });
-    await act(async () => {
-      nameInput.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
-    });
-    expect(named()).toBe("Friday");
-    expect(title()).toBe("Your assistant and Agents");
+    expect(container.querySelector('[aria-label="Agent runs"]')).toBeNull();
     await click(primary());
 
     // Look: the Appearance page's own controls, saved as they change.
@@ -174,9 +164,9 @@ describe("onboarding smoke", () => {
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
-    const pluginRows = () => [...container.querySelectorAll(".onboard-row")].map((row) => row.textContent ?? "");
+    const pluginRows = () => [...container.querySelectorAll(".onboard-plugin")].map((row) => row.textContent ?? "");
     expect(pluginRows().some((text) => text.startsWith("Donna") && text.includes("Beta"))).toBe(true);
-    expect(pluginRows().filter((text) => !text.startsWith("Donna")).every((text) => text.includes("Release"))).toBe(true);
+    expect(pluginRows().filter((text) => !text.startsWith("Donna")).some((text) => text.includes("Beta"))).toBe(false);
     await click(primary());
     // The shortcut: Esc cancels recording; Ctrl+Space is recorded.
     expect(title()).toBe("Set your shortcut");
@@ -192,17 +182,6 @@ describe("onboarding smoke", () => {
     // Privacy: there is no usage-stats switch; ProtonSearch collects nothing.
     expect(title()).toBe("Privacy and startup");
     expect(container.querySelector('[aria-label="Share anonymous usage stats"]')).toBeNull();
-    await click(primary());
-
-    // Try it: a live search box over the real index.
-    expect(title()).toBe("Try it");
-    await type(container.querySelector<HTMLInputElement>(".onboard-demo input")!, "notes");
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 200));
-    });
-    await flush(6);
-    expect(container.querySelector(".onboard-demo-results")).not.toBeNull();
-    expect(window.localStorage.getItem("protonsearch.onboardingStep")).toBe("demo");
     await click(primary());
 
     // Done: the saved combo as caps, then the launcher; setup won't resume again.

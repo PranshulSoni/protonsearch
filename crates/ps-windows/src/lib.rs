@@ -360,6 +360,71 @@ pub fn on_battery() -> bool {
     }
 }
 
+/// Rough hardware class, so a low-end PC gets less parallel background work and lighter visuals.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeviceTier {
+    Low,
+    Mid,
+    High,
+}
+
+impl DeviceTier {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            DeviceTier::Low => "low",
+            DeviceTier::Mid => "mid",
+            DeviceTier::High => "high",
+        }
+    }
+}
+
+/// Low: 4 or fewer logical cores or under 8 GB RAM. High: 12+ cores and 16 GB+. Otherwise Mid.
+pub fn tier_for(cores: usize, ram_gb: u64) -> DeviceTier {
+    if cores <= 4 || ram_gb < 8 {
+        DeviceTier::Low
+    } else if cores >= 12 && ram_gb >= 16 {
+        DeviceTier::High
+    } else {
+        DeviceTier::Mid
+    }
+}
+
+/// This PC's tier, measured once.
+pub fn device_tier() -> DeviceTier {
+    static TIER: std::sync::OnceLock<DeviceTier> = std::sync::OnceLock::new();
+    *TIER.get_or_init(|| {
+        let cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+        tier_for(cores, total_ram_gb())
+    })
+}
+
+/// Installed RAM in GB, rounded to nearest (Windows reports a little under the label). 16 when unknown.
+fn total_ram_gb() -> u64 {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+        let mut status = MEMORYSTATUSEX { dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32, ..Default::default() };
+        if GlobalMemoryStatusEx(&mut status).is_ok() {
+            return (status.ullTotalPhys + (1 << 29)) >> 30;
+        }
+    }
+    16
+}
+
+#[cfg(test)]
+mod tier_tests {
+    use super::*;
+
+    #[test]
+    fn tiers_follow_cores_and_ram() {
+        assert_eq!(tier_for(4, 16), DeviceTier::Low);
+        assert_eq!(tier_for(8, 4), DeviceTier::Low);
+        assert_eq!(tier_for(8, 8), DeviceTier::Mid);
+        assert_eq!(tier_for(16, 8), DeviceTier::Mid);
+        assert_eq!(tier_for(12, 16), DeviceTier::High);
+    }
+}
+
 /// Lowers the calling thread's priority so background indexing yields to foreground apps.
 pub fn lower_thread_priority() {
     #[cfg(windows)]

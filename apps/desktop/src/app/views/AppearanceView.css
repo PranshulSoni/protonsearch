@@ -147,6 +147,11 @@
   font-size: var(--ps-text-meta);
 }
 
+.ap-amount input {
+  flex: 1;
+  min-width: 0;
+}
+
 .ap-amount input:disabled {
   opacity: 0.45;
 }

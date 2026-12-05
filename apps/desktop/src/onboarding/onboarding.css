@@ -5,9 +5,11 @@
 
 .onboarding-stage {
   display: flex;
-  align-items: center;
+  /* margin:auto on the card centres it when it fits; when the window is shorter than
+     the card, the stage scrolls instead of cutting off the top and bottom. */
+  align-items: flex-start;
   justify-content: center;
-  min-height: 100vh;
+  height: 100vh;
   padding: 24px;
   background: var(--ps-ground);
   overflow-y: auto;
@@ -18,7 +20,8 @@
   flex-direction: column;
   gap: var(--space-7);
   width: min(100%, 640px);
-  min-height: min(560px, calc(100vh - 48px));
+  margin-block: auto;
+  flex-shrink: 0;
   padding: var(--space-7) var(--space-8) var(--space-6);
   border: var(--ps-border) solid var(--ps-line);
   border-radius: var(--ps-radius-window);
@@ -502,4 +505,58 @@
   .onboard-choices {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* Look step: the card is narrow, so the island controls sit above the preview. */
+.onboard-appearance .ap-island-layout {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.onboard-appearance .ap-stage {
+  max-width: 360px;
+}
+
+/* Plugins step: compact tiles, a Beta tag only where it matters. */
+.onboard-plugins {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.onboard-plugin {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: var(--space-3);
+  border: var(--ps-border) solid var(--ps-line);
+  border-radius: var(--ps-radius-row);
+}
+
+.onboard-plugin-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.onboard-plugin-head strong {
+  color: var(--ps-ink);
+  font-size: var(--ps-text-small);
+}
+
+.onboard-plugin-head .switch,
+.onboard-plugin-head > :last-child {
+  margin-left: auto;
+}
+
+.onboard-plugin small {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ps-ink-3);
+  font-size: var(--ps-text-meta);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }

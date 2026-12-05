@@ -761,6 +761,8 @@ export interface AppInfo {
   arch: string;
   /** True only when the shell runs with PROTONSEARCH_PERF_HOOKS=1. */
   perfHooks?: boolean;
+  /** Hardware class from cores and RAM; "low" defaults Motion to reduced. */
+  deviceTier?: "low" | "mid" | "high";
 }
 
 export interface AgentRunRequest {

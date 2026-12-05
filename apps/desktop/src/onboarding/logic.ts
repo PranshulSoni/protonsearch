@@ -10,14 +10,13 @@ export const ONBOARDING_STEPS = [
   { id: "name", label: "You" },
   { id: "search", label: "Search" },
   { id: "ocr", label: "OCR" },
-  { id: "ai", label: "AI" },
+  { id: "ai", label: "Agents" },
   { id: "appearance", label: "Look" },
   { id: "folders", label: "Folders" },
   { id: "sources", label: "Sources" },
   { id: "plugins", label: "Plugins" },
   { id: "shortcut", label: "Shortcut" },
   { id: "privacy", label: "Privacy" },
-  { id: "demo", label: "Try it" },
   { id: "done", label: "Done" },
 ] as const;
 

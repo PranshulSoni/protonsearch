@@ -27,7 +27,10 @@ impl OnnxOcr {
         for path in [&detection, &recognition, &dictionary] {
             require_file(path)?;
         }
+        // ORT defaults to one intra-op thread per core; parallelism comes from the
+        // engine's tier-sized OCR worker count instead, so one image stays on one core.
         let pipeline = OAROCRBuilder::new(detection, recognition, dictionary)
+            .ort_session(OrtSessionConfig::new().with_intra_threads(1))
             .build()
             .context("loading local PP-OCRv6 tiny pipeline")?;
         Ok(Self::PpOcrV6Tiny(pipeline))
@@ -94,7 +97,10 @@ static POOL: Mutex<Option<std::sync::Arc<rayon::ThreadPool>>> = Mutex::new(None)
 fn on_pool<T: Send>(f: impl FnOnce() -> T + Send) -> T {
     let pool = POOL.lock().ok().and_then(|mut guard| {
         if guard.is_none() {
-            *guard = rayon::ThreadPoolBuilder::new().thread_name(|i| format!("ocr-{i}")).build().ok().map(std::sync::Arc::new);
+            *guard = rayon::ThreadPoolBuilder::new().thread_name(|i| format!("ocr-{i}"))
+                // ponytail: one thread per 4 cores (1 on low-end, 4 max), not one per core.
+                .num_threads((std::thread::available_parallelism().map_or(1, |n| n.get()) / 4).clamp(1, 4))
+                .build().ok().map(std::sync::Arc::new);
         }
         guard.clone()
     });

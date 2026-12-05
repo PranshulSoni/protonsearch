@@ -2456,6 +2456,7 @@ fn app_info() -> serde_json::Value {
         "platform": std::env::consts::OS,
         "arch": std::env::consts::ARCH,
         "perfHooks": perf_hooks_enabled(),
+        "deviceTier": ps_windows::device_tier().as_str(),
     })
 }
 

@@ -1,5 +1,5 @@
 // First-run setup (objective 12): welcome, you, search mode, OCR engine (only with OCR),
-// P.AI and Agents, look, folders, sources, shortcut, privacy, a live try-out, done.
+// agents, look, folders, sources, plugins, shortcut, privacy, done.
 // Every choice goes through the settings API as it is made or as its step is left, so
 // leaving setup half-way keeps what was chosen, and setup resumes on the step it was
 // left on. Indexing starts in the background as soon as folders are saved.
@@ -7,7 +7,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useApp } from "../App";
 import { api } from "../bridge/api";
-import type { PluginInfo, RootConfig, SearchResult, SettingsPatch } from "../bridge/types";
+import type { PluginInfo, RootConfig, SettingsPatch } from "../bridge/types";
 import { Logo } from "../components/Logo";
 import { displayHotkey, hotkeyCapTokens } from "../app/hotkey";
 import { HotkeyCapture } from "../app/HotkeyInput";
@@ -16,9 +16,8 @@ import { Icon, SegmentedControl, StateNotice, Switch } from "../app/ui";
 import { AppearanceControls } from "../app/views/AppearanceView";
 import { SourceSwitches } from "../app/views/HomeView";
 import AgentsSection from "../app/views/AgentsSection";
-import AssistantSettings, { assistantName } from "../app/views/AssistantSettings";
+import { assistantName } from "../app/views/AssistantSettings";
 import { rootDisplayName, samePath } from "../app/roots";
-import { searchWithPlugins } from "../lib/plugins";
 import {
   beginOnboardingCrossfade,
   endOnboardingCrossfade,
@@ -58,8 +57,8 @@ const COPY: Record<OnboardingStepId, { title: string; lead?: string }> = {
     lead: "It reads text in screenshots and scans. Filename search works while it sets up.",
   },
   ai: {
-    title: "Your assistant and Agents",
-    lead: "Optional. Search never needs an AI account.",
+    title: "Your agents",
+    lead: "Optional. Agents take on longer tasks for you; search never needs an AI account.",
   },
   appearance: {
     title: "Choose a look",
@@ -75,7 +74,7 @@ const COPY: Record<OnboardingStepId, { title: string; lead?: string }> = {
   },
   plugins: {
     title: "Pre-installed plugins",
-    lead: "These come with ProtonSearch. Notes and Weather start on; turn on any others you like. You can change them any time on the Plugins page.",
+    lead: "They come with ProtonSearch. Change them any time on the Plugins page.",
   },
   shortcut: {
     title: "Set your shortcut",
@@ -84,10 +83,6 @@ const COPY: Record<OnboardingStepId, { title: string; lead?: string }> = {
   privacy: {
     title: "Privacy and startup",
     lead: "Both are off unless you turn them on.",
-  },
-  demo: {
-    title: "Try it",
-    lead: "Type something to search. Results come from your index as it builds.",
   },
   done: { title: "You're all set" },
 };
@@ -110,58 +105,22 @@ const MODE_OPTIONS: { value: SearchMode; label: string }[] = [
   { value: "content_and_ocr", label: "Filenames + OCR" },
 ];
 
-/** Live search for the Try it step: the real launcher search, plugins included. */
-function DemoSearch() {
-  const [query, setQuery] = useState("");
-  const [results, setResults] = useState<SearchResult[]>([]);
-  useEffect(() => {
-    const text = query.trim();
-    if (!text) {
-      setResults([]);
-      return;
-    }
-    let alive = true;
-    const timer = window.setTimeout(() => {
-      searchWithPlugins({ requestId: Date.now(), query: text, scope: "all", limit: 6 }).then(
-        (response) => alive && setResults(response.results.slice(0, 6)),
-        () => alive && setResults([]),
-      );
-    }, 120);
-    return () => {
-      alive = false;
-      window.clearTimeout(timer);
-    };
-  }, [query]);
-
+/** Setup's agents step: agents and their AI providers, one tab each. */
+function AgentsStep() {
+  const [tab, setTab] = useState<"agents" | "providers">("agents");
   return (
-    <div className="onboard-demo">
-      <input
-        className="onboard-input"
-        type="search"
-        value={query}
-        placeholder="Try an app name, a file, 2+2 or 10 km to mi"
-        aria-label="Try a search"
-        spellCheck={false}
-        onChange={(event) => setQuery(event.target.value)}
+    <div className="onboard-rows">
+      <SegmentedControl
+        label="Agents setup"
+        value={tab}
+        options={[
+          { value: "agents", label: "Agents" },
+          { value: "providers", label: "AI providers" },
+        ]}
+        onChange={setTab}
       />
-      {query.trim() ? (
-        <ul className="onboard-demo-results" aria-label="Results">
-          {results.length === 0 ? <li className="onboard-note">No matches yet. The index may still be building.</li> : null}
-          {results.map((result) => (
-            <li key={result.id}>
-              <strong>{result.title}</strong>
-              <span>{result.subtitle}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <ul className="onboard-tips">
-        <li>Swipe left or right on the Dynamic Island, or click its dots, to switch cards: Media, Notes, Calendar and more.</li>
-        <li>Plugins add results and cards of their own. Find them under Plugins and Plugin Store.</li>
-      </ul>
-      <button type="button" className="btn" onClick={() => void api.showIsland().catch(() => undefined)}>
-        Open the Dynamic Island
-      </button>
+      <AgentsSection only={tab} />
+      <p className="onboard-note">Continue without a provider to use search only; you can connect one later on the AI page.</p>
     </div>
   );
 }
@@ -191,20 +150,18 @@ function PluginChoices() {
     }
   };
   return (
-    <div className="onboard-rows">
+    <ul className="onboard-plugins" aria-label="Pre-installed plugins">
       {plugins.map((plugin) => (
-        <div key={plugin.manifest.id} className="onboard-row">
-          <span>
-            {plugin.manifest.name}{" "}
-            <span className={"badge" + (plugin.manifest.stage === "beta" ? " badge-warn" : "")}>
-              {plugin.manifest.stage === "beta" ? "Beta" : "Release"}
-            </span>
-            <small>{plugin.manifest.description}</small>
+        <li key={plugin.manifest.id} className="onboard-plugin">
+          <span className="onboard-plugin-head">
+            <strong>{plugin.manifest.name}</strong>
+            {plugin.manifest.stage === "beta" ? <span className="badge badge-warn">Beta</span> : null}
+            <Switch checked={isOn(plugin)} label={`Turn ${plugin.manifest.name} on`} onChange={(next) => void setOn(plugin, next)} />
           </span>
-          <Switch checked={isOn(plugin)} label={`Turn ${plugin.manifest.name} on`} onChange={(next) => void setOn(plugin, next)} />
-        </div>
+          <small title={plugin.manifest.description}>{plugin.manifest.description}</small>
+        </li>
       ))}
-    </div>
+    </ul>
   );
 }
 
@@ -425,22 +382,7 @@ export default function OnboardingView() {
         return <OcrEngineSelector value={settings.ocrEngine ?? "windows"} onChange={(ocrEngine) => updateSettings({ ocrEngine })} />;
 
       case "ai":
-        return (
-          <div className="onboard-rows">
-            <p className="onboard-note">
-              <strong>{assistantName(settings)}</strong> is the assistant in the Dynamic Island: ask by voice or text to
-              find files, change settings, add notes and reminders. Name it anything; Windows asks for microphone access
-              the first time.
-            </p>
-            <AssistantSettings />
-            <p className="onboard-note">
-              <strong>Agents</strong> work on longer tasks on their own. They run with your Windows permissions and send
-              your prompt and the files they read to the AI provider you connect.
-            </p>
-            <AgentsSection />
-            <p className="onboard-note">Continue without a provider to use search only; you can connect one later on the AI page.</p>
-          </div>
-        );
+        return <AgentsStep />;
 
       case "appearance":
         return (
@@ -537,9 +479,6 @@ export default function OnboardingView() {
             </div>
           </div>
         );
-
-      case "demo":
-        return <DemoSearch />;
 
       case "done":
         return settings.indexing.roots.length === 0 ? (

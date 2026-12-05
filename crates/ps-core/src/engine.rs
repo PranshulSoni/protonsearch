@@ -2618,7 +2618,13 @@ fn index_ocr(engine: &Arc<Engine>, roots: &[PathBuf]) {
 /// Parallel OCR calls for the screenshot pass: half the logical cores, never above
 /// ps-ocr's cap (calls beyond the cap fail fast there instead of queueing).
 fn ocr_worker_count() -> usize {
-    std::thread::available_parallelism().map_or(1, |n| (n.get() / 2).clamp(1, ps_ocr::MAX_OCR_WORKERS))
+    let half = std::thread::available_parallelism().map_or(1, |n| n.get() / 2);
+    let cap = match ps_windows::device_tier() {
+        ps_windows::DeviceTier::Low => 1,
+        ps_windows::DeviceTier::Mid => 2,
+        ps_windows::DeviceTier::High => ps_ocr::MAX_OCR_WORKERS,
+    };
+    half.clamp(1, cap.min(ps_ocr::MAX_OCR_WORKERS))
 }
 
 /// Takes candidates from the shared queue until it is empty or indexing is paused
