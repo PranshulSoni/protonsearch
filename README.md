@@ -237,3 +237,12 @@ MIT. See [LICENSE](LICENSE). Third-party software and models are listed in [THIR
 ## Credits
 
 Name and testing: [AryanMotiani](https://github.com/AryanMotiani) · Marketing: [dweep-desai](https://github.com/dweep-desai)
+
+## Star history
+
+<a href="https://star-history.com/#PranshulSoni/protonsearch&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=PranshulSoni/protonsearch&type=Date&theme=dark" />
+    <img alt="Star history chart" src="https://api.star-history.com/svg?repos=PranshulSoni/protonsearch&type=Date" />
+  </picture>
+</a>
