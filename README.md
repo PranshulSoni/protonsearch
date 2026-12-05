@@ -1,90 +1,132 @@
 <p align="center">
-  <img src="assets/brand/protonsearch-mark.svg" alt="ProtonSearch logo" width="120" />
+  <img src="assets/brand/logo.png" alt="ProtonSearch logo" width="128" />
 </p>
 
 <h1 align="center">ProtonSearch</h1>
 
 <p align="center">
-  <em>Find everything on your PC. From one shortcut.</em>
+  <strong>Find it. Act on it.</strong><br />
+  A fast, private search launcher for Windows that lives in a Dynamic Island.
 </p>
 
 <p align="center">
-  <img alt="platform" src="https://img.shields.io/badge/platform-Windows-0078D4?style=flat-square" />
-  <a href="LICENSE"><img alt="license" src="https://img.shields.io/badge/license-MIT-green?style=flat-square" /></a>
-  <a href="https://github.com/PranshulSoni/protonsearch/stargazers"><img alt="stars" src="https://img.shields.io/github/stars/PranshulSoni/protonsearch?style=flat-square&label=stars&color=yellow" /></a>
-  <a href="https://github.com/PranshulSoni/protonsearch/releases"><img src="https://badgen.net/github/release/PranshulSoni/protonsearch" alt="Release"/></a>
+  <a href="https://github.com/PranshulSoni/protonsearch/releases/latest"><img alt="Download" src="https://img.shields.io/github/v/release/PranshulSoni/protonsearch?style=for-the-badge&label=Download&color=c0392b" /></a>
+  <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4?style=for-the-badge" />
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-2ea44f?style=for-the-badge" /></a>
 </p>
-
-ProtonSearch is a search launcher for Windows that lives in a Dynamic Island at the top of your screen. Press `Alt + Space`, type what you remember, press `Enter`. Everything is indexed on your own PC.
 
 <p align="center">
-  <img src="icons/newbanner.png" alt="ProtonSearch banner" />
+  <img src="assets/brand/banner.png" alt="ProtonSearch: Find it. Act on it. Open-source Windows launcher." />
 </p>
 
-## What it does
+<p align="center">
+  <a href="assets/brand/launch-2.0/video/ProtonSearch-promo-16x9.mp4"><img src="assets/brand/launch-2.0/video/poster-16x9.png" alt="Watch the ProtonSearch video" width="720" /></a><br />
+  <sub>▶ Click to watch the video</sub>
+</p>
 
-**Search**
+## What is ProtonSearch?
 
-- Files, folders and apps by name.
-- Text inside documents: PDF, Word, Excel, Markdown, plain text and code.
-- Text inside images and screenshots, read by OCR that runs on your PC.
+Press **`Alt + Space`** anywhere in Windows. A small island drops from the top of your screen. Type what you remember (a file name, a word inside a PDF, text in a screenshot) and press **`Enter`**.
 
-**Cards** that you scroll or swipe through in the island:
-
-- **Clipboard**: everything you copied, text and images.
-- **Browser**: history from every installed browser and profile.
-- **Media**: play, pause and skip whatever is playing.
-- **Quick settings**: Wi-Fi, Bluetooth, volume and audio output.
-- **To-do**: a list with due dates.
-- **Git**: recent commits and branches in your repositories.
-- **Agents**: AI agents powered by [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent), using your own provider: OpenAI, Anthropic, OpenRouter or any OpenAI-compatible endpoint.
-
-**Look**: a liquid glass or solid black island, in light or dark mode.
-
-## Fast
-
-The ProtonSearch numbers are our own measurements on the maintainer's PC, using a synthetic corpus of 100,000 files. The Kensaku numbers are the Windows figures [Kensaku](https://github.com/yjid/kensaku) publishes. They come from different machines, so read this as a rough comparison, not a controlled benchmark.
-
-| | ProtonSearch (our measurement) | Kensaku (published) |
-|---|---|---|
-| File name search | 0.42 ms average, p99 ~1.5 ms | 3.1–18 ms average |
-| Memory per indexed file | ~126.6 bytes | ~128 bytes |
-| Folder walk | ~16,000 files/s | ~10,000 files/s |
-| OCR | ~39 screenshots/s (4 parallel workers) | ~17 screenshots/s |
+That's it. Everything is indexed on your own PC. No account, no cloud, no telemetry.
 
 ## Install
 
-1. Download the latest release from [GitHub Releases](https://github.com/PranshulSoni/protonsearch/releases).
-2. Run it. You need Windows 10 or 11 (64-bit) and the Microsoft Edge WebView2 runtime, which Windows 11 already includes.
+### Download (recommended)
 
-The installer is not code-signed yet, so Windows SmartScreen may say "Windows protected your PC". Choose **More info**, then **Run anyway**.
+1. Go to the [latest release](https://github.com/PranshulSoni/protonsearch/releases/latest).
+2. Download **`ProtonSearch_x.y.z_x64-setup.exe`** and run it. No admin rights needed.
+3. Press **`Alt + Space`**.
 
-Coming from ProtonSearch 1.x or OmniSearch? On first run your settings, indexed files and document text are imported, and the old data folder is left untouched.
+> **"Windows protected your PC"?** The installer is not code-signed yet, so SmartScreen may warn you. Click **More info → Run anyway**. Every release lists its SHA-256 checksum so you can verify the file.
 
-## First run
+### winget
 
-A short setup asks for:
+```powershell
+winget install PranshulSoni.ProtonSearch
+```
 
-1. **Your name.**
-2. **An OCR engine**: Windows OCR (built in, nothing to download), PP-OCRv6 (~6 MB download), Indra OCR (~27 MB, better with rotated and multilingual text) or Tesseract (uses your own install).
-3. **A look**: liquid glass or black, light or dark.
-4. **A hotkey**: `Alt + Space` by default. Pick another one if something else already uses it.
+*Coming soon: the package is being submitted to the winget repository.*
 
-You can change all of these later in Settings. Agents are optional; they need Node.js, and ProtonSearch can install Pi for you after you review what it will install.
+### Microsoft Store
+
+*Coming soon.*
+
+**Needs:** Windows 10 or 11, 64-bit. The Microsoft Edge WebView2 runtime is included in Windows 11 and installed automatically on Windows 10 if missing.
+
+## How to use it
+
+| Do this | To |
+|---|---|
+| `Alt + Space` | Open or close the island |
+| Type anything | Search files, folders, apps, documents and screenshots |
+| `↑` `↓` then `Enter` | Open the result |
+| Scroll or swipe the island | Move between cards (clipboard, media, notes…) |
+| `Alt + Shift + N` | New quick note |
+| `Esc` | Close |
+
+The first time you open it, a one-minute setup asks your name, which OCR engine to use, how it should look, which plugins to turn on and which shortcut you want. You can change all of it later in **Settings**.
+
+## Features
+
+### 🔎 Search everything
+
+- **Files, folders and apps** by name, in under a millisecond.
+- **Inside documents**: PDF, Word, Excel, PowerPoint, Markdown, text and code.
+- **Inside images and screenshots** with on-device OCR. Find that screenshot by a word you remember from it.
+- **Calculator and actions** right in the search box.
+
+### 🏝️ Dynamic Island cards
+
+- **Clipboard**: everything you copied, text and images.
+- **Browser history** from every installed browser and profile.
+- **Media**: play, pause and skip whatever is playing.
+- **Quick settings**: Wi-Fi, Bluetooth, volume and audio output.
+- **To-do and reminders** with due dates.
+- **Git**: recent commits and branches in your repositories.
+
+### 🤖 Agents
+
+Give an AI agent a longer task (sort a folder, write a summary, research something) and let it work on its own while you keep going. Use your own provider: OpenAI, Anthropic, OpenRouter or any OpenAI-compatible endpoint. Agents are optional and only run when you start one.
+
+### 🧩 Plugins
+
+Built-in plugins you can turn on or off in **Plugins**, each with its own settings:
+
+| Plugin | What it does |
+|---|---|
+| **Notes** | Quick notes in the island |
+| **Weather** | Current weather and forecast |
+| **Calendar** | A tear-off calendar to pin notes to dates |
+| **Unit Converter** | `10 km to mi`, `72 f in c` |
+| **Google Search** | `g your question` |
+| **Google Lens** | Search part of your screen as an image |
+| **Donna** *(Beta)* | A voice assistant: ask by voice or text to find files, add notes and reminders, change settings and start agents |
+
+More plugins are available in the built-in **Plugin Store**.
+
+### 🎨 Looks the way you like
+
+Liquid glass or solid black, light or dark. It scales to fit small and large screens.
 
 ## Privacy
 
-Your index, clipboard and browser history stay on your PC, in `%APPDATA%\protonsearch\v2`. There is no account and no telemetry: ProtonSearch collects nothing about how you use it. Features that use the internet (Donna and agents, Google Lens, weather, updates, plugins) only do so when you use them. [PRIVACY.md](PRIVACY.md) lists exactly what each one sends and where.
+Your index, clipboard, notes and history stay on your PC in `%APPDATA%\protonsearch\v2`. ProtonSearch has **no account and no telemetry**. Features that need the internet (agents, Donna, Google Lens, weather, updates, plugin store) only connect when you use them. [PRIVACY.md](PRIVACY.md) lists exactly what each one sends and where.
 
 ## Updates
 
-Open **Settings → General → Updates** and choose **Check for updates**, or turn on automatic checks: a new version then shows in the Dynamic Island. Updates come only from official stable releases and are verified before they install. See [CHANGELOG.md](CHANGELOG.md) for what changed.
+ProtonSearch tells you in the island when a new version is out. Updates come only from official releases and are verified before they install. You can also check in **Settings → General → Updates**. See [CHANGELOG.md](CHANGELOG.md) for what's new.
+
+Coming from ProtonSearch 1.x? Your settings and index are imported on first run.
+
+## Help
+
+- Something not working? [Open an issue](https://github.com/PranshulSoni/protonsearch/issues).
+- `Alt + Space` taken by another app? Pick another shortcut in **Settings → General**.
 
 ## For developers
 
-### Build from source
-
-You need Windows 10/11, Rust (stable, MSVC toolchain) and Node.js. Tested with Rust 1.99 and Node 26.
+Built with Tauri 2, React and Rust. To build from source you need Rust (MSVC) and Node.js:
 
 ```powershell
 cd apps/desktop
@@ -92,34 +134,7 @@ npm install
 npm run tauri build -- --no-bundle
 ```
 
-The app is written to `target\release\ProtonSearch.exe`. For a dev build with hot reload, run `npm run tauri dev` instead. Troubleshooting and packaging notes are in [docs/release/BUILD.md](docs/release/BUILD.md).
-
-### Project layout
-
-```text
-apps/desktop/        Tauri 2 desktop app
-  src/               React + TypeScript UI: island/, launcher/, app/ (main window, settings), onboarding/
-  src-tauri/         Rust host: windows, tray, global hotkey, commands
-crates/
-  ps-core            engine: query coordination, ranking, settings, v1 migration
-  ps-index           in-memory file name index
-  ps-content         document text extraction and SQLite FTS5 content search
-  ps-ocr             OCR pipeline and engines
-  ps-sources         apps, clipboard, browser history, Git, recent files, calculator, actions
-  ps-windows         Win32 helpers: icons, shell open, clipboard, windows
-  ps-agent           Pi agent runs and task history
-  ps-ipc             types shared by the Rust side and the UI
-  ps-bench           benchmark harness behind the numbers above
-docs/                design notes, ADRs, benchmarks, release docs
-```
-
-### Tests
-
-```powershell
-cargo test --workspace   # Rust crates and the Tauri host
-cd apps/desktop
-npm test                 # UI tests (Vitest)
-```
+Tests: `cargo test --workspace` and `npm test` in `apps/desktop`. Build and packaging notes are in [docs/release/BUILD.md](docs/release/BUILD.md).
 
 ## License
 
@@ -127,5 +142,4 @@ MIT. See [LICENSE](LICENSE). Third-party software and models are listed in [THIR
 
 ## Credits
 
-Name of project and Tester : https://github.com/AryanMotiani \
-Marketing of the project: https://github.com/dweep-desai
+Name and testing: [AryanMotiani](https://github.com/AryanMotiani) · Marketing: [dweep-desai](https://github.com/dweep-desai)
