@@ -10,7 +10,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 const RELEASE: &str = "https://github.com/GreatV/oar-ocr/releases/download/v0.7.0/";
-const INDRA_RELEASE: &str = "https://huggingface.co/datalab-to/indra-ocr/resolve/main/";
+// Pinned to the 1.1.0 commit the hashes below were taken from: `main` moves, and a newer
+// upload fails verification (and may not match the runtime).
+const INDRA_RELEASE: &str =
+    "https://huggingface.co/datalab-to/indra-ocr/resolve/bd02167fdf2005a19962cc15188f8496a2c87d3b/";
 const MAX_REDIRECTS: usize = 5;
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -274,6 +277,18 @@ fn hash_file(path: &Path) -> anyhow::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Network check: the pinned Indra pack downloads, verifies and loads.
+    /// `cargo test -p ps-ocr --all-features -- --ignored indra_pack_installs`
+    #[test]
+    #[ignore]
+    fn indra_pack_installs() {
+        let root = tempfile::tempdir().unwrap();
+        let target = root.path().join("indra");
+        install_indra(&target).unwrap();
+        #[cfg(feature = "onnx")]
+        crate::onnx::OnnxOcr::indra(&target).unwrap();
+    }
 
     #[test]
     fn refuses_bad_hash_and_preserves_existing_pack() {
