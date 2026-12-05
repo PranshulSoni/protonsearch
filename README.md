@@ -144,29 +144,35 @@ ProtonSearch numbers come from our open benchmark harness (`crates/ps-bench`) on
 
 ## Install
 
+### One command (PowerShell, recommended)
+
+```powershell
+irm https://raw.githubusercontent.com/PranshulSoni/protonsearch/main/scripts/install.ps1 | iex
+```
+
+Downloads the latest installer from GitHub, checks it against the release's `SHA256SUMS.txt` and runs it. No "Windows protected your PC" warning. [Read the script](scripts/install.ps1) first if you like.
+
 ### Download
 
 1. Go to the [latest release](https://github.com/PranshulSoni/protonsearch/releases/latest).
 2. Download **`ProtonSearch_x.y.z_x64-setup.exe`** and run it. Windows may ask for permission to install.
 3. Press **`Alt + Space`**.
 
-> **"Windows protected your PC"?** The installer is not code-signed yet, so SmartScreen may warn you. Click **More info**, then **Run anyway**. Every release lists the installer's SHA-256 checksum so you can check the file is the real one.
+> **"Windows protected your PC"?** The installer is not code-signed yet, so SmartScreen may warn you. Click **More info**, then **Run anyway**, or use the command above. Every release lists the installer's SHA-256 checksum so you can check the file is the real one.
 
-### One command (PowerShell)
+### Microsoft Store (coming soon)
 
-```powershell
-irm https://raw.githubusercontent.com/PranshulSoni/protonsearch/main/scripts/install.ps1 | iex
-```
+<a href="https://apps.microsoft.com/detail/9P41X37F6T1J?mode=direct"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="200" alt="Get it from Microsoft Store"/></a>
 
-Downloads the latest installer, checks it against the release's `SHA256SUMS.txt` and runs it. [Read the script](scripts/install.ps1) first if you like.
+Free, signed by Microsoft and updates itself. Microsoft is reviewing the listing; the link works once it's approved.
 
-### winget
+### winget (coming soon)
 
 ```powershell
 winget install PranshulSoni.ProtonSearch
 ```
 
-Works once Microsoft approves the package ([microsoft/winget-pkgs#497721](https://github.com/microsoft/winget-pkgs/pull/497721)). Until then, use the command above.
+Works once Microsoft approves the package ([microsoft/winget-pkgs#497721](https://github.com/microsoft/winget-pkgs/pull/497721)).
 
 ### Requirements
 
