@@ -2240,6 +2240,7 @@ impl Drop for Engine {
 /// when the work returns early (shutdown) or panics, so the UI can never stay
 /// stuck on "Indexing…" after the pipeline is done.
 fn run_background(engine: Arc<Engine>) {
+    ps_windows::lower_thread_priority();
     loop {
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             run_background_inner(&engine);
@@ -2422,6 +2423,7 @@ fn save_app_cache(data_dir: &Path, apps: &[ps_sources::AppEntry]) {
 /// without a manual rebuild. Holds only a weak handle: it never keeps the
 /// engine alive and stops with it.
 fn refresh_loop(engine: std::sync::Weak<Engine>) {
+    ps_windows::lower_thread_priority();
     let mut last_refresh = Instant::now();
     loop {
         std::thread::sleep(std::time::Duration::from_secs(5));
@@ -2435,6 +2437,7 @@ fn refresh_loop(engine: std::sync::Weak<Engine>) {
         if (last_refresh.elapsed().as_millis() as i64) < REFRESH_INTERVAL_MS
             || engine.paused.load(Ordering::SeqCst)
             || engine.background_running()
+            || (engine.settings_snapshot().indexing.respect_power_state && ps_windows::on_battery())
         {
             continue;
         }
@@ -2594,7 +2597,10 @@ fn index_ocr(engine: &Arc<Engine>, roots: &[PathBuf]) {
     let workers = if matches!(engine_name, "pp_ocr_v6" | "indra") { 2 } else { ocr_worker_count() };
     std::thread::scope(|scope| {
         for _ in 0..workers {
-            scope.spawn(|| ocr_worker(engine, &queue, &processed, engine_name, model_dir.as_deref()));
+            scope.spawn(|| {
+                ps_windows::lower_thread_priority();
+                ocr_worker(engine, &queue, &processed, engine_name, model_dir.as_deref())
+            });
         }
     });
     // Unload the model and its memory pool until the next pass needs it (an engine

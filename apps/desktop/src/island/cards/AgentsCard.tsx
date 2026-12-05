@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowLeft, ArrowUp, Bot, Brain, Check, ChevronDown, FilePen, Globe, SquareTerminal, Pause, Pencil, Play, Trash2 } from "lucide-react";
 import { api } from "../../bridge/api";
 import type { AgentModel, AgentStatus, AgentTask, AgentTaskRuntime, AgentTaskState } from "../../bridge/types";
@@ -7,7 +7,8 @@ import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { HighlightRow } from "../ui/HighlightList";
 import { CardEmpty, CardHeader } from "./CardChrome";
-import { Markdown } from "./Markdown";
+// Markdown pulls in react-markdown + KaTeX; load it only when an answer is shown.
+const Markdown = lazy(() => import("./Markdown").then((m) => ({ default: m.Markdown })));
 import { autoRunnable, describePai, parsePai, runPaiActions } from "../../app/paiActions";
 import { Pane, iconButton } from "./controlsShared";
 
@@ -330,7 +331,11 @@ function Turn({ task }: { task: AgentTask }) {
           Thinking…
         </p>
       ) : null}
-      {speech ? <Markdown text={speech} /> : null}
+      {speech ? (
+        <Suspense fallback={<p className="whitespace-pre-wrap">{speech}</p>}>
+          <Markdown text={speech} />
+        </Suspense>
+      ) : null}
       {actions.length ? (
         <div className="flex flex-wrap gap-1.5">
           {actions.map((action, index) => (

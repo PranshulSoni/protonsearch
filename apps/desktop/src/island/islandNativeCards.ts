@@ -75,6 +75,7 @@ export function useIslandControls(enabled: boolean, liveMedia = false): IslandCo
   useEffect(() => {
     if (!enabled || !liveMedia) return;
     const timer = window.setInterval(() => {
+      if (document.visibilityState === "hidden") return;
       void api
         .getMediaSession()
         .then((media) => setStatus((current) => (current ? { ...current, media } : current)))

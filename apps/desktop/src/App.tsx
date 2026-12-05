@@ -173,7 +173,9 @@ export default function App({ view }: { view: ViewKind }) {
   const busy = status?.state === "indexing" || status?.state === "starting";
   useEffect(() => {
     if (view !== "main") return;
-    const id = window.setInterval(() => void refreshStatus(), busy ? 1000 : 4000);
+    const id = window.setInterval(() => {
+      if (document.visibilityState !== "hidden") void refreshStatus();
+    }, busy ? 1000 : 4000);
     return () => window.clearInterval(id);
   }, [view, busy, refreshStatus]);
 

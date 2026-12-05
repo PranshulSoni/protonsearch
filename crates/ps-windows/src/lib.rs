@@ -346,6 +346,29 @@ pub fn get_clipboard_image_png() -> Option<Vec<u8>> {
         None
     }
 }
+/// True while the PC runs on battery; false on AC power or when unknown.
+pub fn on_battery() -> bool {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+        let mut status = SYSTEM_POWER_STATUS::default();
+        GetSystemPowerStatus(&mut status).is_ok() && status.ACLineStatus == 0
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// Lowers the calling thread's priority so background indexing yields to foreground apps.
+pub fn lower_thread_priority() {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
+        let _ = SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Reviewed native commands (destructive ones are confirmed by the UI/engine)
 // ---------------------------------------------------------------------------
