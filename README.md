@@ -234,10 +234,6 @@ Run the tests with `cargo test --workspace` and, in `apps/desktop`, `npm test`. 
 
 MIT. See [LICENSE](LICENSE). Third-party software and models are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-## Credits
-
-Name and testing: [AryanMotiani](https://github.com/AryanMotiani) · Marketing: [dweep-desai](https://github.com/dweep-desai)
-
 ## Star history
 
 <a href="https://star-history.com/#PranshulSoni/protonsearch&Date">
