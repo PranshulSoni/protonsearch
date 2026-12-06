@@ -144,7 +144,13 @@ ProtonSearch numbers come from our open benchmark harness (`crates/ps-bench`) on
 
 ## Install
 
-### One command (PowerShell, recommended)
+### Microsoft Store
+
+<a href="https://apps.microsoft.com/detail/9P41X37F6T1J?mode=direct"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="200" alt="Get it from Microsoft Store"/></a>
+
+Free, signed by Microsoft, installs without a security warning and updates itself.
+
+### One command (PowerShell)
 
 ```powershell
 irm https://raw.githubusercontent.com/PranshulSoni/protonsearch/main/scripts/install.ps1 | iex
@@ -159,12 +165,6 @@ Downloads the latest installer from GitHub, checks it against the release's `SHA
 3. Press **`Alt + Space`**.
 
 > **"Windows protected your PC"?** The installer is not code-signed yet, so SmartScreen may warn you. Click **More info**, then **Run anyway**, or use the command above. Every release lists the installer's SHA-256 checksum so you can check the file is the real one.
-
-### Microsoft Store (coming soon)
-
-<a href="https://apps.microsoft.com/detail/9P41X37F6T1J?mode=direct"><img src="https://get.microsoft.com/images/en-us%20dark.svg" width="200" alt="Get it from Microsoft Store"/></a>
-
-Free, signed by Microsoft and updates itself. Microsoft is reviewing the listing; the link works once it's approved.
 
 ### winget (coming soon)
 
