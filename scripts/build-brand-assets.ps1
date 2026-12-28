@@ -1,5 +1,5 @@
-# Regenerate EVERY ProtonSearch logo/icon from the single brand source.
-# Source of truth: assets/brand/protonsearch-mark.svg
+# Regenerate EVERY Swoop logo/icon from the single brand source.
+# Source of truth: assets/brand/swoop-mark.svg
 # Outputs:
 #   apps/desktop/src-tauri/icons/*      -> window, tray, exe, taskbar, installer icon
 #   apps/desktop/public/favicon*        -> WebView/browser surfaces
@@ -11,7 +11,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Push-Location $root
 try {
-    Write-Host "==> Rendering brand artwork from assets/brand/protonsearch-mark.svg"
+    Write-Host "==> Rendering brand artwork from assets/brand/swoop-mark.svg"
     & node tools\visual-qa\brand-render.mjs
     if ($LASTEXITCODE -ne 0) { throw "brand render failed" }
 
@@ -44,11 +44,11 @@ try {
     Write-Host "==> Publishing runtime brand assets"
     $runtime = 'assets\brand\runtime'
     New-Item -ItemType Directory -Force $runtime | Out-Null
-    Copy-Item 'apps\desktop\public\favicon-16x16.png'  "$runtime\protonsearch-16.png"  -Force
-    Copy-Item 'apps\desktop\public\favicon-32x32.png'  "$runtime\protonsearch-32.png"  -Force
-    Copy-Item 'apps\desktop\src-tauri\icons\128x128.png' "$runtime\protonsearch-128.png" -Force
-    Copy-Item 'apps\desktop\src-tauri\icons\source-icon.png' "$runtime\protonsearch-1024.png" -Force
-    Copy-Item 'apps\desktop\src-tauri\icons\icon.ico' "$runtime\protonsearch.ico" -Force
+    Copy-Item 'apps\desktop\public\favicon-16x16.png'  "$runtime\swoop-16.png"  -Force
+    Copy-Item 'apps\desktop\public\favicon-32x32.png'  "$runtime\swoop-32.png"  -Force
+    Copy-Item 'apps\desktop\src-tauri\icons\128x128.png' "$runtime\swoop-128.png" -Force
+    Copy-Item 'apps\desktop\src-tauri\icons\source-icon.png' "$runtime\swoop-1024.png" -Force
+    Copy-Item 'apps\desktop\src-tauri\icons\icon.ico' "$runtime\swoop.ico" -Force
 
     Write-Host "==> Brand assets ready"
     Get-ChildItem apps\desktop\src-tauri\icons -File -Include icon.ico,32x32.png,128x128.png,nsis-*.bmp -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object Name,Length | Format-Table -AutoSize | Out-String | Write-Host

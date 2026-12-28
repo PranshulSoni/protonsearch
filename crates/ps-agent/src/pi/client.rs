@@ -246,14 +246,19 @@ impl PiAgentClient {
         } else {
             "You cannot edit it in this run."
         };
+        let guide_path = support_dir.join("plugin-guide.md");
+        std::fs::write(&guide_path, crate::PLUGIN_GUIDE).map_err(AgentError::Io)?;
         let preamble = format!(
             "{}
+
+Plugin guide: {}
 
 Memory file: {}
 {memory_rule}
 What you remember about the user:
 {}",
             pi_safety_preamble(config.allow_writes),
+            guide_path.display(),
             memory_path.display(),
             if memory.trim().is_empty() { "(nothing yet)" } else { memory.trim() },
         );

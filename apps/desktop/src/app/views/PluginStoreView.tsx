@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { api } from "../../bridge/api";
 import type { PluginStoreListing } from "../../bridge/types";
-import { SECTION_EYEBROWS } from "../sections";
 import { Icon, RouteHeading, StateNotice } from "../ui";
+import { canDo, PluginLogo, PluginPhoto } from "./pluginLook";
 import "./settings.css";
 
 export default function PluginStoreView({ onManage }: { onManage: () => void }) {
@@ -70,14 +70,14 @@ export default function PluginStoreView({ onManage }: { onManage: () => void }) 
 
   return (
     <div className="view">
-      <div className="plugin-store-heading">
-        <RouteHeading eyebrow={SECTION_EYEBROWS["plugin-store"]}>Plugin Store</RouteHeading>
+      <div className="plugin-heading">
+        <RouteHeading>Plugin Store</RouteHeading>
         <button type="button" className="btn" onClick={onManage}>
-          <Icon name="grid" size={16} />
-          Installed plugins
+          My plugins
         </button>
       </div>
       <section className="plugin-store-catalog" aria-label="Plugin catalog">
+        {listings.length > 1 ? (
         <div className="plugin-store-toolbar">
           <div className="plugin-store-search">
             <Icon name="search" size={16} />
@@ -85,53 +85,48 @@ export default function PluginStoreView({ onManage }: { onManage: () => void }) 
               className="input input-sm"
               type="search"
               aria-label="Search plugins"
-              placeholder="Search plugins"
+              placeholder="Search"
               disabled={installing}
               value={query}
               onChange={(event) => { setQuery(event.target.value); setSelected(null); }}
             />
           </div>
-          <select
+          {categories.length > 1 ? <select
             className="input input-sm"
             aria-label="Plugin category"
             disabled={installing}
             value={category}
             onChange={(event) => { setCategory(event.target.value); setSelected(null); }}
           >
-            <option value="">All categories</option>
+            <option value="">All</option>
             {categories.map((name) => <option key={name} value={name}>{name}</option>)}
-          </select>
-          <button type="button" className="btn" onClick={refreshCatalog} disabled={loading || installing}>
-            <Icon name="restart" size={16} />
-            Refresh
-          </button>
+          </select> : null}
         </div>
-        {error ? <StateNotice tone="error" role="alert" title="Plugin Store request failed" body={error} /> : null}
+        ) : null}
+        {error ? <StateNotice tone="error" role="alert" title="That didn't work." body={error} /> : null}
+        {error && !listings.length ? (
+          <button type="button" className="btn" onClick={refreshCatalog} disabled={loading}>
+            Try again
+          </button>
+        ) : null}
         {notice ? <p className="inline-note" role="status">{notice}</p> : null}
         {loading || (!error && filtered.length === 0) ? (
           <p className="plugin-store-status" role="status">
-            {loading ? "Loading plugins from GitHub…" : listings.length ? "No plugins match your search." : "No plugins have been published yet."}
+            {loading ? "Loading…" : listings.length ? "Nothing found." : "Nothing here yet."}
           </p>
         ) : null}
         <ul className="plugin-grid" aria-label="Available plugins">
           {filtered.map((listing) => {
-            const { manifest, category: group, issue, installedVersion, updateAvailable } = listing;
+            const { manifest, issue, installedVersion, updateAvailable } = listing;
             const verb = updateAvailable ? "Update" : "Install";
-            const tags = [group, ...manifest.permissions.map((p) => `Uses ${p[0].toUpperCase()}${p.slice(1)}`)];
             return (
               <li key={manifest.id} className="plugin-card" aria-label={manifest.name}>
+                <PluginPhoto manifest={manifest} />
                 <div className="plugin-card-head">
-                  <span className="plugin-icon" aria-hidden="true">
-                    {manifest.name.trim().charAt(0).toUpperCase() || "?"}
-                  </span>
-                  <div className="plugin-card-title">
-                    <strong>{manifest.name}</strong>
-                    <span className="plugin-version">
-                      v{manifest.version}
-                      {manifest.author ? ` · ${manifest.author}` : ""}
-                      {installedVersion ? ` · Installed ${installedVersion}` : ""}
-                    </span>
-                  </div>
+                  <PluginLogo manifest={manifest} />
+                  <strong className="plugin-name" title={`${manifest.name} ${manifest.version} by ${manifest.author}`}>
+                    {manifest.name}
+                  </strong>
                   <button
                     className="btn"
                     type="button"
@@ -143,13 +138,6 @@ export default function PluginStoreView({ onManage }: { onManage: () => void }) 
                   </button>
                 </div>
                 {manifest.description ? <p className="plugin-desc">{manifest.description}</p> : null}
-                <ul className="plugin-tags" aria-label="Details">
-                  {tags.map((tag) => (
-                    <li key={tag} className="badge">
-                      {tag}
-                    </li>
-                  ))}
-                </ul>
                 {issue ? (
                   <p className="plugin-issues" role="alert">
                     {issue}
@@ -158,17 +146,15 @@ export default function PluginStoreView({ onManage }: { onManage: () => void }) 
                 {selected === manifest.id ? (
                   <div className="confirm-bar" role="group" aria-label={`Review ${manifest.name} permissions`}>
                     <p className="confirm-text">
-                      {manifest.permissions.length
-                        ? `Requested permissions: ${manifest.permissions.join(", ")}.`
-                        : "This plugin requests no additional permissions."}
-                      {manifest.permissions.includes("network") ? " It can send launcher queries over the network." : ""}
+                      {canDo(manifest.permissions) || "Needs no special access."}
+                      {manifest.permissions.includes("network") ? " What you type in search may be sent online." : ""}
                     </p>
                     <div className="confirm-actions">
                       <button className="btn btn-ghost" type="button" disabled={installing} onClick={() => setSelected(null)}>
                         Cancel
                       </button>
                       <button className="btn" type="button" disabled={installing} onClick={() => void install(listing)}>
-                        {installing ? "Downloading…" : `Approve and ${verb.toLowerCase()}`}
+                        {installing ? "Installing…" : `Allow and ${verb.toLowerCase()}`}
                       </button>
                     </div>
                   </div>

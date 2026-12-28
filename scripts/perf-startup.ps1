@@ -1,17 +1,17 @@
 #Requires -Version 5.1
-# Objective 17: ProtonSearch.exe committed memory over the first seconds after launch,
+# Objective 17: Swoop.exe committed memory over the first seconds after launch,
 # next to the indexing phases (PS_PHASE_LOG), to find what a startup spike belongs to.
 # Copies the release build like run-release.ps1, then starts it with the log enabled.
 #   powershell -NoProfile -File scripts/perf-startup.ps1 [-Seconds 75]
 param([int]$Seconds = 75, [string]$Exe = '')
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
-$dir = Join-Path $env:USERPROFILE 'ProtonSearch-Release\dev'
-$run = Join-Path $dir 'ProtonSearch.exe'
-Get-Process -Name 'ProtonSearch' -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru | Wait-Process -ErrorAction SilentlyContinue
+$dir = Join-Path $env:USERPROFILE 'Swoop-Release\dev'
+$run = Join-Path $dir 'Swoop.exe'
+Get-Process -Name 'Swoop' -ErrorAction SilentlyContinue | Stop-Process -Force -PassThru | Wait-Process -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Path $dir -Force | Out-Null
 for ($try = 0; ; $try++) {
-    try { Copy-Item -LiteralPath $(if ($Exe) { $Exe } else { Join-Path $repo 'target\release\ProtonSearch.exe' }) -Destination $run -Force; break }
+    try { Copy-Item -LiteralPath $(if ($Exe) { $Exe } else { Join-Path $repo 'target\release\Swoop.exe' }) -Destination $run -Force; break }
     catch { if ($try -ge 20) { throw }; Start-Sleep -Milliseconds 250 }
 }
 $log = Join-Path $env:TEMP 'ps-phases.log'

@@ -41,7 +41,7 @@ window.addEventListener("keydown", (event) => {
   }
 });
 
-// Opt-in performance instrumentation (PROTONSEARCH_PERF_HOOKS=1 in the shell):
+// Opt-in performance instrumentation (SWOOP_PERF_HOOKS=1 in the shell):
 // mark first-paint after a launcher/island summon and after keyboard selection
 // paints, so the benchmark harness can split Win32-visible vs first-pixel time.
 if (isTauriRuntime()) {

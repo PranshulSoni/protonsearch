@@ -1,5 +1,5 @@
 //! Local Windows toast notifications for the app's own notifications.
-//! This module only raises ProtonSearch-originated toasts where Windows allows
+//! This module only raises Swoop-originated toasts where Windows allows
 //! it; reading the system notification feed lives in notifications.rs.
 
 use anyhow::{Context, Result};
@@ -16,7 +16,7 @@ fn xml_escape(text: &str) -> String {
 /// True when Windows accepts a toast notifier for this app identity.
 pub fn supported() -> bool {
     let owned = super::winrt::ensure_apartment();
-    let app_id = HSTRING::from("ProtonSearch");
+    let app_id = HSTRING::from("Swoop");
     let result =
         windows::UI::Notifications::ToastNotificationManager::CreateToastNotifierWithId(&app_id).is_ok();
     super::winrt::release_apartment(owned);
@@ -39,10 +39,10 @@ pub fn show(title: &str, body: &str) -> Result<()> {
             .context("loading toast XML")?;
         let notification = windows::UI::Notifications::ToastNotification::CreateToastNotification(&document)
             .context("CreateToastNotification")?;
-        let app_id = HSTRING::from("ProtonSearch");
+        let app_id = HSTRING::from("Swoop");
         let notifier =
             windows::UI::Notifications::ToastNotificationManager::CreateToastNotifierWithId(&app_id)
-                .context("CreateToastNotifierWithId(ProtonSearch)")?;
+                .context("CreateToastNotifierWithId(Swoop)")?;
         notifier.Show(&notification).context("ToastNotifier::Show")
     })();
     super::winrt::release_apartment(owned);

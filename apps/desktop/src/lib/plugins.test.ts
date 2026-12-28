@@ -15,10 +15,10 @@ const plugin = (id: string, permissions: string[] = [], config: Record<string, u
   config,
 });
 
-/** Runs a plugin's main.js with a stand-in protonsearch object and returns its search function. */
+/** Runs a plugin's main.js with a stand-in swoop object and returns its search function. */
 function load(code: string, config: Record<string, unknown> = {}) {
   let search: (q: string) => unknown[] = () => [];
-  new Function("protonsearch", code)({ config, onSearch: (fn: typeof search) => (search = fn) });
+  new Function("swoop", code)({ config, onSearch: (fn: typeof search) => (search = fn) });
   return search;
 }
 
@@ -73,9 +73,9 @@ describe("plugin runtime", () => {
     const posted: unknown[] = [];
     const self = Object.create({}) as Record<string, unknown>;
     self.postMessage = (message: unknown) => posted.push(message);
-    const code = "protonsearch.onCommand((id) => ({ copy: 'ran ' + id, message: 'Done' }));";
+    const code = "swoop.onCommand((id) => ({ copy: 'ran ' + id, message: 'Done' }));";
     new Function("self", prelude(plugin("cmd")))(self);
-    new Function("protonsearch", code)(self.protonsearch);
+    new Function("swoop", code)(self.swoop);
     await (self.onmessage as (e: { data: unknown }) => Promise<void>)({ data: { id: 7, run: "hello" } });
     expect(posted).toEqual([{ id: 7, answer: { copy: "ran hello", message: "Done" } }]);
   });

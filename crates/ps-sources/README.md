@@ -1,6 +1,6 @@
 # ps-sources
 
-Non-filesystem search sources for ProtonSearch v2 (owner: sources-content / L2-A2).
+Non-filesystem search sources for Swoop v2 (owner: sources-content / L2-A2).
 
 ## Modules
 
@@ -28,7 +28,7 @@ Non-filesystem search sources for ProtonSearch v2 (owner: sources-content / L2-A
 
 `default_cache_dir()` resolves to:
 
-- `<PROTONSEARCH_DATA_DIR>/v2/cache` when the `PROTONSEARCH_DATA_DIR` environment
+- `<SWOOP_DATA_DIR>/v2/cache` when the `SWOOP_DATA_DIR` environment
   variable is set (portable installs and the E2E/migration harness), or
 - `%APPDATA%/protonsearch/v2/cache` otherwise.
 
@@ -48,6 +48,6 @@ PNG encoding); if that fails the code falls back to SHGetFileInfo and finally to
 Probe/evidence command:
 
 ```powershell
-$env:PROTONSEARCH_DATA_DIR = "target/ps-icon-probe-data"
+$env:SWOOP_DATA_DIR = "target/ps-icon-probe-data"
 cargo run -p ps-sources --example icon_probe
 ```

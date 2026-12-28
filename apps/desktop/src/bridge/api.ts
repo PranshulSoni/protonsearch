@@ -113,6 +113,10 @@ type Bridge = {
   pluginSetConfig(id: string, values: Record<string, unknown>): Promise<PluginInfo[]>;
   /** Installs or updates a plugin from a folder holding its manifest.json. */
   pluginInstall(folder: string): Promise<PluginInfo[]>;
+  /** Saves a plugin an AI agent wrote. A new one starts switched off. */
+  pluginCreate(manifest: unknown, files: unknown): Promise<PluginInfo[]>;
+  /** The command that connects Claude Code to Swoop's MCP server. */
+  pluginMcpCommand(): Promise<string>;
   pluginStoreList(): Promise<PluginStoreListing[]>;
   pluginStoreInstall(id: string, approval: string): Promise<PluginInfo[]>;
   pluginUninstall(id: string): Promise<PluginInfo[]>;
@@ -138,6 +142,15 @@ type Bridge = {
   quitApp(): Promise<void>;
   appInfo(): Promise<AppInfo>;
   osUserName(): Promise<string | null>;
+  openskyStatus(): Promise<import("./types").OpenSkyStatus>;
+  openskyStart(goal: string, config?: import("./types").OpenSkyConfig): Promise<import("./types").OpenSkyStatus>;
+  openskySteer(instruction: string): Promise<import("./types").OpenSkyStatus>;
+  openskyResume(): Promise<import("./types").OpenSkyStatus>;
+  openskyStop(): Promise<import("./types").OpenSkyStatus>;
+  openskyApprove(approved: boolean): Promise<import("./types").OpenSkyStatus>;
+  openskyAnnotate(annotations: import("./types").OverlayAnnotation[]): Promise<import("./types").OpenSkyStatus>;
+  openskyClearOverlay(): Promise<import("./types").OpenSkyStatus>;
+  openskySnapshot(includeImage?: boolean): Promise<import("./types").DesktopSnapshot>;
 };
 
 const tauriBridge: Bridge = {
@@ -175,6 +188,8 @@ const tauriBridge: Bridge = {
   pluginSetEnabled: (id, enabled) => invoke<PluginInfo[]>("plugin_set_enabled", { id, enabled }),
   pluginSetConfig: (id, values) => invoke<PluginInfo[]>("plugin_set_config", { id, values }),
   pluginInstall: (folder) => invoke<PluginInfo[]>("plugin_install", { folder }),
+  pluginCreate: (manifest, files) => invoke<PluginInfo[]>("plugin_create", { manifest, files }),
+  pluginMcpCommand: () => invoke<string>("plugin_mcp_command"),
   pluginStoreList: () => invoke<PluginStoreListing[]>("plugin_store_list"),
   pluginStoreInstall: (id, approval) => invoke<PluginInfo[]>("plugin_store_install", { id, approval }),
   pluginUninstall: (id) => invoke<PluginInfo[]>("plugin_uninstall", { id }),
@@ -233,6 +248,15 @@ const tauriBridge: Bridge = {
   quitApp: () => invoke<void>("quit_app"),
   appInfo: () => invoke<AppInfo>("app_info"),
   osUserName: () => invoke<string | null>("os_user_name"),
+  openskyStatus: () => invoke("opensky_status"),
+  openskyStart: (goal, config) => invoke("opensky_start", { goal, config: config ?? null }),
+  openskySteer: (instruction) => invoke("opensky_steer", { instruction }),
+  openskyResume: () => invoke("opensky_resume"),
+  openskyStop: () => invoke("opensky_stop"),
+  openskyApprove: (approved) => invoke("opensky_approve", { approved }),
+  openskyAnnotate: (annotations) => invoke("opensky_annotate", { annotations }),
+  openskyClearOverlay: () => invoke("opensky_clear_overlay"),
+  openskySnapshot: (includeImage) => invoke("opensky_snapshot", { includeImage: includeImage ?? false }),
 };
 
 export const api: Bridge = isTauriRuntime()

@@ -144,7 +144,7 @@ export default function PreferencesView({ onNavigate }: { onNavigate: (section: 
                   <PrefRow title="Start with Windows" description="Starts in the background when you sign in.">
                     <Switch
                       checked={settings.launchAtLogin}
-                      label="Start ProtonSearch with Windows"
+                      label="Start Swoop with Windows"
                       onChange={(next) => void apply({ launchAtLogin: next })}
                     />
                   </PrefRow>

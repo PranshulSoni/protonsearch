@@ -9,6 +9,7 @@ members = [
     "crates/ps-windows",
     "crates/ps-ocr",
     "crates/ps-agent",
+    "crates/ps-opensky",
     "crates/ps-bench",
     "apps/desktop/src-tauri",
 ]

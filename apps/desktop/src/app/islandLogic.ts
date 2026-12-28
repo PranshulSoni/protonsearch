@@ -25,6 +25,7 @@ export const V9_CARD_ORDER: IslandCardId[] = [
   "notes",
   "calendar",
   "proton",
+  "opensky",
 ];
 
 export interface CardMeta {
@@ -46,7 +47,8 @@ export const CARD_META: Record<IslandCardId, CardMeta> = {
   notes: { title: "Notes", description: "Quick notes, saved on this PC.", icon: "todo" },
   calendar: { title: "Calendar", description: "A tear-off calendar for notes on dates, kept on this PC.", icon: "todo" },
   weather: { title: "Weather", description: "Current weather and forecast for your city.", icon: "home" },
-  proton: { title: "Donna", description: "Talk to ProtonSearch and let it run the app for you.", icon: "workflows" },
+  proton: { title: "Donna", description: "Talk to Swoop and let it run the app for you.", icon: "workflows" },
+  opensky: { title: "OpenSky", description: "Real-time desktop co-pilot: sees your screen, annotates, and controls apps.", icon: "workflows" },
 };
 
 export interface AnchorMeta {
@@ -180,8 +182,8 @@ export function setDefaultCard(cards: IslandCardConfig[], preferred: IslandCardI
 export function resetIslandToV9(island: IslandSettings): IslandSettings {
   return normalizeIslandSettings({
     ...island,
-    // Same as a fresh install: the Donna (beta) and Calendar plugin cards start off.
-    cards: V9_CARD_ORDER.map((id) => ({ id, enabled: id !== "proton" && id !== "calendar" })),
+    // Same as a fresh install: the Donna (beta), OpenSky (beta), and Calendar plugin cards start off.
+    cards: V9_CARD_ORDER.map((id) => ({ id, enabled: id !== "proton" && id !== "opensky" && id !== "calendar" })),
     defaultCard: "search",
   });
 }

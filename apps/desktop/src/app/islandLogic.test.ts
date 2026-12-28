@@ -61,8 +61,8 @@ describe("island card model", () => {
       { id: "nope" as never, enabled: true },
       ...V9_CARD_ORDER.filter((id) => id !== "media").map((id) => ({ id, enabled: false })),
     ]);
-    expect(cards).toHaveLength(12);
-    expect(new Set(cards.map((card) => card.id)).size).toBe(12);
+    expect(cards).toHaveLength(V9_CARD_ORDER.length);
+    expect(new Set(cards.map((card) => card.id)).size).toBe(V9_CARD_ORDER.length);
     expect(cards[0].id).toBe("media");
     expect(cards.find((card) => card.id === "media")?.enabled).toBe(true);
     expect(cards.find((card) => card.id === "search")?.enabled).toBe(true);
@@ -93,8 +93,8 @@ describe("island card model", () => {
     });
     const reset = resetIslandToV9(dirty);
     expect(reset.cards.map((card) => card.id)).toEqual(V9_CARD_ORDER);
-    // As in a fresh install: everything on except the Donna (beta) and Calendar plugin cards.
-    expect(reset.cards.filter((card) => !card.enabled).map((card) => card.id).sort()).toEqual(["calendar", "proton"]);
+    // As in a fresh install: everything on except the Donna (beta), OpenSky (beta), and Calendar plugin cards.
+    expect(reset.cards.filter((card) => !card.enabled).map((card) => card.id).sort()).toEqual(["calendar", "opensky", "proton"]);
     expect(reset.defaultCard).toBe("search");
   });
 

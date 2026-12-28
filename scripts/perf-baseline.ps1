@@ -1,6 +1,6 @@
 #Requires -Version 5.1
-# Objective 17 benchmark: memory and CPU of the whole ProtonSearch process tree
-# (ProtonSearch.exe plus its WebView2, OCR, agent and helper children).
+# Objective 17 benchmark: memory and CPU of the whole Swoop process tree
+# (Swoop.exe plus its WebView2, OCR, agent and helper children).
 #
 # Memory is the private working set per process (RAM only this process uses), so
 # shared DLL pages are not double counted; private bytes (commit) is shown too.
@@ -18,8 +18,8 @@ $ErrorActionPreference = 'Stop'
 
 function Get-Tree {
     $all = Get-CimInstance Win32_Process -Property ProcessId, ParentProcessId, Name, CommandLine
-    $root = $all | Where-Object { $_.Name -eq 'ProtonSearch.exe' } | Select-Object -First 1
-    if (-not $root) { throw 'ProtonSearch is not running.' }
+    $root = $all | Where-Object { $_.Name -eq 'Swoop.exe' } | Select-Object -First 1
+    if (-not $root) { throw 'Swoop is not running.' }
     $ids = @($root.ProcessId)
     do {
         $more = @($all | Where-Object { $ids -contains $_.ParentProcessId -and $ids -notcontains $_.ProcessId } | ForEach-Object ProcessId)

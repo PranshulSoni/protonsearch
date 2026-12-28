@@ -373,23 +373,26 @@
   gap: var(--space-2);
 }
 
-/* Installed plugins: one card each */
-.plugin-page-head {
+/* Plugins and the Store: one card each, photo on top */
+.plugin-heading {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-5);
 }
 
-.plugin-page-head .btn {
-  flex: none;
+.plugin-heading .page-head {
+  flex: 1;
+  margin: 0;
 }
 
 .plugin-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  grid-auto-flow: dense;
   gap: var(--space-4);
-  margin: var(--space-5) 0 0;
+  margin: var(--space-4) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -399,10 +402,36 @@
   flex-direction: column;
   gap: var(--space-2);
   min-width: 0;
-  padding: var(--ps-app-card-pad);
+  overflow: hidden;
+  padding: var(--space-4);
   border: var(--ps-border) solid var(--ps-line);
   border-radius: var(--ps-radius-window);
   background: var(--ps-surface);
+}
+
+.plugin-photo {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 340 / 190;
+  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) var(--space-2);
+  overflow: hidden;
+  transition: filter var(--ps-dur-panel) var(--ps-ease-out);
+}
+
+.plugin-photo img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.plugin-photo .is-logo {
+  width: 72px;
+  height: 72px;
+}
+
+.plugin-card.is-off .plugin-photo {
+  filter: grayscale(0.75) brightness(0.7);
 }
 
 .plugin-card-head {
@@ -411,17 +440,21 @@
   gap: var(--space-3);
 }
 
-.plugin-icon {
-  display: grid;
+.plugin-logo {
   flex: none;
-  place-items: center;
   width: 36px;
   height: 36px;
-  border: var(--ps-border) solid var(--ps-accent-border);
-  border-radius: var(--ps-radius-row);
-  background: var(--ps-accent-soft);
-  color: var(--ps-accent);
-  font-weight: var(--ps-fw-label);
+  border-radius: 9px;
+  box-shadow: 0 0 0 1px var(--ps-line);
+}
+
+.plugin-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ps-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* A plugin's settings need room: its card spans the whole row while they are open. */
@@ -429,33 +462,8 @@
   grid-column: 1 / -1;
 }
 
-.plugin-card.is-off .plugin-icon {
-  border-color: var(--ps-line);
-  background: var(--ps-surface-soft);
-  color: var(--ps-ink-3);
-}
-
-.plugin-card-title {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  color: var(--ps-ink);
-}
-
-.plugin-card-title strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.plugin-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+.plugin-card.is-open .plugin-photo {
+  display: none;
 }
 
 .plugin-card-foot {
@@ -465,7 +473,11 @@
   margin-top: auto;
 }
 
-.plugin-uninstall {
+.plugin-card-foot .btn-ghost {
+  margin-inline: calc(-1 * var(--space-3));
+}
+
+.plugin-card-foot .plugin-uninstall {
   margin-left: auto;
   color: var(--ps-negative);
 }
@@ -498,28 +510,9 @@
   width: 120px;
 }
 
-.plugin-store-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  justify-content: space-between;
-  gap: var(--space-3);
-  margin-bottom: var(--space-5);
-}
-
-.plugin-store-heading .page-head {
-  margin: 0;
-}
-
-.plugin-store-heading .btn,
-.plugin-store-toolbar .btn {
-  min-height: var(--ps-field-height);
-  padding-block: 0;
-}
-
 .plugin-store-toolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 12rem) auto;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 12rem);
   gap: var(--space-2);
 }
 
@@ -553,6 +546,9 @@
 
 .plugin-card .confirm-bar {
   margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
 }
 
 .plugin-store-catalog .confirm-actions {
@@ -562,11 +558,7 @@
 
 @media (max-width: 700px) {
   .plugin-store-toolbar {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .plugin-store-search {
-    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

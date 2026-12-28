@@ -65,7 +65,7 @@ export default function PaiVoiceSettings({ onStatus }: { onStatus: (text: string
           description={
             natural?.configured
               ? `On (Azure Speech, ${natural.region}). Replies are sent to Azure to be spoken.`
-              : `Optional lifelike Azure Speech voices (free tier: 500k characters a month). Without a key, ${name} uses the standard Windows voice.`
+              : "More lifelike. Needs a free Azure Speech key."
           }
         >
           {natural?.configured ? (

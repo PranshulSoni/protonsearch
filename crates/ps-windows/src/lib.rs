@@ -884,7 +884,7 @@ pub fn set_brightness(percent: u8) -> anyhow::Result<()> {
     }
 }
 
-/// True when Windows accepts ProtonSearch app toasts on this OS/identity.
+/// True when Windows accepts Swoop app toasts on this OS/identity.
 pub fn toast_supported() -> bool {
     #[cfg(windows)]
     {
@@ -896,7 +896,7 @@ pub fn toast_supported() -> bool {
     }
 }
 
-/// Show a local ProtonSearch toast (never reads other apps' notifications).
+/// Show a local Swoop toast (never reads other apps' notifications).
 pub fn show_toast(title: &str, body: &str) -> anyhow::Result<()> {
     #[cfg(windows)]
     {

@@ -99,14 +99,14 @@ describe("onboarding smoke", () => {
     await renderApp();
     const caption = () => container.querySelector(".onboard-progress-caption")?.textContent;
     expect(container.querySelector('.onboard-progress [aria-current="step"]')?.textContent).toBe("Welcome");
-    expect(title()).toBe("Welcome to ProtonSearch");
+    expect(title()).toBe("Welcome to Swoop");
     expect(document.activeElement).toBe(primary());
 
     // You: focused on arrival, Back returns to the welcome step.
     await click(primary());
     expect(title()).toBe("What should we call you?");
     await click(button("Back"));
-    expect(title()).toBe("Welcome to ProtonSearch");
+    expect(title()).toBe("Welcome to Swoop");
     await click(primary());
     const name = container.querySelector<HTMLInputElement>(".onboard-input");
     expect(document.activeElement).toBe(name);
@@ -166,7 +166,12 @@ describe("onboarding smoke", () => {
     });
     const pluginRows = () => [...container.querySelectorAll(".onboard-plugin")].map((row) => row.textContent ?? "");
     expect(pluginRows().some((text) => text.startsWith("Donna") && text.includes("Beta"))).toBe(true);
-    expect(pluginRows().filter((text) => !text.startsWith("Donna")).some((text) => text.includes("Beta"))).toBe(false);
+    expect(pluginRows().some((text) => text.startsWith("OpenSky") && text.includes("Beta"))).toBe(true);
+    expect(
+      pluginRows()
+        .filter((text) => !text.startsWith("Donna") && !text.startsWith("OpenSky"))
+        .some((text) => text.includes("Beta")),
+    ).toBe(false);
     await click(primary());
     // The shortcut: Esc cancels recording; Ctrl+Space is recorded.
     expect(title()).toBe("Set your shortcut");
@@ -179,7 +184,7 @@ describe("onboarding smoke", () => {
     expect(caps(".onboard-shortcut")).toEqual(["Ctrl", "Space"]);
     await click(primary());
 
-    // Privacy: there is no usage-stats switch; ProtonSearch collects nothing.
+    // Privacy: there is no usage-stats switch; Swoop collects nothing.
     expect(title()).toBe("Privacy and startup");
     expect(container.querySelector('[aria-label="Share anonymous usage stats"]')).toBeNull();
     await click(primary());

@@ -1,0 +1,182 @@
+//! `Swoop.exe --mcp`: a Model Context Protocol server on stdin/stdout, so AI agents outside
+//! the app (Claude Code, Codex, Cursor...) can write plugins. One JSON-RPC message per line.
+//! It only touches the plugins folder; the running app notices and reloads.
+//! ponytail: speaks the `initialize` versions of MCP. Clients of the 2026-07-28 revision fall
+//! back to it; add `server/discover` once clients drop that fallback.
+
+use std::collections::BTreeMap;
+use std::io::{BufRead, Write};
+use std::path::Path;
+
+use serde_json::{json, Value};
+
+use crate::plugins;
+
+const VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+
+pub fn serve(data_dir: &Path, input: impl BufRead, mut output: impl Write) {
+    for line in input.lines() {
+        let Ok(line) = line else { break };
+        if line.trim().is_empty() {
+            continue;
+        }
+        let reply = match serde_json::from_str::<Value>(&line) {
+            Ok(message) => handle(data_dir, &message),
+            Err(_) => Some(json!({"jsonrpc": "2.0", "id": null, "error": {"code": -32700, "message": "Parse error"}})),
+        };
+        if let Some(reply) = reply {
+            if writeln!(output, "{reply}").and_then(|_| output.flush()).is_err() {
+                break;
+            }
+        }
+    }
+}
+
+/// The reply to one message; None for notifications.
+fn handle(data_dir: &Path, message: &Value) -> Option<Value> {
+    let id = message.get("id")?;
+    let params = &message["params"];
+    let result = match message["method"].as_str().unwrap_or("") {
+        "initialize" => {
+            let asked = params["protocolVersion"].as_str().unwrap_or("");
+            json!({
+                "protocolVersion": if VERSIONS.contains(&asked) { asked } else { VERSIONS[0] },
+                "capabilities": {"tools": {}},
+                "serverInfo": {"name": "swoop", "version": env!("CARGO_PKG_VERSION")},
+                "instructions": "Create plugins for Swoop, the user's Windows launcher and Dynamic Island. Call plugin_guide first, then create_plugin.",
+            })
+        }
+        "ping" => json!({}),
+        "tools/list" => tools(),
+        "tools/call" => {
+            let (text, failed) = match call(data_dir, params["name"].as_str().unwrap_or(""), &params["arguments"]) {
+                Ok(text) => (text, false),
+                Err(text) => (text, true),
+            };
+            json!({"content": [{"type": "text", "text": text}], "isError": failed})
+        }
+        _ => return Some(json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "Method not found"}})),
+    };
+    Some(json!({"jsonrpc": "2.0", "id": id, "result": result}))
+}
+
+fn tools() -> Value {
+    json!({"tools": [
+        {
+            "name": "plugin_guide",
+            "description": "How to write a Swoop plugin: manifest, search and command API, island cards, limits and examples. Read it before create_plugin.",
+            "inputSchema": {"type": "object", "properties": {}},
+            "annotations": {"readOnlyHint": true},
+        },
+        {
+            "name": "list_plugins",
+            "description": "The plugins in the user's Swoop, whether each is on, and why one can't run.",
+            "inputSchema": {"type": "object", "properties": {}},
+            "annotations": {"readOnlyHint": true},
+        },
+        {
+            "name": "read_plugin",
+            "description": "A plugin's manifest and source files, to learn from or to edit. unit-converter is a good example.",
+            "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]},
+            "annotations": {"readOnlyHint": true},
+        },
+        {
+            "name": "create_plugin",
+            "description": "Creates a plugin in the user's Swoop, or updates the one with the same id. A new plugin is switched off until the user turns it on in Swoop > Plugins.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "manifest": {"type": "object", "description": "The plugin manifest described in plugin_guide."},
+                    "files": {
+                        "type": "object",
+                        "additionalProperties": {"type": "string"},
+                        "description": "File name to full text, exactly the main and card files the manifest names.",
+                    },
+                },
+                "required": ["manifest", "files"],
+            },
+        },
+    ]})
+}
+
+fn call(data_dir: &Path, tool: &str, args: &Value) -> Result<String, String> {
+    match tool {
+        "plugin_guide" => Ok(ps_agent::PLUGIN_GUIDE.into()),
+        // Settings values stay out: they can hold the user's API keys.
+        "list_plugins" => Ok(json!(plugins::list(data_dir)
+            .iter()
+            .map(|p| json!({
+                "id": p.manifest.id, "name": p.manifest.name, "version": p.manifest.version,
+                "description": p.manifest.description, "permissions": p.manifest.permissions,
+                "builtin": p.builtin, "enabled": p.enabled, "issues": p.issues,
+            }))
+            .collect::<Vec<_>>())
+        .to_string()),
+        "read_plugin" => {
+            let (manifest, files) = plugins::package(data_dir, args["id"].as_str().unwrap_or(""))?;
+            Ok(json!({"manifest": manifest, "files": files}).to_string())
+        }
+        "create_plugin" => {
+            // The first start decides which built-in plugins are on; don't get ahead of it.
+            if !data_dir.join("index.db").exists() {
+                return Err("Swoop hasn't been set up on this PC yet. Ask the user to open it once, then try again.".into());
+            }
+            let manifest: plugins::Manifest =
+                serde_json::from_value(args["manifest"].clone()).map_err(|e| format!("The manifest isn't valid: {e}. See plugin_guide."))?;
+            let files: BTreeMap<String, String> =
+                serde_json::from_value(args["files"].clone()).map_err(|e| format!("files must map file names to text: {e}."))?;
+            let plugin = plugins::save_from_agent(data_dir, &manifest, &files)?;
+            let name = &manifest.name;
+            let mut text = if plugin.enabled {
+                format!("Updated \"{name}\". It is on, and Swoop is using the new version.")
+            } else {
+                format!("Saved \"{name}\", switched off. Ask the user to review it and turn it on in Swoop > Plugins.")
+            };
+            if !plugin.issues.is_empty() {
+                text += &format!(" It can't run yet: {}", plugin.issues.join(" "));
+            }
+            Ok(text)
+        }
+        _ => Err(format!("Unknown tool \"{tool}\".")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_agent_can_connect_and_create_a_plugin() {
+        let data = std::env::temp_dir().join(format!("swoop-mcp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        std::fs::create_dir_all(&data).unwrap();
+        let ask = |lines: &[Value]| -> Vec<Value> {
+            let input = lines.iter().map(|l| format!("{l}\n")).collect::<String>();
+            let mut out = Vec::new();
+            serve(&data, input.as_bytes(), &mut out);
+            String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect()
+        };
+        let create = json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "create_plugin", "arguments": {
+            "manifest": {"id": "hi", "name": "Hi", "version": "1.0.0", "apiVersion": 1, "main": "main.js"},
+            "files": {"main.js": "swoop.onSearch(() => []);\n"},
+        }}});
+
+        let replies = ask(&[
+            json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18"}}),
+            json!({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+            json!({"jsonrpc": "2.0", "id": 2, "method": "server/discover"}),
+            create.clone(),
+        ]);
+        assert_eq!(replies.len(), 3, "a notification gets no reply");
+        assert_eq!(replies[0]["result"]["protocolVersion"], "2025-06-18");
+        assert_eq!(replies[1]["error"]["code"], -32601);
+        assert_eq!(replies[2]["result"]["isError"], true, "refused before the app's first start");
+
+        std::fs::write(data.join("index.db"), "").unwrap();
+        let read = json!({"jsonrpc": "2.0", "id": "r", "method": "tools/call", "params": {"name": "read_plugin", "arguments": {"id": "hi"}}});
+        let replies = ask(&[create, read]);
+        assert_eq!(replies[0]["result"]["isError"], false, "{}", replies[0]);
+        assert!(replies[1]["result"]["content"][0]["text"].as_str().unwrap().contains("swoop.onSearch"));
+        assert!(!plugins::list(&data).iter().find(|p| p.manifest.id == "hi").unwrap().enabled);
+    }
+}

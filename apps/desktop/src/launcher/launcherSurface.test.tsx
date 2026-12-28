@@ -269,7 +269,7 @@ describe("LauncherSurface structure and grouping", () => {
     expect(options[0].getAttribute("aria-describedby")).toContain("ps-desc-app_vsc");
 
     const dialog = harness.container.querySelector('[role="dialog"]');
-    expect(dialog?.getAttribute("aria-label")).toBe("ProtonSearch");
+    expect(dialog?.getAttribute("aria-label")).toBe("Swoop");
     expect(dialog?.getAttribute("aria-modal")).toBe("true");
 
     const input = inputOf(harness);
@@ -291,7 +291,7 @@ describe("LauncherSurface structure and grouping", () => {
 
     expect(footerText(harness)).toContain("Index ready");
     expect(footerText(harness)).toContain((124318).toLocaleString() + " items");
-    expect(footerText(harness)).toContain("Open ProtonSearch");
+    expect(footerText(harness)).toContain("Open Swoop");
 
     // Deterministic file-type badges + glyph fallbacks (no unicode icons).
     const docOption = harness.container.querySelector('[data-result-id="file:doc"]');
@@ -567,7 +567,7 @@ describe("preview pane", () => {
   const previewPayload = {
     resultId: previewResult.id,
     title: "search-architecture.md",
-    subtitle: "Projects / ProtonSearch / docs",
+    subtitle: "Projects / Swoop / docs",
     format: "markdown",
     text: null,
     snippet: "The filename arena keeps warm queries under a millisecond.",
@@ -1451,7 +1451,7 @@ describe("clipboard grouped sections", () => {
     const empty = harness.container.querySelector('[data-testid="empty-state"]');
     expect(empty?.textContent).toContain("No clipboard history yet.");
     expect(empty?.textContent).toContain(
-      "Only copies made while ProtonSearch is running are captured.",
+      "Only copies made while Swoop is running are captured.",
     );
   });
 
@@ -1470,7 +1470,7 @@ describe("clipboard grouped sections", () => {
     await resolveSearch(harness, 1, []);
     const empty = harness.container.querySelector('[data-testid="empty-state"]');
     expect(empty?.textContent).toContain("Clipboard history is off.");
-    expect(empty?.textContent).toContain("Turn it on in ProtonSearch → Preferences");
+    expect(empty?.textContent).toContain("Turn it on in Swoop → Preferences");
   });
 });
 

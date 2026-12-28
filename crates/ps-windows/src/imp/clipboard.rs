@@ -1053,7 +1053,7 @@ fn listener_thread(ready: std::sync::mpsc::Sender<anyhow::Result<u32>>) {
 
 unsafe fn create_listener_window(_thread_id: u32) -> anyhow::Result<()> {
     let instance = GetModuleHandleW(None).context("GetModuleHandleW")?;
-    let class_name = w!("ProtonSearchClipboardListener");
+    let class_name = w!("SwoopClipboardListener");
     let window_class = WNDCLASSW {
         lpfnWndProc: Some(wndproc),
         hInstance: instance.into(),
@@ -1072,7 +1072,7 @@ unsafe fn create_listener_window(_thread_id: u32) -> anyhow::Result<()> {
     let window = CreateWindowExW(
         WINDOW_EX_STYLE(0),
         class_name,
-        w!("ProtonSearch Clipboard Listener"),
+        w!("Swoop Clipboard Listener"),
         WINDOW_STYLE(0),
         0,
         0,

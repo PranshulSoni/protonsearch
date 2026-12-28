@@ -11,12 +11,12 @@
 #   powershell -NoProfile -File scripts/run-release.ps1
 $ErrorActionPreference = 'Stop'
 
-$exe = Join-Path (Split-Path -Parent $PSScriptRoot) 'target\release\ProtonSearch.exe'
-$dir = Join-Path $env:USERPROFILE 'ProtonSearch-Release\dev'
-$run = Join-Path $dir 'ProtonSearch.exe'
+$exe = Join-Path (Split-Path -Parent $PSScriptRoot) 'target\release\Swoop.exe'
+$dir = Join-Path $env:USERPROFILE 'Swoop-Release\dev'
+$run = Join-Path $dir 'Swoop.exe'
 
 # The running copy locks its own file; stop it before overwriting.
-Get-Process -Name 'ProtonSearch' -ErrorAction SilentlyContinue |
+Get-Process -Name 'Swoop' -ErrorAction SilentlyContinue |
     Stop-Process -Force -PassThru |
     Wait-Process -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Path $dir -Force | Out-Null

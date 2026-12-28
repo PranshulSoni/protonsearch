@@ -228,7 +228,7 @@
    --glass variants); keep in step when those change. */
 .ap-island {
   position: absolute;
-  top: 10px;
+  top: 0;
   left: 50%;
   display: grid;
   gap: 6px;
@@ -236,8 +236,8 @@
   padding: 8px 10px;
   transform: translateX(-50%);
   border: 1px solid #222224;
-  border-top-color: #333336;
-  border-radius: 18px;
+  border-top: 0;
+  border-radius: 0 0 18px 18px;
   background: #000000;
   color: #f6f7f8;
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3);

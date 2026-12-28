@@ -2,8 +2,8 @@
   "id": "notes",
   "name": "Notes",
   "version": "1.0.0",
-  "description": "Quick notes in the island, saved on this PC. The quick-note shortcut opens a new one.",
-  "author": "ProtonSearch",
+  "description": "Quick notes, one shortcut away.",
+  "author": "Swoop",
   "apiVersion": 1,
   "nativeCard": "notes",
   "stage": "release"

@@ -1,12 +1,12 @@
 [package]
-name = "protonsearch-v2"
+name = "swoop"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "ProtonSearch v2 desktop shell (Tauri 2)"
+description = "Swoop v2 desktop shell (Tauri 2)"
 
 [[bin]]
-name = "ProtonSearch"
+name = "Swoop"
 path = "src/main.rs"
 
 [build-dependencies]
@@ -27,6 +27,7 @@ ps-windows = { path = "../../../crates/ps-windows" }
 webview2-com = "0.39"
 windows-core = "0.62"
 ps-agent = { path = "../../../crates/ps-agent" }
+ps-opensky = { path = "../../../crates/ps-opensky" }
 ureq = "3"
 base64 = "0.22"
 winreg = { workspace = true }

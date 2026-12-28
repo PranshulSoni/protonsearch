@@ -5,13 +5,14 @@ import { CalendarCard } from "./cards/CalendarCard";
 import type { AvailableUpdate, PluginInfo } from "../bridge/types";
 import { PluginCard } from "./cards/PluginCard";
 import { endPaiSession, ProtonCard } from "./cards/ProtonCard";
+import { OpenSkyCard } from "./cards/OpenSkyCard";
 import { ReminderAlert, useReminderAlerts } from "./cards/ReminderAlert";
 import { UpdateAlert } from "./cards/UpdateAlert";
 import type { TodoItem } from "../lib/todoStore";
 import { onPai, PAI_ISLAND_EVENT, type PaiAction } from "../app/paiActions";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { api } from "../bridge/api";
+import { AnimatePresence, motion, useReducedMotion, type Transition } from "motion/react";
+import { api, isTauriRuntime } from "../bridge/api";
 import type { IslandCardId, SearchResult, SearchScope } from "../bridge/types";
 import { SearchCard, UnsupportedCard } from "./IslandCards";
 import { AgentsCard } from "./cards/AgentsCard";
@@ -59,6 +60,7 @@ const MemoNotesCard = memo(NotesCard);
 const MemoCalendarCard = memo(CalendarCard);
 const MemoPluginCard = memo(PluginCard);
 const MemoProtonCard = memo(ProtonCard);
+const MemoOpenSkyCard = memo(OpenSkyCard);
 
 /**
  * V9 Dynamic Island surface. The native window adds 96 px transparent shadow
@@ -66,9 +68,11 @@ const MemoProtonCard = memo(ProtonCard);
  * Binding: docs/design/ISLAND_V9_SPEC.md.
  */
 
-// Must match --island-dur-open / --island-dur-close in island.css.
-const OPEN_MS = 420;
-const CLOSE_MS = 150;
+// How long the island takes to come out of the screen edge and to go back in.
+const OPEN_MS = 560;
+const CLOSE_MS = 200;
+// Size the island grows out of and shrinks back into at its screen edge.
+const TUCKED_WIDTH = 160;
 // Longest the morph runs. The native window grows before it and shrinks after.
 const MORPH_SETTLE_MS = 600;
 // Card swap: the old card fades up and out, the new one fades in from below.
@@ -84,7 +88,6 @@ function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-/** Morph origin: the anchor edge of the surface, so it grows away from where it is pinned. */
 export default function IslandView() {
   const bootstrap = useIslandBootstrap();
   const settings = bootstrap.settings?.launcher?.island ?? null;
@@ -127,7 +130,10 @@ export default function IslandView() {
   const [compact, setCompact] = useState(true);
   const [variant, setVariant] = useState<IslandVariant>("default");
   const [clipTab, setClipTab] = useState<ClipTab>("all");
-  const [visibility, setVisibility] = useState<"opening" | "shown" | "closing" | "hidden">("shown");
+  const [visibility, setVisibility] = useState<"opening" | "shown" | "closing" | "hidden">(
+    // The shell prewarms the window hidden: start tucked, so the first summon has something to grow from.
+    () => (isTauriRuntime() ? "hidden" : "shown"),
+  );
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>("all");
   // P.AI: a search it asked for (highlight or open its top hit), the row to flash, and its card width.
@@ -142,7 +148,7 @@ export default function IslandView() {
   const paiReturnRef = useRef<boolean | null>(null);
   const [quickNote, setQuickNote] = useState(0);
   // Alert state: a due reminder shown as a short, wide pill instead of a card.
-  // The island's alert pill: a due reminder or a new ProtonSearch version.
+  // The island's alert pill: a due reminder or a new Swoop version.
   const [alertItem, setAlertItem] = useState<{ kind: "reminder"; item: TodoItem } | { kind: "update"; update: AvailableUpdate } | null>(null);
   const pendingPaiRef = useRef<PaiAction | null>(null);
   const visibilityRef = useRef("shown");
@@ -340,7 +346,7 @@ export default function IslandView() {
     recordFrames("island-close", 250);
     setVisibility("closing");
     if (closeTimerRef.current != null) window.clearTimeout(closeTimerRef.current);
-    closeTimerRef.current = window.setTimeout(finish, CLOSE_MS);
+    closeTimerRef.current = window.setTimeout(finish, CLOSE_MS + 50 /* the animation starts a frame or two late */);
   }, [visibility]);
 
   hideRef.current = requestHide;
@@ -609,9 +615,8 @@ export default function IslandView() {
         // The window is prewarmed hidden. If it was summoned before these listeners
         // existed it is already on screen and must stay visible.
         const { getCurrentWindow } = await import("@tauri-apps/api/window");
-        if (!(await getCurrentWindow().isVisible())) {
-          setVisibility((current) => (current === "shown" ? "hidden" : current));
-        }
+        const visible = await getCurrentWindow().isVisible();
+        setVisibility((current) => (visible ? (current === "hidden" ? "shown" : current) : current === "shown" ? "hidden" : current));
       } catch {
         /* browser preview: no Tauri event bridge */
       }
@@ -806,6 +811,8 @@ export default function IslandView() {
         return <MemoCalendarCard />;
       case "proton":
         return <MemoProtonCard key={paiSession} mini={paiMini} onWidth={setPaiWidth} />;
+      case "opensky":
+        return <MemoOpenSkyCard />;
       case "media":
         return (
           <MemoMediaCard
@@ -847,6 +854,18 @@ export default function IslandView() {
 
   const showDots = look.showDots && !paiMini && !alertItem;
   const anchor = settings?.placement?.anchor ?? "top_center";
+  // A top anchor is attached to the screen edge: flat top, shoulders curving into the edge.
+  const attached = anchor.startsWith("top");
+  const tucked = visibility === "hidden" || visibility === "closing";
+  const radius = Math.min(surfaceDims.radius, attached && compact ? 26 : Infinity, surfaceDims.height / 2);
+  const topRadius = attached ? 0 : radius;
+  const morph: Transition =
+    reduced || visibility === "hidden"
+      ? { duration: 0 }
+      : visibility === "closing"
+        ? { duration: CLOSE_MS / 1000, ease: [0.4, 0, 0.8, 0.6] }
+        : { type: "spring", duration: 0.5, bounce: visibility === "opening" ? 0.28 : 0.2 };
+  const skin = (look.liquidGlass ? " island-surface--glass" : "") + (resolvedTheme === "light" ? " island-surface--light" : "");
   const dots = showDots ? (
     <GooeyNav
       cards={cards}
@@ -858,18 +877,39 @@ export default function IslandView() {
 
   return (
     <div className="island-host" data-anchor={anchor}>
+      {/* The frame hugs the surface, so the shoulders follow its edges while it morphs. */}
+      <div className="island-notch">
+      {attached
+        ? (["left", "right"] as const).map((side) => (
+            <span
+              key={side}
+              aria-hidden="true"
+              className={"island-ear island-ear--" + side + skin.replaceAll("surface", "ear")}
+              style={{ "--glass": look.liquidGlassLevel / 100 } as React.CSSProperties}
+            />
+          ))
+        : null}
       {/* Size and radius spring directly (not a layout/FLIP scale), so content never stretches mid-morph.
-          A pill's radius is half its height; springing from 999 would hold the corners round until the end. */}
+          Summoning and dismissing are the same morph, from and to nothing at the screen edge. */}
       <motion.div
         ref={surfaceRef}
-        style={{ "--glass": look.liquidGlassLevel / 100 } as React.CSSProperties}
+        style={
+          {
+            "--glass": look.liquidGlassLevel / 100,
+            "--island-w": surfaceDims.width + "px",
+            "--island-h": surfaceDims.height + "px",
+          } as React.CSSProperties
+        }
         initial={false}
         animate={{
-          width: surfaceDims.width,
-          height: surfaceDims.height,
-          borderRadius: Math.min(surfaceDims.radius, surfaceDims.height / 2),
+          width: tucked ? Math.min(TUCKED_WIDTH, surfaceDims.width) : surfaceDims.width,
+          height: tucked ? 0 : surfaceDims.height,
+          borderTopLeftRadius: topRadius,
+          borderTopRightRadius: topRadius,
+          borderBottomLeftRadius: radius,
+          borderBottomRightRadius: radius,
         }}
-        transition={reduced ? { duration: 0 } : { type: "spring", duration: 0.5, bounce: 0.2 }}
+        transition={morph}
         className={[
           "island-surface",
           compact ? "island-surface--compact" : "island-surface--expanded",
@@ -888,7 +928,7 @@ export default function IslandView() {
           .filter(Boolean)
           .join(" ")}
         role="region"
-        aria-label="ProtonSearch island"
+        aria-label="Swoop island"
         tabIndex={-1}
         onWheel={onWheel}
         onPointerDown={onPointerDown}
@@ -925,6 +965,7 @@ export default function IslandView() {
         </div>
         {dots}
       </motion.div>
+      </div>
     </div>
   );
 }

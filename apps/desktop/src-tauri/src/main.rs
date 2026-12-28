@@ -1,4 +1,4 @@
-//! ProtonSearch v2 Tauri shell. OWNER: L0 (lead).
+//! Swoop v2 Tauri shell. OWNER: L0 (lead).
 //!
 //! Wires the Rust engine to the WebView UI, owns window/hotkey/tray lifecycle
 //! and executes structured actions. No shell string interpolation and no
@@ -6,6 +6,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod mcp;
 mod updater;
 mod plugin_store;
 mod plugins;
@@ -45,7 +46,7 @@ static PERF_INVOKE_EPOCH_MS: std::sync::atomic::AtomicI64 = std::sync::atomic::A
 static ISLAND_GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 fn perf_hooks_enabled() -> bool {
-    std::env::var("PROTONSEARCH_PERF_HOOKS")
+    std::env::var("SWOOP_PERF_HOOKS")
         .map(|value| value == "1")
         .unwrap_or(false)
 }
@@ -141,6 +142,8 @@ struct AppState {
     pi_agent: Mutex<Vec<PiAgentClient>>,
     /// Persisted runtime-agnostic agent task history/state (Agents card).
     agent_tasks: Arc<ps_agent::AgentTaskService>,
+    /// Native Windows real-time computer-use harness (OpenSky built-in plugin).
+    opensky: Arc<ps_opensky::OpenSkyService>,
 }
 
 /// How much to shrink the UI so it fits a small screen: 1.0 on a work area of at least
@@ -328,20 +331,33 @@ fn place_island(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
     let mut surface_y = my + ((mh - ph) * fy) + off_y;
     // Always keep the surface reachable: with keepInWorkArea the taskbar is
     // excluded; without it the monitor bounds still apply (never unreachable).
-    let margin = if placement.keep_in_work_area { 8.0 } else { 0.0 };
+    // A top anchor is attached to the screen edge: no gap above it, and room beside it
+    // for the shoulders that curve into the edge (.island-ear in island.css).
+    let attached = matches!(
+        placement.anchor,
+        ps_ipc::IslandAnchor::TopLeft | ps_ipc::IslandAnchor::TopCenter | ps_ipc::IslandAnchor::TopRight
+    );
+    let margin = if attached {
+        16.0 * zoom * scale
+    } else if placement.keep_in_work_area {
+        8.0
+    } else {
+        0.0
+    };
     let min_x = mx + margin;
     let max_x = (mx + mw - pw - margin).max(min_x);
     let min_y = my + margin;
     let max_y = (my + mh - ph - margin).max(min_y);
     surface_x = surface_x.clamp(min_x, max_x);
-    surface_y = surface_y.clamp(min_y, max_y);
+    // One physical pixel past the edge, so a fractional scale never leaves a hairline gap.
+    surface_y = if attached { my - 1.0 } else { surface_y.clamp(min_y, max_y) };
     let pad_px = pad * zoom * scale;
     let window_w = (surface_w + pad * 2.0) * zoom;
     let window_h = (surface_h + pad * 2.0) * zoom;
     let _ = win.set_size(LogicalSize::new(window_w, window_h));
     let _ = win.set_position(PhysicalPosition::new(
         (surface_x - pad_px) as i32,
-        (surface_y - pad_px) as i32,
+        (surface_y - pad_px).floor() as i32,
     ));
 }
 
@@ -479,24 +495,24 @@ fn show_main_window(app: &AppHandle) {
 }
 
 fn build_tray(app: &AppHandle, active_hotkey: &str) -> tauri::Result<()> {
-    if app.tray_by_id("protonsearch-tray").is_some() {
+    if app.tray_by_id("swoop-tray").is_some() {
         return Ok(());
     }
-    let open = MenuItem::with_id(app, "open", "Open ProtonSearch", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "Open Swoop", true, None::<&str>)?;
     let search_label = format!("Search ({active_hotkey})");
     let search = MenuItem::with_id(app, "search", &search_label, true, None::<&str>)?;
     let pause = MenuItem::with_id(app, "pause", "Pause indexing", true, None::<&str>)?;
     let resume = MenuItem::with_id(app, "resume", "Resume indexing", true, None::<&str>)?;
     let sep = PredefinedMenuItem::separator(app)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit ProtonSearch", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit Swoop", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &search, &pause, &resume, &sep, &quit])?;
 
     // Explicit tray icon: never depend on default_window_icon(), which can be
     // absent and would silently produce an invisible tray entry.
     let tray_icon = tauri::image::Image::from_bytes(tray_icon_bytes())
         .map_err(|err| tauri::Error::AssetNotFound(err.to_string()))?;
-    let tooltip = format!("ProtonSearch — {active_hotkey} to search");
-    let builder = TrayIconBuilder::with_id("protonsearch-tray")
+    let tooltip = format!("Swoop — {active_hotkey} to search");
+    let builder = TrayIconBuilder::with_id("swoop-tray")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .tooltip(&tooltip)
@@ -537,7 +553,7 @@ fn build_tray(app: &AppHandle, active_hotkey: &str) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Test-only escape hatch: when PROTONSEARCH_CDP_PORT is set the WebView2
+/// Test-only escape hatch: when SWOOP_CDP_PORT is set the WebView2
 /// renderer opens a loopback DevTools socket so the E2E harness can drive the
 /// real app (screenshots + latency). Not set in production; loopback only.
 /// The tray draws at the system small-icon size (16/20/24 px at 100/125/150%);
@@ -576,7 +592,7 @@ fn cdp_browser_args() -> Option<String> {
     );
     // Debug builds only: a release binary must never expose a CDP socket.
     if cfg!(debug_assertions) {
-        if let Some(port) = std::env::var("PROTONSEARCH_CDP_PORT")
+        if let Some(port) = std::env::var("SWOOP_CDP_PORT")
             .ok()
             .filter(|port| port.chars().all(|c| c.is_ascii_digit()) && !port.is_empty())
         {
@@ -586,10 +602,11 @@ fn cdp_browser_args() -> Option<String> {
     Some(args)
 }
 
-/// When PROTONSEARCH_DATA_DIR is set (portable install / E2E sandbox), keep
+/// When SWOOP_DATA_DIR is set (portable install / E2E sandbox), keep
 /// WebView2 profile inside it instead of %LOCALAPPDATA%\<identifier>.
 fn webview_data_dir() -> Option<PathBuf> {
-    std::env::var_os("PROTONSEARCH_DATA_DIR")
+    std::env::var_os("SWOOP_DATA_DIR")
+        .or_else(|| std::env::var_os("PROTONSEARCH_DATA_DIR"))
         .filter(|dir| !dir.is_empty())
         .map(|dir| PathBuf::from(dir).join("webview2"))
 }
@@ -612,11 +629,11 @@ fn report_window_failure(err: &tauri::Error) {
     let err_str = err.to_string();
     let text = if err_str.contains("0x800700AA") || err_str.contains("requested resource is in use") {
         format!(
-            "ProtonSearch could not open its window.\n\n{err}\n\nAnother instance of ProtonSearch is already running in the background and holding the profile lock. Please open Task Manager, end any running ProtonSearch processes, and launch again."
+            "Swoop could not open its window.\n\n{err}\n\nAnother instance of Swoop is already running in the background and holding the profile lock. Please open Task Manager, end any running Swoop processes, and launch again."
         )
     } else {
         format!(
-            "ProtonSearch could not open its window.\n\n{err}\n\nThis usually means WebView2 cannot write its profile, for example when ProtonSearch.exe runs from a sandboxed (low-integrity) folder. Copy it to a normal folder or install it, then start it again."
+            "Swoop could not open its window.\n\n{err}\n\nThis usually means WebView2 cannot write its profile, for example when Swoop.exe runs from a sandboxed (low-integrity) folder. Copy it to a normal folder or install it, then start it again."
         )
     };
     // Own thread: the message box is modal and callers must not block on it.
@@ -627,7 +644,7 @@ fn report_window_failure(err: &tauri::Error) {
         let _ = MessageBoxW(
             None,
             &HSTRING::from(text),
-            w!("ProtonSearch"),
+            w!("Swoop"),
             MB_OK | MB_ICONERROR,
         );
     });
@@ -637,7 +654,7 @@ fn build_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let cdp = cdp_browser_args();
     let webview_dir = webview_data_dir();
     let mut builder = WebviewWindowBuilder::new(app, MAIN_LABEL, tauri::WebviewUrl::App("index.html".into()))
-        .title("ProtonSearch")
+        .title("Swoop")
         .inner_size(1180.0, 800.0)
         .min_inner_size(560.0, 480.0)
         .visible(false)
@@ -689,7 +706,7 @@ fn build_launcher_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let webview_dir = webview_data_dir();
     let mut builder =
         WebviewWindowBuilder::new(app, LAUNCHER_LABEL, tauri::WebviewUrl::App("index.html".into()))
-            .title("ProtonSearch")
+            .title("Swoop")
             .inner_size(
                 launcher_window_width(false),
                 launcher_window_height(LAUNCHER_DEFAULT_HEIGHT),
@@ -739,7 +756,7 @@ fn build_island_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let webview_dir = webview_data_dir();
     let mut builder =
         WebviewWindowBuilder::new(app, ISLAND_LABEL, tauri::WebviewUrl::App("index.html".into()))
-            .title("ProtonSearch Island")
+            .title("Swoop Island")
             .inner_size(
                 ISLAND_DEFAULT_WIDTH + ISLAND_SHADOW_PAD * 2.0,
                 ISLAND_DEFAULT_HEIGHT + ISLAND_SHADOW_PAD * 2.0,
@@ -791,7 +808,7 @@ fn ensure_island_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
 /// Re-apply the LOW target shortly after creation (WebView2 may ignore it
 /// before the CoreWebView2 is fully initialized) so a tray-idle app settles at
 /// the trimmed working set instead of the warm one.
-/// Memory: while no ProtonSearch window is on screen, page this process and its
+/// Memory: while no Swoop window is on screen, page this process and its
 /// WebView2 children out of RAM once. Windows pages memory back in on next use, so
 /// an idle tray app holds only what it touches.
 #[cfg(windows)]
@@ -1236,7 +1253,8 @@ fn same_chord(a: &str, b: &str) -> bool {
     }
 }
 
-/// HKCU Run value that starts ProtonSearch at sign-in (Settings > Start with Windows).
+/// HKCU Run value that starts Swoop at sign-in (Settings > Start with Windows).
+/// The value keeps the app's old name (ProtonSearch) so an upgrade replaces the entry instead of adding one.
 const RUN_VALUE: &str = "ProtonSearchV2";
 const AUTOSTART_ARG: &str = "--autostart";
 
@@ -1330,7 +1348,7 @@ fn set_hotkey(
         _ => return Err("Unknown shortcut.".into()),
     };
     if others.iter().any(|other| same_chord(other, &candidate)) {
-        return Err("Another ProtonSearch shortcut already uses those keys.".into());
+        return Err("Another Swoop shortcut already uses those keys.".into());
     }
     let shortcuts = app.global_shortcut();
     let mut patch = SettingsPatch::default();
@@ -1699,7 +1717,7 @@ fn media_info(session: ps_windows::MediaSession) -> ps_ipc::MediaSessionInfo {
     }
 }
 
-/// Windows' live notification feed merged with ProtonSearch's own stored
+/// Windows' live notification feed merged with Swoop's own stored
 /// notifications, newest first. System entries carry a "win:" id so dismissing
 /// one goes back to Windows; they are read through, never stored.
 fn notification_feed(db_path: &std::path::Path, limit: usize) -> Vec<ps_ipc::AppNotification> {
@@ -1941,6 +1959,25 @@ fn plugin_install(app: AppHandle, state: tauri::State<'_, AppState>, folder: Str
     plugins_changed(&app, plugins::install(&state.data_dir, Path::new(&folder)))
 }
 
+/// Saves a plugin an in-app agent wrote, after the user clicked its button.
+#[tauri::command]
+fn plugin_create(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+    manifest: plugins::Manifest,
+    files: std::collections::BTreeMap<String, String>,
+) -> Result<Vec<plugins::PluginInfo>, String> {
+    let result = plugins::save_from_agent(&state.data_dir, &manifest, &files).map(|_| plugins::list(&state.data_dir));
+    plugins_changed(&app, result)
+}
+
+/// The command that connects Claude Code to this Swoop's MCP server.
+#[tauri::command]
+fn plugin_mcp_command() -> Result<String, String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    Ok(format!("claude mcp add --scope user swoop -- \"{}\" --mcp", exe.display()))
+}
+
 #[tauri::command]
 async fn plugin_store_list(state: tauri::State<'_, AppState>) -> Result<Vec<plugin_store::Listing>, String> {
     let data_dir = state.data_dir.clone();
@@ -1970,7 +2007,7 @@ async fn update_check() -> Result<updater::UpdateCheck, String> {
 }
 
 /// Downloads and verifies the newest stable installer (progress on update:progress),
-/// starts it and closes ProtonSearch so the installer can replace the app files.
+/// starts it and closes Swoop so the installer can replace the app files.
 #[tauri::command]
 async fn update_install(app: AppHandle, version: String) -> Result<(), String> {
     let progress_app = app.clone();
@@ -2015,7 +2052,7 @@ fn auto_update_check(app: AppHandle, engine: Arc<Engine>, data_dir: PathBuf) {
             .unwrap_or(false);
         if !shown {
             let _ = ps_windows::show_toast(
-                "ProtonSearch update",
+                "Swoop update",
                 &format!("Version {} is available. Open Settings > General to install it.", update.version),
             );
         }
@@ -2239,7 +2276,7 @@ async fn show_local_toast(
     let data_dir = state.data_dir.clone();
     run_blocking(move || {
         let db_path = data_dir.join("index.db");
-        ps_sources::notifications::add_and_maybe_toast(&db_path, &title, &body, "ProtonSearch", "local")
+        ps_sources::notifications::add_and_maybe_toast(&db_path, &title, &body, "Swoop", "local")
             .map(|_| ())
             .map_err(|_| "Couldn't store the notification.".to_string())
     })
@@ -2469,7 +2506,7 @@ fn set_island_geometry(app: AppHandle, window: WebviewWindow, width: f64, height
 #[tauri::command]
 fn app_info() -> serde_json::Value {
     serde_json::json!({
-        "name": "ProtonSearch",
+        "name": "Swoop",
         "version": env!("CARGO_PKG_VERSION"),
         "protocol": ps_ipc::PROTOCOL_VERSION,
         "dataSchema": ps_ipc::DATA_SCHEMA_VERSION,
@@ -2489,8 +2526,107 @@ fn os_user_name() -> Option<String> {
     Some(first.to_uppercase().chain(chars).collect())
 }
 
+// ---------------------------------------------------------------------------
+// OpenSky — native Windows computer-use harness commands
+// ---------------------------------------------------------------------------
+
+#[tauri::command]
+fn opensky_status(state: tauri::State<'_, AppState>) -> ps_opensky::OpenSkyStatus {
+    state.opensky.status()
+}
+
+#[tauri::command]
+fn opensky_start(
+    state: tauri::State<'_, AppState>,
+    goal: String,
+    config: Option<ps_opensky::OpenSkyConfig>,
+) -> Result<ps_opensky::OpenSkyStatus, String> {
+    let mut cfg = config.unwrap_or_default();
+    // Fall back to saved OpenSky plugin settings when fields are left blank.
+    if let Some(plugin) = plugins::list(&state.data_dir)
+        .into_iter()
+        .find(|p| p.manifest.id == "opensky")
+    {
+        if cfg.endpoint.trim().is_empty() {
+            if let Some(v) = plugin.config.get("endpoint").and_then(|v| v.as_str()) {
+                if !v.trim().is_empty() {
+                    cfg.endpoint = v.trim().to_string();
+                }
+            }
+        }
+        if cfg.model.trim().is_empty() {
+            if let Some(v) = plugin.config.get("model").and_then(|v| v.as_str()) {
+                if !v.trim().is_empty() {
+                    cfg.model = v.trim().to_string();
+                }
+            }
+        }
+        if cfg.api_key.trim().is_empty() {
+            if let Some(v) = plugin.config.get("apiKey").and_then(|v| v.as_str()) {
+                if !v.trim().is_empty() {
+                    cfg.api_key = v.trim().to_string();
+                }
+            }
+        }
+        if let Some(v) = plugin.config.get("confirmSensitive").and_then(|v| v.as_bool()) {
+            cfg.confirm_sensitive = v;
+        }
+    }
+    state.opensky.start(goal, cfg).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn opensky_steer(state: tauri::State<'_, AppState>, instruction: String) -> ps_opensky::OpenSkyStatus {
+    state.opensky.steer(instruction)
+}
+
+#[tauri::command]
+fn opensky_resume(state: tauri::State<'_, AppState>) -> ps_opensky::OpenSkyStatus {
+    state.opensky.resume()
+}
+
+#[tauri::command]
+fn opensky_stop(state: tauri::State<'_, AppState>) -> ps_opensky::OpenSkyStatus {
+    state.opensky.stop()
+}
+
+#[tauri::command]
+fn opensky_approve(state: tauri::State<'_, AppState>, approved: bool) -> ps_opensky::OpenSkyStatus {
+    state.opensky.approve(approved)
+}
+
+#[tauri::command]
+fn opensky_annotate(
+    state: tauri::State<'_, AppState>,
+    annotations: Vec<ps_opensky::OverlayAnnotation>,
+) -> ps_opensky::OpenSkyStatus {
+    state.opensky.annotate(annotations)
+}
+
+#[tauri::command]
+fn opensky_clear_overlay(state: tauri::State<'_, AppState>) -> ps_opensky::OpenSkyStatus {
+    state.opensky.clear_overlay()
+}
+
+#[tauri::command]
+async fn opensky_snapshot(
+    state: tauri::State<'_, AppState>,
+    include_image: Option<bool>,
+) -> Result<ps_opensky::DesktopSnapshot, String> {
+    let svc = state.opensky.clone();
+    let with_img = include_image.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || svc.snapshot(1280, with_img))
+        .await
+        .map_err(|e| format!("snapshot join: {e}"))?
+        .map_err(|e| e.to_string())
+}
+
 
 fn main() {
+    if std::env::args().any(|arg| arg == "--mcp") {
+        mcp::serve(&ps_core::paths::v2_data_dir(), std::io::stdin().lock(), std::io::stdout().lock());
+        return;
+    }
     tauri::Builder::default()
         .register_uri_scheme_protocol("pscard", |ctx, request| plugin_card_response(ctx.app_handle(), request.uri().path()))
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -2521,7 +2657,7 @@ dispatch_window_action(app, show_primary_launcher);
                 .build(),
         )
         .setup(|app| {
-            let verbose = std::env::var_os("PROTONSEARCH_VERBOSE").is_some();
+            let verbose = std::env::var_os("SWOOP_VERBOSE").is_some();
             let step = |name: &str| {
                 if verbose {
                     eprintln!("[setup] {name}");
@@ -2573,6 +2709,11 @@ dispatch_window_action(app, show_primary_launcher);
                         let _ = agent_task_app.emit("agent:task", task);
                     })),
             );
+            let opensky = Arc::new(ps_opensky::OpenSkyService::new());
+            let opensky_app = app.handle().clone();
+            opensky.set_event_sink(Arc::new(move |event: ps_opensky::OpenSkyEvent| {
+                let _ = opensky_app.emit("opensky:event", &event);
+            }));
             auto_update_check(app.handle().clone(), engine.clone(), data_dir.clone());
             // Usage stats and the Google Calendar connection were removed in 2.0: delete
             // what earlier builds left in the data folder (counts, the Google sign-in token).
@@ -2584,6 +2725,7 @@ dispatch_window_action(app, show_primary_launcher);
                 data_dir,
                 pi_agent: Mutex::new(Vec::new()),
                 agent_tasks,
+                opensky,
             });
             if perf_hooks_enabled() {
                 start_ui_stall_probe(app.handle());
@@ -2605,7 +2747,7 @@ dispatch_window_action(app, show_primary_launcher);
                 }
                 if registered {
                     let _ = ps_windows::show_toast(
-                        "ProtonSearch",
+                        "Swoop",
                         &format!("'{shortcut}' is in use by another app (e.g. PowerToys). Press '{active_hotkey}' to search."),
                     );
                 }
@@ -2616,6 +2758,21 @@ dispatch_window_action(app, show_primary_launcher);
             if let Err(err) = build_tray(app.handle(), &active_hotkey) {
                 eprintln!("[setup] warning: could not create system tray icon: {err}");
             }
+
+            // Plugins created through `Swoop.exe --mcp` load without a restart.
+            let plugin_app = app.handle().clone();
+            std::thread::spawn(move || {
+                let data_dir = plugin_app.state::<AppState>().data_dir.clone();
+                let mut seen = plugins::folder_stamp(&data_dir);
+                loop {
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                    let now = plugins::folder_stamp(&data_dir);
+                    if now != seen {
+                        seen = now;
+                        let _ = plugin_app.emit("plugins:changed", ());
+                    }
+                }
+            });
 
             step("windows: creating in background");
             let window_app = app.handle().clone();
@@ -2675,6 +2832,8 @@ dispatch_window_action(app, show_primary_launcher);
             plugin_store_list,
             plugin_store_install,
             plugin_uninstall,
+            plugin_create,
+            plugin_mcp_command,
             index_command,
             set_launcher_geometry,
             list_monitors,
@@ -2745,12 +2904,23 @@ dispatch_window_action(app, show_primary_launcher);
             notifications_clear,
             app_info,
             os_user_name,
+            opensky_status,
+            opensky_start,
+            opensky_steer,
+            opensky_resume,
+            opensky_stop,
+            opensky_approve,
+            opensky_annotate,
+            opensky_clear_overlay,
+            opensky_snapshot,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building ProtonSearch")
+        .expect("error while building Swoop")
         .run(|app_handle, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 if let Some(state) = app_handle.try_state::<AppState>() {
+                    state.opensky.stop();
+                    state.opensky.clear_overlay();
                     if let Ok(mut slot) = state.pi_agent.lock() {
                         for client in slot.drain(..) {
                             client.shutdown();

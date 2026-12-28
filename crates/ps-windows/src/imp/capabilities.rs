@@ -120,7 +120,7 @@ pub fn probe_all() -> NativeCapabilities {
         || {
             let owned = super::winrt::ensure_apartment();
             let result = (|| -> Result<(), String> {
-                let app_id = windows::core::HSTRING::from("ProtonSearch");
+                let app_id = windows::core::HSTRING::from("Swoop");
                 windows::UI::Notifications::ToastNotificationManager::CreateToastNotifierWithId(&app_id)
                     .map(|_| ())
                     .map_err(|error| {

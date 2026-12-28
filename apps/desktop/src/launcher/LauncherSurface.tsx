@@ -1276,14 +1276,14 @@ const LauncherSurface = forwardRef<LauncherSurfaceHandle, LauncherSurfaceProps>(
     } else if (activeScope === "clipboard") {
       if (!clipboardHistoryEnabled) {
         emptyStrong = "Clipboard history is off.";
-        emptyHint = "Turn it on in ProtonSearch → Preferences to keep copied text on this PC.";
+        emptyHint = "Turn it on in Swoop → Preferences to keep copied text on this PC.";
       } else if (effectiveQueryText.length > 0) {
         emptyStrong = "No matches in Clipboard.";
         emptyHint = "Try different words, or press Esc to clear the filter.";
       } else {
         emptyStrong = "No clipboard history yet.";
         emptyHint =
-          "Copied text and images will appear here from now on. Only copies made while ProtonSearch is running are captured.";
+          "Copied text and images will appear here from now on. Only copies made while Swoop is running are captured.";
       }
     } else if (activeScope !== "all") {
       emptyStrong = "No matches in " + activeScopeText + ".";
@@ -1311,7 +1311,7 @@ const LauncherSurface = forwardRef<LauncherSurfaceHandle, LauncherSurfaceProps>(
         className={rootClassName}
         role="dialog"
         aria-modal="true"
-        aria-label="ProtonSearch"
+        aria-label="Swoop"
         aria-keyshortcuts="ArrowUp ArrowDown Enter Escape Control+Space"
         onKeyDown={onRootKeyDown}
         onMouseDown={onRootMouseDown}
@@ -1584,7 +1584,7 @@ const LauncherSurface = forwardRef<LauncherSurfaceHandle, LauncherSurfaceProps>(
               onClick={props.showMain}
               onKeyDown={onFooterKeyDown}
             >
-              Open ProtonSearch
+              Open Swoop
             </button>
           </div>
           <div className="rightfoot" aria-label="Keyboard shortcuts">

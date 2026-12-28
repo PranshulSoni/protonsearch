@@ -2210,7 +2210,7 @@ impl Engine {
                 self.content_documents.store(documents, Ordering::SeqCst);
             }
             Err(err) => {
-                if std::env::var_os("PROTONSEARCH_VERBOSE").is_some() {
+                if std::env::var_os("SWOOP_VERBOSE").is_some() {
                     eprintln!("[migration] legacy import failed: {err:#}");
                 }
                 self.push_warning(format!("legacy import failed: {err}"));

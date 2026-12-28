@@ -81,7 +81,7 @@ fn notifications_toast_fallback_is_honest() {
     let db = dir.join("index.db");
     let (id, toast_error) = notifications::add_and_maybe_toast(
         &db,
-        "ProtonSearch",
+        "Swoop",
         "Local notification store test",
         "test",
         "info",

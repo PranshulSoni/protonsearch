@@ -194,7 +194,7 @@ pub const ACTIONS: &[CatalogAction] = &[
     CatalogAction {
         id: "native:pause-index",
         title: "Pause indexing",
-        subtitle: "ProtonSearch action",
+        subtitle: "Swoop action",
         keywords: &["pause", "indexing", "index", "stop"],
         aliases: &[
             "pause indexing",
@@ -208,7 +208,7 @@ pub const ACTIONS: &[CatalogAction] = &[
     CatalogAction {
         id: "native:resume-index",
         title: "Resume indexing",
-        subtitle: "ProtonSearch action",
+        subtitle: "Swoop action",
         keywords: &["resume", "indexing", "index", "start"],
         aliases: &[
             "resume indexing",

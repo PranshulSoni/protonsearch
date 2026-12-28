@@ -381,7 +381,7 @@ fn toast_capability_is_reported_honestly() {
             .clone()
             .expect("unsupported toast must carry a reason");
         eprintln!("toast notifications unsupported: {reason}");
-        assert!(!ps_windows::show_toast("ProtonSearch", "should fail").is_ok());
+        assert!(!ps_windows::show_toast("Swoop", "should fail").is_ok());
     }
 }
 // ---------------------------------------------------------------------------

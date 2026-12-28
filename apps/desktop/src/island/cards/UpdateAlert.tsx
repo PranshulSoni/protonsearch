@@ -7,7 +7,7 @@ import type { AvailableUpdate } from "../../bridge/types";
  * The island's update alert: when the automatic check (Settings > General > Updates)
  * finds a new stable version, the island pops open with it instead of a Windows
  * notification. Update downloads it (verified against GitHub's SHA-256 on the Rust
- * side), starts the installer and closes ProtonSearch; Later dismisses it.
+ * side), starts the installer and closes Swoop; Later dismisses it.
  */
 export function UpdateAlert({ update, onClose }: { update: AvailableUpdate; onClose: () => void }) {
   const [state, setState] = useState<{ kind: "ready" } | { kind: "downloading"; percent: number } | { kind: "error"; text: string }>({
@@ -39,7 +39,7 @@ export function UpdateAlert({ update, onClose }: { update: AvailableUpdate; onCl
       ? `Downloading… ${state.percent}%`
       : state.kind === "error"
         ? state.text
-        : "A new version of ProtonSearch is ready.";
+        : "A new version of Swoop is ready.";
 
   return (
     <div role="alert" className="flex h-full w-full items-center gap-3 px-4">

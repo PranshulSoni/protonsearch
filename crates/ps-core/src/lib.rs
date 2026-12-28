@@ -1,4 +1,4 @@
-//! ProtonSearch v2 engine facade: query coordination, ranking, persistence.
+//! Swoop v2 engine facade: query coordination, ranking, persistence.
 //!
 //! Ownership:
 //! - engine.rs / db.rs / catalog.rs / settings.rs / paths.rs: L0 integration layer

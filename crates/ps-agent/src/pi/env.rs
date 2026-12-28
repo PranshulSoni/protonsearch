@@ -12,7 +12,7 @@
 //!    AWS_CONTAINER_CREDENTIALS_* family and the documented proxy variables;
 //! 3. Pi process configuration that is location, not secret
 //!    (PI_CODING_AGENT_DIR, PI_PACKAGE_DIR);
-//! 4. the PI_* controls ProtonSearch sets: PI_OFFLINE=1,
+//! 4. the PI_* controls Swoop sets: PI_OFFLINE=1,
 //!    PI_SKIP_VERSION_CHECK=1, PI_TELEMETRY=0 (PI-SEC-06);
 //! 5. explicit `PiAgentConfig.extra_env` entries (trusted app injection, e.g. a
 //!    provider base URL). These are never logged and are added to redaction.
@@ -132,7 +132,7 @@ pub const PROVIDER_ENV_VARS: &[&str] = &[
 /// Non-secret Pi process configuration we may forward from the parent.
 const PI_CONFIG_ENV_VARS: &[&str] = &["PI_CODING_AGENT_DIR", "PI_PACKAGE_DIR"];
 
-/// Controls ProtonSearch always sets for Pi (PI-SEC-06).
+/// Controls Swoop always sets for Pi (PI-SEC-06).
 const PI_CONTROL_ENV_VARS: &[(&str, &str)] = &[
     ("PI_OFFLINE", "1"),
     ("PI_SKIP_VERSION_CHECK", "1"),
@@ -210,7 +210,7 @@ pub(crate) fn minimal_probe_env(parent: &[(OsString, OsString)]) -> Vec<(OsStrin
 }
 
 /// True when a child environment variable name is on the explicit allowlist
-/// (essentials, provider vars, Pi location config, PI_* controls ProtonSearch
+/// (essentials, provider vars, Pi location config, PI_* controls Swoop
 /// sets) or is part of the AWS container-credential family. `extra_env` keys are
 /// explicit app injections and are checked separately.
 pub fn is_child_env_allowed(name: &str) -> bool {

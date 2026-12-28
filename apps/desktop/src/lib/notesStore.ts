@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { isTauriRuntime } from "../bridge/api";
 
-/** A note, stored in the ProtonSearch database (index.db, table `notes`). */
+/** A note, stored in the Swoop database (index.db, table `notes`). */
 export interface NoteItem {
   id: string;
   body: string;

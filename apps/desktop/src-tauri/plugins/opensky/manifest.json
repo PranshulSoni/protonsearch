@@ -1,0 +1,36 @@
+{
+  "id": "opensky",
+  "name": "OpenSky",
+  "version": "1.0.0",
+  "description": "Let AI see your screen and help you use it.",
+  "author": "Swoop",
+  "apiVersion": 1,
+  "stage": "beta",
+  "nativeCard": "opensky",
+  "config": [
+    {
+      "key": "endpoint",
+      "label": "Model endpoint (local Ollama or HTTPS OpenAI-compatible URL)",
+      "type": "text",
+      "default": ""
+    },
+    {
+      "key": "model",
+      "label": "Vision / GUI model name (e.g. fara:7b, qwen2.5vl:7b)",
+      "type": "text",
+      "default": "fara:7b"
+    },
+    {
+      "key": "apiKey",
+      "label": "API key (optional for local Ollama)",
+      "type": "text",
+      "default": ""
+    },
+    {
+      "key": "confirmSensitive",
+      "label": "Pause and ask before sensitive actions",
+      "type": "boolean",
+      "default": true
+    }
+  ]
+}

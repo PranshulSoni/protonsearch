@@ -113,7 +113,7 @@ fn pick(releases: &[GitHubRelease], current: &str) -> Option<(GitHubRelease, (u6
 fn fetch_releases() -> Result<Vec<GitHubRelease>, String> {
     let text = ureq::get(RELEASES_API)
         .header("Accept", "application/vnd.github+json")
-        .header("User-Agent", "ProtonSearch-updater")
+        .header("User-Agent", "Swoop-updater")
         .call()
         .map_err(|_| "Couldn't reach GitHub. Check your connection.".to_string())?
         .body_mut()
@@ -167,10 +167,10 @@ pub fn download(current: &str, version: &str, progress: impl Fn(Progress)) -> Re
     }
     let (asset, digest) = installer(&release).ok_or("That release has no verified installer.")?;
     if asset.size > MAX_INSTALLER_BYTES || !asset.browser_download_url.starts_with("https://github.com/PranshulSoni/protonsearch/releases/download/") {
-        return Err("That release's installer isn't one ProtonSearch can install.".into());
+        return Err("That release's installer isn't one Swoop can install.".into());
     }
     let mut response = ureq::get(&asset.browser_download_url)
-        .header("User-Agent", "ProtonSearch-updater")
+        .header("User-Agent", "Swoop-updater")
         .call()
         .map_err(|_| "The download failed. Check your connection and try again.".to_string())?;
     let mut reader = response.body_mut().with_config().limit(MAX_INSTALLER_BYTES).reader();
@@ -188,11 +188,11 @@ pub fn download(current: &str, version: &str, progress: impl Fn(Progress)) -> Re
         return Err("The download failed its integrity check, so it wasn't installed. Try again.".into());
     }
     // A fresh folder and a create-new file: nothing planted in the old ones is ever reused.
-    let dir = std::env::temp_dir().join("ProtonSearch-update");
+    let dir = std::env::temp_dir().join("Swoop-update");
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir(&dir).map_err(|e| e.to_string())?;
     let safe_name: String = asset.name.chars().filter(|c| c.is_ascii_alphanumeric() || "._-".contains(*c)).collect();
-    let path = dir.join(if safe_name.is_empty() { "ProtonSearch-setup.exe".to_string() } else { safe_name });
+    let path = dir.join(if safe_name.is_empty() { "Swoop-setup.exe".to_string() } else { safe_name });
     let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|e| e.to_string())?;
     file.write_all(&bytes).map_err(|e| e.to_string())?;
     drop(file);
@@ -233,13 +233,13 @@ mod tests {
     #[test]
     fn stable_channel_skips_prereleases_branches_suffixes_and_plugins() {
         let releases = vec![
-            release("v2.3.0-beta.1", "main", false, Some("ProtonSearch_2.3.0_x64-setup.exe")),
-            release("v2.2.0", "main", true, Some("ProtonSearch_2.2.0_x64-setup.exe")),
-            release("v2.1.5", "lean-build", false, Some("ProtonSearch_2.1.5_x64-setup.exe")),
+            release("v2.3.0-beta.1", "main", false, Some("Swoop_2.3.0_x64-setup.exe")),
+            release("v2.2.0", "main", true, Some("Swoop_2.2.0_x64-setup.exe")),
+            release("v2.1.5", "lean-build", false, Some("Swoop_2.1.5_x64-setup.exe")),
             release("plugin-color-converter-v1.0.0", "main", false, Some("x.psplugin.json")),
             release("v2.0.9", "main", false, None),
-            release("v2.1.0", "main", false, Some("ProtonSearch_2.1.0_x64-setup.exe")),
-            release("v2.0.1", "main", false, Some("ProtonSearch_2.0.1_x64-setup.exe")),
+            release("v2.1.0", "main", false, Some("Swoop_2.1.0_x64-setup.exe")),
+            release("v2.0.1", "main", false, Some("Swoop_2.0.1_x64-setup.exe")),
         ];
         let (picked, version) = pick(&releases, "2.0.0").unwrap();
         assert_eq!((picked.tag_name.as_str(), version), ("v2.1.0", (2, 1, 0)));
@@ -260,7 +260,7 @@ mod tests {
         assert_eq!(stable_version("v2.0"), None);
     }
 
-    /// Live: cargo test -p protonsearch-v2 live_update_check -- --ignored
+    /// Live: cargo test -p swoop live_update_check -- --ignored
     #[test]
     #[ignore]
     fn live_update_check_reads_github() {
@@ -275,7 +275,7 @@ mod tests {
     }
 
     /// Live: downloads the real newest stable installer as if this were 0.0.1 and checks its
-    /// SHA-256 and progress; nothing is run. cargo test -p protonsearch-v2 live_update_download -- --ignored
+    /// SHA-256 and progress; nothing is run. cargo test -p swoop live_update_download -- --ignored
     #[test]
     #[ignore]
     fn live_update_download_verifies_the_installer() {

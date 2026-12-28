@@ -32,7 +32,8 @@ export function prelude(plugin: PluginInfo): string {
   }
   let search = null;
   let command = null;
-  self.protonsearch = Object.freeze({
+  // 'protonsearch' is this object's old name: plugins already published in the store still use it.
+  self.swoop = self.protonsearch = Object.freeze({
     config: Object.freeze(${JSON.stringify(plugin.config)}),
     onSearch(fn) { search = fn; },
     onCommand(fn) { command = fn; },

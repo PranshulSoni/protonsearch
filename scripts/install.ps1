@@ -1,7 +1,7 @@
 param(
     [string]$Repo = "PranshulSoni/protonsearch",
-    [string]$AssetPattern = "ProtonSearch_*_x64-setup.exe",
-    [string]$OutputDir = "$env:TEMP\ProtonSearchInstaller",
+    [string]$AssetPattern = "*_x64-setup.exe",
+    [string]$OutputDir = "$env:TEMP\SwoopInstaller",
     [string[]]$InstallerArgs = @()
 )
 
@@ -9,13 +9,13 @@ $ErrorActionPreference = "Stop"
 
 $headers = @{
     "Accept" = "application/vnd.github+json"
-    "User-Agent" = "ProtonSearch-Installer"
+    "User-Agent" = "Swoop-Installer"
 }
 
 New-Item -ItemType Directory -Force -Path $OutputDir | Out-Null
 
 $releaseUrl = "https://api.github.com/repos/$Repo/releases/latest"
-Write-Host "Fetching latest ProtonSearch release..."
+Write-Host "Fetching latest Swoop release..."
 $release = Invoke-RestMethod -Uri $releaseUrl -Headers $headers
 
 $asset = $release.assets |
@@ -28,7 +28,7 @@ if (-not $asset) {
 
 $installerPath = Join-Path $OutputDir $asset.name
 Write-Host "Downloading $($asset.name) from $($release.tag_name)..."
-Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $installerPath -Headers @{ "User-Agent" = "ProtonSearch-Installer" }
+Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $installerPath -Headers @{ "User-Agent" = "Swoop-Installer" }
 
 if (-not (Test-Path $installerPath)) {
     throw "Download failed: $installerPath was not created."
@@ -47,7 +47,7 @@ if (-not $expected -or $actual -ne $expected.Trim().ToUpper()) {
 }
 Write-Host "Checksum verified."
 
-Write-Host "Running ProtonSearch installer..."
+Write-Host "Running Swoop installer..."
 $startArgs = @{
     FilePath = $installerPath
     Wait = $true
@@ -62,4 +62,4 @@ if ($process.ExitCode -ne 0) {
     throw "Installer exited with code $($process.ExitCode)."
 }
 
-Write-Host "ProtonSearch install complete."
+Write-Host "Swoop install complete."

@@ -9,7 +9,7 @@ import { HighlightRow } from "../ui/HighlightList";
 import { CardEmpty, CardHeader } from "./CardChrome";
 // Markdown pulls in react-markdown + KaTeX; load it only when an answer is shown.
 const Markdown = lazy(() => import("./Markdown").then((m) => ({ default: m.Markdown })));
-import { autoRunnable, describePai, parsePai, runPaiActions } from "../../app/paiActions";
+import { autoRunnable, describePai, parsePai, runPaiAction, runPaiActions } from "../../app/paiActions";
 import { Pane, iconButton } from "./controlsShared";
 
 // Red = failed, pulsing orange = working, green = done.
@@ -305,6 +305,7 @@ const ranActions = new Set<string>();
 /** One exchange: the message, what Pi did, then its answer or error. */
 function Turn({ task }: { task: AgentTask }) {
   const { speech, actions } = parsePai(task.answer ?? "");
+  const [failed, setFailed] = useState<string | null>(null);
   // A run that just finished acts on the app once; older history only offers its chips.
   useEffect(() => {
     if (!actions.length || task.state !== "completed" || ranActions.has(task.id)) return;
@@ -342,13 +343,18 @@ function Turn({ task }: { task: AgentTask }) {
             <button
               key={index}
               type="button"
-              onClick={() => void runPaiActions([action])}
+              onClick={() => void runPaiAction(action).then(() => setFailed(null), (reason) => setFailed(String(reason)))}
               className="rounded-full border border-line bg-raised px-2.5 py-1 text-[12px] text-fg-2 hover:text-fg"
             >
               {describePai(action)}
             </button>
           ))}
         </div>
+      ) : null}
+      {failed ? (
+        <p role="alert" className="whitespace-pre-wrap text-[12px] text-danger">
+          {failed}
+        </p>
       ) : null}
       {task.answer ? null : task.error ? (
         <p className="whitespace-pre-wrap text-[12px] text-danger">{task.error.message}</p>

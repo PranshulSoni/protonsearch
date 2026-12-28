@@ -10,7 +10,7 @@ struct TempTree {
 }
 
 fn base_dir() -> PathBuf {
-    if let Some(dir) = std::env::var_os("PROTONSEARCH_TEST_DIR") {
+    if let Some(dir) = std::env::var_os("SWOOP_TEST_DIR") {
         return PathBuf::from(dir);
     }
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));

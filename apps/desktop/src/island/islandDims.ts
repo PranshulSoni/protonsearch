@@ -28,6 +28,7 @@ const NOMINAL_WIDTH: Record<IslandCardId, number> = {
   notes: 500,
   calendar: 550,
   proton: 520,
+  opensky: 520,
 };
 
 /** The page-dots footer under every expanded card (--island-dots-h in island.css). */
@@ -47,6 +48,7 @@ const HEIGHTS: Record<IslandCardView, number> = {
   notes: 300,
   calendar: 660,
   proton: 290,
+  opensky: 390,
 };
 
 export const SEARCH_EXPANDED_WIDTH = 550;
@@ -131,6 +133,7 @@ export const ISLAND_CARD_LABEL: Record<IslandCardId, string> = {
   notes: "Notes",
   calendar: "Calendar",
   proton: "Donna",
+  opensky: "OpenSky",
 };
 
 /** The island window follows the saved assistant name (labels, hints). */

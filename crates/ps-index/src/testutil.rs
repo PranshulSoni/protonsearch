@@ -1,6 +1,6 @@
 //! Shared test helpers. The sandboxed test process cannot write %TEMP% or
 //! %APPDATA% on this host, so tests use a writable directory under the
-//! workspace target dir (or PROTONSEARCH_TEST_DIR when set).
+//! workspace target dir (or SWOOP_TEST_DIR when set).
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 pub fn base_dir() -> PathBuf {
     static BASE: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     BASE.get_or_init(|| {
-        if let Some(dir) = std::env::var_os("PROTONSEARCH_TEST_DIR") {
+        if let Some(dir) = std::env::var_os("SWOOP_TEST_DIR") {
             let dir = PathBuf::from(dir);
             let _ = std::fs::create_dir_all(&dir);
             return dir;

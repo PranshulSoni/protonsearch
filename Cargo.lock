@@ -4131,32 +4131,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "protonsearch-v2"
-version = "2.0.1"
-dependencies = [
- "anyhow",
- "base64 0.22.1",
- "ps-agent",
- "ps-core",
- "ps-ipc",
- "ps-sources",
- "ps-windows",
- "serde",
- "serde_json",
- "sha2",
- "tauri",
- "tauri-build",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-single-instance",
- "ureq",
- "url",
- "webview2-com",
- "windows 0.58.0",
- "windows-core 0.62.2",
- "winreg",
-]
-
-[[package]]
 name = "ps-agent"
 version = "2.0.1"
 dependencies = [
@@ -4252,6 +4226,20 @@ dependencies = [
  "serde",
  "sha2",
  "tempfile",
+ "windows 0.58.0",
+]
+
+[[package]]
+name = "ps-opensky"
+version = "2.0.1"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "image 0.24.9",
+ "serde",
+ "serde_json",
+ "ureq",
+ "url",
  "windows 0.58.0",
 ]
 
@@ -5381,6 +5369,33 @@ dependencies = [
  "base64 0.21.7",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "swoop"
+version = "2.0.1"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "ps-agent",
+ "ps-core",
+ "ps-ipc",
+ "ps-opensky",
+ "ps-sources",
+ "ps-windows",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-single-instance",
+ "ureq",
+ "url",
+ "webview2-com",
+ "windows 0.58.0",
+ "windows-core 0.62.2",
+ "winreg",
 ]
 
 [[package]]

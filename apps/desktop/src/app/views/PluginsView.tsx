@@ -1,24 +1,14 @@
-// Plugins: everything installed, built-in or added from a folder, one card each. A card
-// shows what the plugin adds, its permissions and whether it can run, with its switch,
-// settings and uninstall. Updating is installing a newer copy of the same folder.
+// Plugins: everything installed, built-in or added, one card each: photo, logo, name, one
+// line and its switch. Added plugins also say what they can do and can be removed. Updating is installing a newer copy of the same folder.
 
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../bridge/api";
 import type { PluginInfo } from "../../bridge/types";
-import { SECTION_EYEBROWS } from "../sections";
+import { onPai } from "../paiActions";
 import { RouteHeading, StateNotice, Switch } from "../ui";
 import { useIslandSettings } from "../useIslandSettings";
 import { NATIVE_PLUGIN_SETTINGS } from "./PluginSettings";
-
-const PERMISSION_LABEL: Record<string, string> = { network: "Network", clipboard: "Clipboard" };
-
-function provides(p: PluginInfo): string[] {
-  return [
-    p.manifest.nativeCard ? "Island card" : null,
-    p.manifest.main ? "Search results" : null,
-    p.manifest.card ? "Own island card" : null,
-  ].filter((x): x is string => Boolean(x));
-}
+import { canDo, PluginLogo, PluginPhoto } from "./pluginLook";
 
 function ConfigRow({ plugin, onSave }: { plugin: PluginInfo; onSave: (values: Record<string, unknown>) => void }) {
   return (
@@ -61,7 +51,10 @@ export default function PluginsView() {
   const { island, saveIsland } = useIslandSettings(onIslandSaved);
 
   useEffect(() => {
-    api.pluginsList().then(setPlugins, (reason) => setError(String(reason)));
+    const load = () => void api.pluginsList().then(setPlugins, (reason) => setError(String(reason)));
+    load();
+    // An AI agent can add a plugin while this page is open.
+    return onPai("plugins:changed", load);
   }, []);
 
   const run = async (action: () => Promise<PluginInfo[]>, done?: string) => {
@@ -77,7 +70,18 @@ export default function PluginsView() {
 
   const install = async () => {
     const folder = await api.pickFolder().catch(() => null);
-    if (folder) await run(() => api.pluginInstall(folder), "Plugin installed.");
+    if (folder) await run(() => api.pluginInstall(folder), "Plugin added.");
+  };
+
+  const copyMcp = async () => {
+    setError(null);
+    try {
+      const outcome = await api.openResult({ type: "copy_text", text: await api.pluginMcpCommand() });
+      if (!outcome.ok) throw new Error(outcome.message);
+      setNotice("Copied. Paste it in a terminal, then ask Claude Code for a plugin.");
+    } catch (reason) {
+      setError(String(reason));
+    }
   };
 
   // Native card plugins are their island card: the switch is the card's switch.
@@ -87,11 +91,13 @@ export default function PluginsView() {
 
   return (
     <div className="view">
-      <RouteHeading eyebrow={SECTION_EYEBROWS.plugins}>Plugins</RouteHeading>
-      <div className="plugin-page-head">
-        <p className="page-lead">Add search results, commands and island cards. Plugins run isolated from your files and the app.</p>
-        <button type="button" className="btn" onClick={() => void install()} title="Choose a folder that holds a plugin's manifest.json">
-          Install from folder…
+      <div className="plugin-heading">
+        <RouteHeading>Plugins</RouteHeading>
+        <button type="button" className="btn btn-ghost" onClick={() => void copyMcp()}>
+          Connect Claude Code
+        </button>
+        <button type="button" className="btn" onClick={() => void install()}>
+          Add from folder
         </button>
       </div>
       {error ? <StateNotice role="alert" title="That didn't work." body={error} /> : null}
@@ -110,25 +116,19 @@ export default function PluginsView() {
           const nativeSettings = manifest.nativeCard ? NATIVE_PLUGIN_SETTINGS[manifest.nativeCard] : undefined;
           const hasSettings = enabled && plugin.runnable && (manifest.config.length > 0 || Boolean(nativeSettings));
           const settingsOpen = settingsFor === manifest.id && hasSettings;
-          const tags = [...provides(plugin), ...manifest.permissions.map((p) => `Uses ${PERMISSION_LABEL[p] ?? p}`)];
           return (
             <li
               key={manifest.id}
               className={"plugin-card" + (enabled ? "" : " is-off") + (settingsOpen ? " is-open" : "")}
               aria-label={manifest.name}
             >
+              <PluginPhoto manifest={manifest} />
               <div className="plugin-card-head">
-                <span className="plugin-icon" aria-hidden="true">
-                  {manifest.name.trim().charAt(0).toUpperCase() || "?"}
-                </span>
-                <div className="plugin-card-title">
-                  <strong>{manifest.name}</strong>
-                  <span className="plugin-version">
-                    v{manifest.version}
-                    {manifest.author ? ` · ${manifest.author}` : ""}
-                    {plugin.builtin ? " · Built-in" : ""}
-                  </span>
-                </div>
+                <PluginLogo manifest={manifest} />
+                <strong className="plugin-name" title={`${manifest.name} ${manifest.version}`}>
+                  {manifest.name}
+                </strong>
+                {manifest.stage === "beta" ? <span className="badge badge-warn">Beta</span> : null}
                 <Switch
                   checked={enabled}
                   label={`Turn ${manifest.name} on`}
@@ -139,20 +139,7 @@ export default function PluginsView() {
                 />
               </div>
               {manifest.description ? <p className="plugin-desc">{manifest.description}</p> : null}
-              {tags.length || manifest.stage ? (
-                <ul className="plugin-tags" aria-label="What it adds">
-                  {manifest.stage ? (
-                    <li className={"badge" + (manifest.stage === "beta" ? " badge-warn" : "")}>
-                      {manifest.stage === "beta" ? "Beta" : "Release"}
-                    </li>
-                  ) : null}
-                  {tags.map((tag) => (
-                    <li key={tag} className="badge">
-                      {tag}
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
+              {!plugin.builtin && manifest.permissions.length ? <p className="plugin-desc">{canDo(manifest.permissions)}</p> : null}
               {plugin.issues.length ? (
                 <ul className="plugin-issues" role="alert">
                   {plugin.issues.map((issue) => (
@@ -165,8 +152,8 @@ export default function PluginsView() {
                 <ConfigRow plugin={plugin} onSave={(values) => void run(() => api.pluginSetConfig(manifest.id, values), "Saved.")} />
               ) : null}
               {removing === manifest.id ? (
-                <div className="confirm-bar" role="group" aria-label="Confirm uninstall">
-                  <p className="confirm-text">Uninstall {manifest.name}? Its files and settings are deleted.</p>
+                <div className="confirm-bar" role="group" aria-label="Confirm removal">
+                  <p className="confirm-text">Remove {manifest.name} and its settings?</p>
                   <div className="confirm-actions">
                     <button type="button" className="btn btn-ghost" autoFocus onClick={() => setRemoving(null)}>
                       Cancel
@@ -176,10 +163,10 @@ export default function PluginsView() {
                       className="btn btn-danger"
                       onClick={() => {
                         setRemoving(null);
-                        void run(() => api.pluginUninstall(manifest.id), `${manifest.name} uninstalled.`);
+                        void run(() => api.pluginUninstall(manifest.id), `${manifest.name} removed.`);
                       }}
                     >
-                      Uninstall
+                      Remove
                     </button>
                   </div>
                 </div>
@@ -193,12 +180,12 @@ export default function PluginsView() {
                       aria-expanded={settingsFor === manifest.id}
                       onClick={() => setSettingsFor((open) => (open === manifest.id ? null : manifest.id))}
                     >
-                      Settings
+                      {settingsOpen ? "Done" : "Settings"}
                     </button>
                   ) : null}
                   {!plugin.builtin ? (
                     <button type="button" className="btn btn-ghost plugin-uninstall" onClick={() => setRemoving(manifest.id)}>
-                      Uninstall
+                      Remove
                     </button>
                   ) : null}
                 </div>

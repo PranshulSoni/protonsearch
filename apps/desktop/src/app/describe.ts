@@ -504,7 +504,7 @@ export function describeAgent(
   return {
     tone: "off",
     stateLabel: "Off",
-    detail: "ProtonSearch works fully without them.",
+    detail: "Swoop works fully without them.",
     runtime,
     model,
     installed: false,

@@ -1,5 +1,5 @@
 #Requires -Version 5.1
-# ProtonSearch v2 - unsigned NSIS installer build wrapper.
+# Swoop v2 - unsigned NSIS installer build wrapper.
 # Does NOT publish. Does NOT sign. Does NOT touch %APPDATA%.
 #
 # Policy: the actual build must only run after the Lead confirms the integration
@@ -59,23 +59,23 @@ if (Get-Command git -ErrorAction SilentlyContinue) {
     }
 }
 
-Write-Step 'Preflight: running ProtonSearch processes'
-$procs = @(Get-Process -Name 'ProtonSearch' -ErrorAction SilentlyContinue)
+Write-Step 'Preflight: running Swoop processes'
+$procs = @(Get-Process -Name 'Swoop' -ErrorAction SilentlyContinue)
 if ($procs.Count -gt 0) {
     $pids = (($procs | ForEach-Object { $_.Id } | Sort-Object) -join ',')
     if ($Execute) {
-        Write-Warn2 ('Killing running ProtonSearch PID(s): ' + $pids)
+        Write-Warn2 ('Killing running Swoop PID(s): ' + $pids)
         $procs | Stop-Process -Force
     } else {
-        Write-Warn2 ('ProtonSearch is running (PID(s): ' + $pids + '); -Execute would kill it.')
+        Write-Warn2 ('Swoop is running (PID(s): ' + $pids + '); -Execute would kill it.')
     }
 } else {
-    Write-Host '  no running ProtonSearch process'
+    Write-Host '  no running Swoop process'
 }
 
 Write-Step 'Preflight: data-dir safety'
 Write-Host '  This script never writes to %APPDATA%\protonsearch. E2E/migration tests use'
-Write-Host '  PROTONSEARCH_DATA_DIR pointing at a temp directory (docs/release/MIGRATION.md).'
+Write-Host '  SWOOP_DATA_DIR pointing at a temp directory (docs/release/MIGRATION.md).'
 
 if (-not $Execute) {
     Write-Host ''
@@ -123,25 +123,25 @@ $version = (Get-Content -Raw -LiteralPath (Join-Path $TauriDir 'tauri.conf.json'
 $installer = Get-ChildItem -LiteralPath $bundleDir -Filter ('*_' + $version + '_*setup.exe') -File -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $installer) { throw ('No NSIS installer for version ' + $version + ' found under ' + $bundleDir) }
 $exeCandidates = @(
-    (Join-Path $Root 'target\release\ProtonSearch.exe'),
-    (Join-Path $TauriDir 'target\release\ProtonSearch.exe')
+    (Join-Path $Root 'target\release\Swoop.exe'),
+    (Join-Path $TauriDir 'target\release\Swoop.exe')
 )
 $exe = $exeCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
 $copied = @()
 Copy-Item -LiteralPath $installer.FullName -Destination (Join-Path $OutDir $installer.Name) -Force
 $copied += (Join-Path $OutDir $installer.Name)
 if ($exe) {
-    Copy-Item -LiteralPath $exe -Destination (Join-Path $OutDir 'ProtonSearch.exe') -Force
-    $copied += (Join-Path $OutDir 'ProtonSearch.exe')
+    Copy-Item -LiteralPath $exe -Destination (Join-Path $OutDir 'Swoop.exe') -Force
+    $copied += (Join-Path $OutDir 'Swoop.exe')
 } else {
-    Write-Warn2 'ProtonSearch.exe not found in a known target dir; installer copied without bare exe.'
+    Write-Warn2 'Swoop.exe not found in a known target dir; installer copied without bare exe.'
 }
 
 Write-Step 'Checksums + build info'
 $lines = foreach ($f in $copied) { (Get-Sha256 $f) + '  ' + (Split-Path -Leaf $f) }
 $lines | Set-Content -LiteralPath (Join-Path $OutDir 'SHA256SUMS.txt') -Encoding ASCII
 $info = @(
-    'ProtonSearch v2 build metadata',
+    'Swoop v2 build metadata',
     ('built_utc=' + [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ')),
     ('git_rev=' + $gitRev),
     ('rustc=' + $rustcVersion),
@@ -163,7 +163,7 @@ Write-Host ('  checksums: ' + (Join-Path $OutDir 'SHA256SUMS.txt'))
 # inside this project tree (observed as "Error writing temporary file" with the
 # same hash that installs fine from Desktop). Mirror the user-facing artifacts
 # to a normal folder outside the repo so the installer always has a safe path.
-$safeDir = Join-Path $env:USERPROFILE 'ProtonSearch-Release'
+$safeDir = Join-Path $env:USERPROFILE 'Swoop-Release'
 if ($OutDir -ne $safeDir) {
     New-Item -ItemType Directory -Path $safeDir -Force | Out-Null
     foreach ($f in @($copied + (Join-Path $OutDir 'SHA256SUMS.txt') + (Join-Path $OutDir 'BUILD_INFO.txt'))) {

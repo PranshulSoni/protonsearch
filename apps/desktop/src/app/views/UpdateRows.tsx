@@ -70,7 +70,7 @@ export default function UpdateRows({ version }: { version?: string }) {
           : state.kind === "downloading"
             ? `Downloading… ${mb(state.downloaded)} of ${mb(state.total)}`
             : state.kind === "installing"
-              ? "Starting the installer. ProtonSearch will close."
+              ? "Starting the installer. Swoop will close."
               : state.kind === "error"
                 ? state.text
                 : "";

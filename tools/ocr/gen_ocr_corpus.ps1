@@ -19,7 +19,7 @@ $manifestPath = Join-Path $OutDir "manifest.jsonl"
 if (Test-Path $manifestPath) { Remove-Item $manifestPath -Force }
 $manifestLines = New-Object System.Collections.Generic.List[string]
 
-# 9 scenarios covering common ProtonSearch screenshot/document shapes.
+# 9 scenarios covering common Swoop screenshot/document shapes.
 $scenarios = @(
     [pscustomobject]@{ Name = "ui_light";     Font = "Segoe UI";          Px = 14; Fg = "#1B1B1B"; Bg = "#FFFFFF"; W = 820; H = 140; Rotate = 0;   Bold = $false },
     [pscustomobject]@{ Name = "ui_dark";      Font = "Segoe UI";          Px = 14; Fg = "#E8E8E8"; Bg = "#1E1E1E"; W = 820; H = 140; Rotate = 0;   Bold = $false },
@@ -42,7 +42,7 @@ $texts = @(
     "会議議事録 2026-11-09",
     "日本語のテキスト検索テスト",
     "Files modified after 2026-01-01 in C:\Users\Pranshul\Documents",
-    "ProtonSearch v2 build 26300 performance"
+    "Swoop v2 build 26300 performance"
 )
 
 function Resolve-Font([string]$name, [float]$px, [bool]$bold) {

@@ -1,9 +1,9 @@
-//! Local ProtonSearch notification store (v10 Notifications card).
+//! Local Swoop notification store (v10 Notifications card).
 //!
 //! This is the source of truth for app notifications (add/list/read/dismiss/
 //! clear). It does NOT read other applications' Windows notifications: Windows
 //! does not expose those to normal desktop apps. Optional Windows toasts are
-//! best-effort via ps-windows and only for ProtonSearch-originated messages.
+//! best-effort via ps-windows and only for Swoop-originated messages.
 
 use std::path::Path;
 

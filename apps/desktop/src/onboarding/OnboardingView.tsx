@@ -41,7 +41,7 @@ import "./onboarding.css";
 
 const COPY: Record<OnboardingStepId, { title: string; lead?: string }> = {
   welcome: {
-    title: "Welcome to ProtonSearch",
+    title: "Welcome to Swoop",
     lead: "Find files, apps and history on this PC from one shortcut. Setup takes about a minute; every step can be changed later.",
   },
   name: {
@@ -74,7 +74,7 @@ const COPY: Record<OnboardingStepId, { title: string; lead?: string }> = {
   },
   plugins: {
     title: "Pre-installed plugins",
-    lead: "They come with ProtonSearch. Change them any time on the Plugins page.",
+    lead: "They come with Swoop. Change them any time on the Plugins page.",
   },
   shortcut: {
     title: "Set your shortcut",
@@ -473,7 +473,7 @@ export default function OnboardingView() {
               </span>
               <Switch
                 checked={settings.launchAtLogin}
-                label="Start ProtonSearch with Windows"
+                label="Start Swoop with Windows"
                 onChange={(launchAtLogin) => void save({ launchAtLogin })}
               />
             </div>

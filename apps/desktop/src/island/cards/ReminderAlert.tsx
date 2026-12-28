@@ -5,7 +5,7 @@ import { PRIORITY_LABEL, REPEAT_LABEL, dueAt, type Priority } from "./todoRules"
 
 /**
  * The island's alert state: a short, wide pill that pops up when a reminder is due
- * while ProtonSearch runs in the background (instead of a Windows notification).
+ * while Swoop runs in the background (instead of a Windows notification).
  */
 
 const ALERTED_KEY = "ps.reminders.alerted";

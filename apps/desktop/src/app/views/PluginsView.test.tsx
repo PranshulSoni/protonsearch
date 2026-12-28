@@ -47,17 +47,16 @@ describe("Plugins page", () => {
     const cards = [...container.querySelectorAll<HTMLElement>(".plugin-card")];
     expect(cards.map((card) => card.getAttribute("aria-label"))).toEqual(["Google Search", "Color Converter"]);
     const [google, color] = cards;
-    expect(color.textContent).toContain("v1.2.0 · Someone");
-    expect(color.textContent).toContain("Uses Clipboard");
+    expect(color.querySelectorAll("img")).toHaveLength(2);
+    expect(color.textContent).toContain("Can copy text.");
     expect(color.querySelector('[role="switch"]')).not.toBeNull();
-    expect(google.textContent).toContain("Built-in");
     const buttons = (card: HTMLElement) => [...card.querySelectorAll("button")].map((b) => b.textContent);
-    expect(buttons(google)).not.toContain("Uninstall");
+    expect(buttons(google)).not.toContain("Remove");
 
     // Uninstall asks first, inside that plugin's card, then removes only that plugin.
-    await act(async () => [...color.querySelectorAll("button")].find((b) => b.textContent === "Uninstall")!.click());
+    await act(async () => [...color.querySelectorAll("button")].find((b) => b.textContent === "Remove")!.click());
     expect(uninstall).not.toHaveBeenCalled();
-    expect(color.textContent).toContain("Uninstall Color Converter?");
+    expect(color.textContent).toContain("Remove Color Converter and its settings?");
     await act(async () => color.querySelector<HTMLButtonElement>(".confirm-bar .btn-danger")!.click());
     expect(uninstall).toHaveBeenCalledExactlyOnceWith("color-converter");
     expect([...container.querySelectorAll(".plugin-card")].map((card) => card.getAttribute("aria-label"))).toEqual(["Google Search"]);

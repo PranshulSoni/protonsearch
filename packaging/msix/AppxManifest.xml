@@ -12,7 +12,7 @@
             Version="__VERSION__.0"
             ProcessorArchitecture="x64" />
   <Properties>
-    <DisplayName>ProtonSearch</DisplayName>
+    <DisplayName>Swoop</DisplayName>
     <PublisherDisplayName>Pranshul_Soni</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
@@ -23,15 +23,15 @@
     <Resource Language="en-us" />
   </Resources>
   <Applications>
-    <Application Id="ProtonSearch" Executable="ProtonSearch.exe" EntryPoint="Windows.FullTrustApplication">
-      <uap:VisualElements DisplayName="ProtonSearch"
+    <Application Id="ProtonSearch" Executable="Swoop.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="Swoop"
                           Description="Find files, apps and text in documents and screenshots from one shortcut."
                           BackgroundColor="transparent"
                           Square150x150Logo="Assets\Square150x150Logo.png"
                           Square44x44Logo="Assets\Square44x44Logo.png" />
       <Extensions>
-        <desktop:Extension Category="windows.startupTask" Executable="ProtonSearch.exe" EntryPoint="Windows.FullTrustApplication">
-          <desktop:StartupTask TaskId="ProtonSearchStartup" Enabled="false" DisplayName="ProtonSearch" />
+        <desktop:Extension Category="windows.startupTask" Executable="Swoop.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="ProtonSearchStartup" Enabled="false" DisplayName="Swoop" />
         </desktop:Extension>
       </Extensions>
     </Application>

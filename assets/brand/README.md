@@ -1,4 +1,4 @@
-# ProtonSearch brand mark — reconstructed vector
+# Swoop brand mark — reconstructed vector
 
 **Owner:** L1-B Product Design (`design-spec`). **Status:** proposed brand asset for G3–G4; L0 accepts it into the
 shipped tree. Version 1.0 (2026-11-09).
@@ -8,8 +8,8 @@ shipped tree. Version 1.0 (2026-11-09).
 The master prompt references three files that are **not present in this workspace** (master prompt:11;
 `docs/implementation/WORK_BREAKDOWN.md:104`). Verified on this machine:
 
-    PS> Test-Path assets\protonsearch-mark.svg              -> False
-    PS> Test-Path assets\protonsearch-logo-concept.png     -> False
+    PS> Test-Path assets\swoop-mark.svg              -> False
+    PS> Test-Path assets\swoop-logo-concept.png     -> False
     PS> Test-Path assets\original-logo-crop-reference.png  -> False
     PS> Get-ChildItem assets\brand                         -> (did not exist; created here)
 
@@ -37,10 +37,10 @@ reconstruction as a placeholder of equal intent — do not claim they are the or
 
 | File | viewBox | Intended use |
 |---|---|---|
-| `protonsearch-mark.svg` | `0 0 64 64` | Two-tone mark on light surfaces, ≥24 px. Body `#102448`, facet `#1d5189`, counterform cut out. |
-| `protonsearch-mark-16.svg` | `0 0 16 16` | Two-tone mark **<24 px** (16–23 px), e.g. favicon/app-list 16 px. Same geometry thickened by a 0.8/64 stroke and with the counterform opened 16 % so it survives antialiasing. |
-| `protonsearch-mark-on-dark.svg` | `0 0 64 64` | Two-tone mark on dark surfaces (dark `--ps-surface`/`--ps-sidebar`), ≥24 px. Body `#e3e9ee` (off-white), facet `#5b93c4` (lifted brand blue), counterform cut out. The navy body is invisible on dark (~1.0:1); this variant is required. |
-| `protonsearch-mark-mono.svg` | `0 0 64 64` | Single-colour silhouette with cut-out counterform; fills with `currentColor`. Use in Windows high-contrast/forced-colours mode, one-colour print, and as the tray/notification base. |
+| `swoop-mark.svg` | `0 0 64 64` | Two-tone mark on light surfaces, ≥24 px. Body `#102448`, facet `#1d5189`, counterform cut out. |
+| `swoop-mark-16.svg` | `0 0 16 16` | Two-tone mark **<24 px** (16–23 px), e.g. favicon/app-list 16 px. Same geometry thickened by a 0.8/64 stroke and with the counterform opened 16 % so it survives antialiasing. |
+| `swoop-mark-on-dark.svg` | `0 0 64 64` | Two-tone mark on dark surfaces (dark `--ps-surface`/`--ps-sidebar`), ≥24 px. Body `#e3e9ee` (off-white), facet `#5b93c4` (lifted brand blue), counterform cut out. The navy body is invisible on dark (~1.0:1); this variant is required. |
+| `swoop-mark-mono.svg` | `0 0 64 64` | Single-colour silhouette with cut-out counterform; fills with `currentColor`. Use in Windows high-contrast/forced-colours mode, one-colour print, and as the tray/notification base. |
 
 Colours are **flattened** in the SVGs (no CSS variables inside the files) so they render identically in
 `<img>`, Tauri window icons, and HTML. The monochrome file is the only one that inherits colour.
@@ -69,9 +69,9 @@ Measured contrast (WCAG 2.1 formula, script `.agents/notes/brand-contrast.py`):
   16 px). The mark's own SVG box has internal padding; don't crop it further.
 - Put the mark on a flat approved surface: `--ps-surface`, `--ps-surface-raised`, `--ps-sidebar` (light) or their
   dark equivalents.
-- Pair it with the wordmark "ProtonSearch" (12 px/750/`-0.035em`) when the product is named; the mark alone is fine
+- Pair it with the wordmark "Swoop" (12 px/750/`-0.035em`) when the product is named; the mark alone is fine
   where the name is already present or space is 16–24 px.
-- Give the mark an accessible name: `role="img" aria-label="ProtonSearch"` (or `<title>` in the SVG). When it repeats
+- Give the mark an accessible name: `role="img" aria-label="Swoop"` (or `<title>` in the SVG). When it repeats
   the adjacent wordmark, treat the mark as decorative for AT (`aria-hidden="true"` on the image) to avoid double
   announcements.
 
@@ -90,11 +90,11 @@ Measured contrast (WCAG 2.1 formula, script `.agents/notes/brand-contrast.py`):
 
 ## 4. Wordmark and naming
 
-- Product name: **ProtonSearch** — one word, capital P and S, never "Proton Search", never "ProtonSwitch", never all
+- Product name: **Swoop** — one word, capital P and S, never "Proton Search", never "ProtonSwitch", never all
   caps in running copy. Preserve the earlier **OmniSearch** name only in migration copy ("Migrated from OmniSearch").
 - Wordmark face: the UI face (Inter, weight 750, tracking `-0.035em`, 12 px in the sidebar, 12–14 px in onboarding).
   No separate logo typeface, no custom lettering for v2.
-- Alt/aria labels: "ProtonSearch" (mark), "ProtonSearch home" (the app icon), "ProtonSearch quick launcher" (window
+- Alt/aria labels: "Swoop" (mark), "Swoop home" (the app icon), "Swoop quick launcher" (window
   title, not the mark).
 - `translate="no"` on the brand name and wordmark in HTML.
 
@@ -102,14 +102,14 @@ Measured contrast (WCAG 2.1 formula, script `.agents/notes/brand-contrast.py`):
 
 | Surface | File | Rendered size |
 |---|---|---|
-| Launcher search row (light) | `protonsearch-mark.svg` | 29 px (26 px ≤700) |
-| Launcher search row (dark) | `protonsearch-mark-on-dark.svg` | 29 px (26 px ≤700) |
+| Launcher search row (light) | `swoop-mark.svg` | 29 px (26 px ≤700) |
+| Launcher search row (dark) | `swoop-mark-on-dark.svg` | 29 px (26 px ≤700) |
 | App sidebar brand block (light/dark) | same rules as the launcher | 29 px |
 | Onboarding rail brand block | same rules | 29 px |
-| Favicon / small UI glyph / app-list 16 px | `protonsearch-mark-16.svg` | 16–23 px |
-| Windows high contrast / print / tray base | `protonsearch-mark-mono.svg` | 16–256 px (rasterise per size) |
+| Favicon / small UI glyph / app-list 16 px | `swoop-mark-16.svg` | 16–23 px |
+| Windows high contrast / print / tray base | `swoop-mark-mono.svg` | 16–256 px (rasterise per size) |
 | App icon (`.ico`/`.png`, built by release) | derive from the two-tone files; do not invent a new mark | 16–256 px |
 
 App-icon production notes for `release`: rasterise from the SVG at 16/20/24/32/40/48/64/128/256 px; supply light and
 dark-appropriate variants only where the OS surface demands it; never bake a background colour into the icon unless
-the icon is a tile (ProtonSearch's mark is not a tile — no fake rounded-square badge).
+the icon is a tile (Swoop's mark is not a tile — no fake rounded-square badge).

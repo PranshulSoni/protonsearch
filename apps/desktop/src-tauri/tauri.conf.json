@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "ProtonSearch",
+  "productName": "Swoop",
   "version": "2.0.1",
   "identifier": "com.protonssearch.v2",
   "build": {
@@ -29,7 +29,7 @@
     "copyright": "MIT License",
     "category": "Utility",
     "shortDescription": "Fast, local-first Windows search and command palette",
-    "longDescription": "ProtonSearch finds files, folders, documents, apps, clipboard items, browser history, Git activity and actions from one keyboard shortcut. Everything is indexed and searched locally on your PC.",
+    "longDescription": "Swoop finds files, folders, documents, apps, clipboard items, browser history, Git activity and actions from one keyboard shortcut. Everything is indexed and searched locally on your PC.",
     "windows": {
       "nsis": {
         "installMode": "currentUser",

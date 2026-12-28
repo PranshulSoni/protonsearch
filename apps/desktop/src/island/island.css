@@ -21,17 +21,6 @@ html[data-window="island"] #root {
   --island-icon: #9ca3af;
   --island-focus: #a3a3a3;
   --island-ease: cubic-bezier(0.22, 1, 0.36, 1);
-  /* Summon/dismiss; keep in step with OPEN_MS / CLOSE_MS in IslandView.tsx. */
-  --island-dur-open: 420ms;
-  --island-dur-close: 150ms;
-  /* Damped spring (ratio 0.65): reaches size at ~30%, overshoots ~7%, settles. */
-  --island-spring: linear(
-    0, 0.061 4%, 0.205 8%, 0.383 12%, 0.561 16%, 0.719 20%, 0.848 24%, 0.943 28%,
-    1.007 32%, 1.046 36%, 1.064 40%, 1.068 44%, 1.063 48%, 1.052 52%, 1.034 58%,
-    1.018 64%, 1.006 70%, 0.998 78%, 0.995 86%, 0.996 93%, 1
-  );
-  /* Where the surface sits before it pops in and after it tucks away. */
-  --island-tucked: translateY(-14px) scale(0.6, 0.5);
   --island-dot-dur: 300ms;
   --island-dots-h: 31px;
   --island-dots-h-compact: 38px;
@@ -73,7 +62,6 @@ html[data-window="island"] #root {
   background-clip: padding-box;
   border: 1px solid var(--island-border);
   border-top-color: #333336;
-  border-radius: 34px;
   color: var(--island-text);
   box-shadow:
     0 26px 54px rgba(20, 32, 40, 0.25),
@@ -86,47 +74,130 @@ html[data-window="island"] #root {
   outline: none;
 }
 
-/* Summon/dismiss: the surface pops out of its anchor edge (the top by default)
-   on a spring and tucks back the same way. */
-
-.island-surface {
-  transform-origin: 50% 0;
+/* Top anchors: the island is part of the screen edge. The window's padding above the edge is
+   clipped, so nothing shows on a monitor above and the shadow only falls downwards. */
+.island-host[data-anchor^="top"] {
+  clip-path: inset(112px 0 0 0);
 }
 
-.island-host[data-anchor^="center"] .island-surface {
-  transform-origin: 50% 50%;
-  --island-tucked: scale(0.6, 0.5);
+.island-host[data-anchor^="top"] .island-surface {
+  border-top-width: 0;
 }
 
-.island-host[data-anchor^="bottom"] .island-surface {
-  transform-origin: 50% 100%;
-  --island-tucked: translateY(14px) scale(0.6, 0.5);
+.island-host[data-anchor^="top"] .island-surface:not(.island-surface--glass) {
+  border-color: var(--island-panel);
 }
 
-/* While the native window is hidden the surface waits tucked and transparent, so
-   the first frame of the next summon is empty rather than the last drawn state. */
+.island-notch {
+  position: relative;
+  flex: none;
+}
 
+/* The shoulders: a square of island colour with a quarter circle cut out of its outer
+   bottom corner, so the edge flows into the sides. They overlap the surface by 1px to
+   hide the seam at fractional widths. */
+.island-ear {
+  --ear-fill: var(--island-panel);
+  position: absolute;
+  top: 0;
+  /* Never taller than the surface, so they grow out of the edge together with it. */
+  height: min(16px, 100%);
+  aspect-ratio: 1;
+  background: var(--ear-fill);
+}
+
+.island-ear--left {
+  right: calc(100% - 1px);
+  mask: radial-gradient(farthest-side at 0 100%, transparent calc(100% - 0.5px), #000 calc(100% + 0.5px));
+}
+
+.island-ear--right {
+  left: calc(100% - 1px);
+  mask: radial-gradient(farthest-side at 100% 100%, transparent calc(100% - 0.5px), #000 calc(100% + 0.5px));
+}
+
+.island-ear--light {
+  --ear-fill: #f3f5f7;
+}
+
+/* The glass surface's tint and the top of its sheen. */
+.island-ear--glass {
+  --ear-sheen: rgba(255, 255, 255, calc(0.1 + var(--glass, 0.6) * 0.08));
+  --ear-fill: linear-gradient(var(--ear-sheen), var(--ear-sheen)), rgba(10, 12, 16, calc(0.04 + var(--glass, 0.6) * 0.88));
+}
+
+.island-ear--glass.island-ear--light {
+  --ear-fill: rgba(246, 248, 250, calc(var(--glass, 0.6) * 0.93));
+}
+
+/* Summon/dismiss. IslandView springs the surface's size out of the edge; meanwhile the
+   content keeps its final size and rides the moving edge instead of reflowing. */
 .island-surface--hidden {
-  opacity: 0;
-  transform: var(--island-tucked);
-  transition: none;
+  visibility: hidden;
 }
 
-/* The fade is short and separate from the spring: the pill is visible from the
-   first frame, so the growth itself is what the eye reads as the pop. */
+.island-surface--opening,
+.island-surface--closing {
+  justify-content: flex-end;
+}
+
+.island-host[data-anchor^="bottom"] .island-surface--opening,
+.island-host[data-anchor^="bottom"] .island-surface--closing {
+  justify-content: flex-start;
+}
+
+.island-surface--opening .island-inner,
+.island-surface--closing .island-inner {
+  flex: none;
+  align-self: center;
+  width: var(--island-w);
+}
+
+.island-surface--compact.island-surface--opening .island-inner,
+.island-surface--compact.island-surface--closing .island-inner {
+  height: var(--island-h);
+}
 
 .island-surface--opening {
-  animation:
-    island-pop-in var(--island-dur-open) var(--island-spring) both,
-    island-fade-in 90ms cubic-bezier(0, 0, 0.2, 1) both;
+  animation: island-shadow-in 300ms ease-out both;
 }
 
-@keyframes island-pop-in {
+.island-surface--opening .island-inner {
+  animation: island-fade-in 220ms 110ms cubic-bezier(0, 0, 0.2, 1) both;
+}
+
+.island-surface--hidden .island-dots {
+  animation: none;
+}
+
+.island-surface--opening .island-dots {
+  animation-delay: 200ms;
+}
+
+.island-surface--closing {
+  animation: island-shadow-out 200ms ease-in both;
+}
+
+.island-surface--closing .island-inner,
+.island-surface--closing .island-dots {
+  animation: island-fade-out 110ms ease-in both;
+}
+
+@keyframes island-shadow-in {
   from {
-    transform: var(--island-tucked);
+    box-shadow: none;
   }
+}
+
+@keyframes island-shadow-out {
   to {
-    transform: none;
+    box-shadow: none;
+  }
+}
+
+@keyframes island-fade-out {
+  to {
+    opacity: 0;
   }
 }
 
@@ -145,7 +216,6 @@ html[data-window="island"] #root {
 }
 
 .island-surface--compact {
-  border-radius: 999px;
   cursor: text;
 }
 
@@ -168,17 +238,6 @@ html[data-window="island"] #root {
 
 .island-inner--compact {
   height: 100%;
-}
-
-.island-surface--closing {
-  animation: island-pop-out var(--island-dur-close) cubic-bezier(0.4, 0, 1, 1) both;
-}
-
-@keyframes island-pop-out {
-  to {
-    opacity: 0;
-    transform: var(--island-tucked);
-  }
 }
 
 /* ---------- Search ---------- */

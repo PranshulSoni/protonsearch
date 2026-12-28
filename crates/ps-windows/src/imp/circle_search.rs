@@ -49,7 +49,7 @@ unsafe fn run() {
         let _ = DeleteObject(shot);
         return;
     };
-    let class = w!("ProtonSearchCircleToSearch");
+    let class = w!("SwoopCircleToSearch");
     let wc = WNDCLASSW {
         lpfnWndProc: Some(wndproc),
         hInstance: module.into(),
@@ -281,7 +281,7 @@ unsafe fn crop_png(shot: HBITMAP, full_w: i32, full_h: i32, x: i32, y: i32, w: i
 /// Opens Google Lens on the image: a local page posts it to Lens's upload endpoint in
 /// the default browser (deleted after a minute).
 fn open_in_lens(png: &[u8]) {
-    let path = std::env::temp_dir().join(format!("protonsearch-lens-{}.html", std::process::id()));
+    let path = std::env::temp_dir().join(format!("swoop-lens-{}.html", std::process::id()));
     if std::fs::write(&path, lens_page(&base64(png))).is_err() {
         return;
     }

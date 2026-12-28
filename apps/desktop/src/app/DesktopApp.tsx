@@ -42,7 +42,7 @@ export default function DesktopApp() {
   const [section, setSection] = useState<Section>("home");
   const [navFocus, setNavFocus] = useState(0);
   // 160 ms fade/raise when the main window is shown (app start, tray "Open
-  // ProtonSearch", launcher footer). Route changes never replay it.
+  // Swoop", launcher footer). Route changes never replay it.
   const [opening, setOpening] = useState(() => !takeOnboardingCrossfade());
   const navRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const mainRef = useRef<HTMLElement>(null);
@@ -74,7 +74,7 @@ export default function DesktopApp() {
   }, []);
 
   useEffect(() => {
-    document.title = SECTION_TITLES[section] + " — ProtonSearch";
+    document.title = SECTION_TITLES[section] + " — Swoop";
     const activeIndex = NAV.findIndex((item) => item.id === section);
     if (activeIndex >= 0) setNavFocus(activeIndex);
   }, [section]);

@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Check as LCheck, ChevronLeft, ChevronRight, ChevronsDown, Pin as LPin, Plus as LPlus, Trash2, X as LX, type LucideIcon } from "lucide-react";
 
-// ProtonSearch: the original imports these from "@phosphor-icons/react". They map to the
+// Swoop: the original imports these from "@phosphor-icons/react". They map to the
 // lucide icons the app already ships; phosphor's `weight` is ignored and icons size to 1em.
 type IconProps = { weight?: string; style?: React.CSSProperties; className?: string };
 const icon = (Lucide: LucideIcon) =>
@@ -277,7 +277,7 @@ interface LayerProps {
   stubShape: string;
   onTorn: (idx: number) => void;
   onFallen: (idx: number) => void;
-  /** ProtonSearch: true while this sheet moves, so the sheet under it renders only then */
+  /** Swoop: true while this sheet moves, so the sheet under it renders only then */
   onMoving?: (moving: boolean) => void;
   children: React.ReactNode;
 }
@@ -293,7 +293,7 @@ const SheetLayer = React.forwardRef<LayerHandle, LayerProps>(function SheetLayer
   const stubPaper = React.useRef<HTMLSpanElement>(null);
   const bits = React.useRef<HTMLDivElement>(null);
   const [enterOnce] = React.useState(enter);
-  // ProtonSearch: memory. The loose copy mounts when a tear starts and unmounts when the sheet settles.
+  // Swoop: memory. The loose copy mounts when a tear starts and unmounts when the sheet settles.
   const [moving, setMoving] = React.useState(false);
 
   const live = React.useRef({ role, locked, stubShape, onTorn, onFallen, onMoving, setMoving });
@@ -1114,7 +1114,7 @@ export function TearOffCalendar({
   const [fallers, setFallers] = React.useState<number[]>([]);
   const [torn, setTorn] = React.useState(0);
   const [entering, setEntering] = React.useState<number | null>(null);
-  // ProtonSearch: memory. The sheet under the top one is covered until the top one moves.
+  // Swoop: memory. The sheet under the top one is covered until the top one moves.
   const [topMoving, setTopMoving] = React.useState(false);
   const [picked, setPicked] = React.useState(todayKey);
   const [innerNotes, setInnerNotes] = React.useState<CalendarNotes>(defaultNotes ?? {});

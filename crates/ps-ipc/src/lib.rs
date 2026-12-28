@@ -1,4 +1,4 @@
-//! ProtonSearch v2 IPC contract.
+//! Swoop v2 IPC contract.
 //!
 //! This crate is the single source of truth for messages exchanged between the
 //! Rust engine, the Tauri shell and the WebView UI (and, later, the optional
@@ -658,7 +658,7 @@ pub struct AgentSettings {
     #[serde(default)]
     pub allow_writes: bool,
     /// Working directory for Pi runs. None -> a dedicated workspace inside the
-    /// ProtonSearch data directory (never the user's whole home by default).
+    /// Swoop data directory (never the user's whole home by default).
     #[serde(default)]
     pub workspace: Option<String>,
     /// Optional Pi thinking level; None -> Pi default (env override supported).
@@ -765,6 +765,8 @@ pub enum IslandCardId {
     Bell,
     Weather,
     Proton,
+    #[serde(rename = "opensky")]
+    OpenSky,
     Notes,
     Calendar,
     /// Retired shared plugins card: still parsed so older settings load, dropped on load.
@@ -787,6 +789,7 @@ impl IslandCardId {
             IslandCardId::Calendar => "Calendar",
             IslandCardId::Plugins => "Plugins",
             IslandCardId::Proton => "Donna",
+            IslandCardId::OpenSky => "OpenSky",
         }
     }
 }
@@ -876,12 +879,16 @@ pub fn default_island_cards() -> Vec<IslandCardConfig> {
         IslandCardId::Bell,
         IslandCardId::Weather,
         IslandCardId::Proton,
+        IslandCardId::OpenSky,
         IslandCardId::Notes,
         IslandCardId::Calendar,
     ]
     .into_iter()
-    // Plugin cards that start off in a fresh install: Donna (beta) and Calendar.
-    .map(|id| IslandCardConfig { id, enabled: !matches!(id, IslandCardId::Proton | IslandCardId::Calendar) })
+    // Plugin cards that start off in a fresh install: Donna (beta), OpenSky (beta), and Calendar.
+    .map(|id| IslandCardConfig {
+        id,
+        enabled: !matches!(id, IslandCardId::Proton | IslandCardId::OpenSky | IslandCardId::Calendar),
+    })
     .collect()
 }
 
@@ -1726,7 +1733,7 @@ mod tests {
         let settings: Settings = serde_json::from_str(legacy).unwrap();
         assert_eq!(settings.launcher.primary_mode, LauncherMode::Normal);
         assert!(settings.launcher.island.enabled);
-        assert_eq!(settings.launcher.island.cards.len(), 12);
+        assert_eq!(settings.launcher.island.cards.len(), 13);
         assert_eq!(settings.launcher.island.default_card, IslandCardId::Search);
         assert!(settings.clipboard.capture_images);
         assert_eq!(settings.clipboard.retention_days, 30);

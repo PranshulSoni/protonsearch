@@ -1,6 +1,8 @@
-# ProtonSearch Plugin Store
+# Swoop Plugin Store
 
 Everything the Store serves lives in this folder on the `main` branch: the app reads `registry.json` and downloads packages from `packages/` (through raw.githubusercontent.com) on every Store visit and refresh. Plugins are never published as GitHub releases. The registry contains one approved version per plugin, and a change here reaches the Store without a desktop update.
+
+To write a plugin, start with [AUTHORING.md](AUTHORING.md). To publish it:
 
 1. Prepare a UTF-8 JSON package with the plugin manifest and a map of its main and card filenames to their text contents. Include exactly the files named by the manifest.
 
@@ -16,7 +18,7 @@ Everything the Store serves lives in this folder on the `main` branch: the app r
        "main": "main.js"
      },
      "files": {
-       "main.js": "protonsearch.onSearch(query => query === 'hello' ? [{ title: 'Hello', copy: 'Hello' }] : []);"
+       "main.js": "swoop.onSearch(query => query === 'hello' ? [{ title: 'Hello', copy: 'Hello' }] : []);"
      }
    }
    ```

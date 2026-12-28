@@ -22,6 +22,6 @@ Start-Sleep -Seconds 5
 & $measure 'launcher hidden again'
 
 # Main window: starting the exe again shows the running instance's main window.
-Start-Process explorer.exe -ArgumentList (Join-Path $env:USERPROFILE 'ProtonSearch-Release\dev\ProtonSearch.exe')
+Start-Process explorer.exe -ArgumentList (Join-Path $env:USERPROFILE 'Swoop-Release\dev\Swoop.exe')
 Start-Sleep -Seconds 6
 & $measure 'main window open'

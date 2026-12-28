@@ -123,7 +123,7 @@ export function AppearanceControls() {
       <Panel
         id="appearance-island"
         title="Dynamic Island"
-        hint="The preview shows the island over ProtonSearch as it looks now."
+        hint="The preview shows the island over Swoop as it looks now."
         actions={<SavedStamp show={savedKey === "island"} />}
       >
         <div className="ap-island-layout">
@@ -154,7 +154,7 @@ export function AppearanceControls() {
           </div>
 
           <div className="ap-stage" aria-hidden="true" data-theme-preview={appTheme}>
-            {/* The island floats over the ProtonSearch window, not over a second panel. */}
+            {/* The island floats over the Swoop window, not over a second panel. */}
             <div className="ap-app">
               <div className="ap-app-side">
                 <span className="is-active" />

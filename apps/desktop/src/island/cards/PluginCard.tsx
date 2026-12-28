@@ -19,7 +19,7 @@ export function PluginCard({ plugin }: { plugin: PluginInfo | undefined }) {
   }, [id, file]);
 
   if (!plugin || !id || !file) {
-    return <CardEmpty title="This plugin isn't running" hint="Turn it on in ProtonSearch > Plugins." />;
+    return <CardEmpty title="This plugin isn't running" hint="Turn it on in Swoop > Plugins." />;
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col p-3">

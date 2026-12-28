@@ -1,5 +1,5 @@
 // The island calendar's entries, kept on this PC (no account, nothing synced).
-// Stored in the app's WebView2 profile, which every ProtonSearch window shares; same
+// Stored in the app's WebView2 profile, which every Swoop window shares; same
 // shape as before (start/end are local ISO date-times, or YYYY-MM-DD when allDay).
 
 import type { CalendarEvent, NewCalendarEvent } from "../bridge/types";

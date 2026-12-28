@@ -56,6 +56,11 @@ pub struct Manifest {
     /// "release" or "beta", shown as a tag on the plugin's card.
     #[serde(default)]
     pub stage: Option<String>,
+    /// Logo and 16:9 photo for the plugin's card, as data:image/... URIs.
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub photo: Option<String>,
     #[serde(default)]
     pub config: Vec<ConfigField>,
     /// Other plugin id to minimum version, e.g. {"unit-converter": "1.0.0"}.
@@ -82,6 +87,9 @@ struct State {
     disabled: Vec<String>,
     #[serde(default)]
     config: BTreeMap<String, BTreeMap<String, serde_json::Value>>,
+    /// Plugins written by an AI agent, which agents may update without switching them off.
+    #[serde(default)]
+    agent_made: Vec<String>,
 }
 
 /// Built-in plugins: (manifest, files).
@@ -99,6 +107,7 @@ const BUILTIN: &[(&str, &[(&str, &str)])] = &[
     (include_str!("../plugins/notes/manifest.json"), &[]),
     (include_str!("../plugins/weather/manifest.json"), &[]),
     (include_str!("../plugins/donna/manifest.json"), &[]),
+    (include_str!("../plugins/opensky/manifest.json"), &[]),
 ];
 
 fn plugins_dir(data_dir: &Path) -> PathBuf {
@@ -148,7 +157,7 @@ fn problems(manifest: &Manifest) -> Vec<String> {
         issues.push(format!("Version \"{}\" isn't a valid version.", manifest.version));
     }
     if manifest.api_version != API_VERSION {
-        issues.push(format!("Needs plugin API {}; this ProtonSearch has API {API_VERSION}.", manifest.api_version));
+        issues.push(format!("Needs plugin API {}; this Swoop has API {API_VERSION}.", manifest.api_version));
     }
     for permission in &manifest.permissions {
         if !PERMISSIONS.contains(&permission.as_str()) {
@@ -157,6 +166,9 @@ fn problems(manifest: &Manifest) -> Vec<String> {
     }
     if manifest.main.as_deref().is_some_and(|m| !valid_file(m, ".js")) || manifest.card.as_deref().is_some_and(|c| !valid_file(c, ".html")) {
         issues.push("main must be a .js file and card a .html file in the plugin folder.".into());
+    }
+    if [&manifest.icon, &manifest.photo].into_iter().flatten().any(|art| !art.starts_with("data:image/")) {
+        issues.push("icon and photo must be data:image/... URIs.".into());
     }
     if manifest.main.is_none() && manifest.card.is_none() && manifest.native_card.is_none() {
         issues.push("The plugin provides neither main nor card.".into());
@@ -205,6 +217,8 @@ pub fn list(data_dir: &Path) -> Vec<PluginInfo> {
                             card: None,
                             native_card: None,
                             stage: None,
+                            icon: None,
+                            photo: None,
                             config: Vec::new(),
                             dependencies: BTreeMap::new(),
                         },
@@ -271,6 +285,68 @@ pub fn source(data_dir: &Path, id: &str, file: &str) -> Result<String, String> {
         return Err("The plugin file is too large.".into());
     }
     std::fs::read_to_string(path).map_err(|e| e.to_string())
+}
+
+/// A plugin's manifest and all its files, whether or not it is on. For AI agents to read.
+pub fn package(data_dir: &Path, id: &str) -> Result<(Manifest, BTreeMap<String, String>), String> {
+    let plugin = list(data_dir).into_iter().find(|p| p.manifest.id == id).ok_or("Unknown plugin.")?;
+    if let Some(issue) = problems(&plugin.manifest).into_iter().next() {
+        return Err(issue);
+    }
+    let files = if plugin.builtin {
+        BUILTIN
+            .iter()
+            .filter(|(text, _)| serde_json::from_str::<Manifest>(text).is_ok_and(|m| m.id == id))
+            .flat_map(|(_, files)| files.iter().map(|(name, body)| (name.to_string(), body.to_string())))
+            .collect()
+    } else {
+        required_files(&plugin.manifest)
+            .map(|file| {
+                let body = std::fs::read_to_string(plugins_dir(data_dir).join(id).join(file)).map_err(|e| format!("{file}: {e}"))?;
+                Ok((file.to_owned(), body))
+            })
+            .collect::<Result<_, String>>()?
+    };
+    Ok((plugin.manifest, files))
+}
+
+/// Creates or updates a plugin written by an AI agent. The user switches it on: an agent's
+/// input can carry injected instructions. Only an update to an agent's own plugin that asks
+/// for no new permission stays on.
+pub fn save_from_agent(data_dir: &Path, manifest: &Manifest, files: &BTreeMap<String, String>) -> Result<PluginInfo, String> {
+    if let Some(field) = manifest.config.iter().find(|f| !["text", "number", "boolean"].contains(&f.kind.as_str())) {
+        return Err(format!("Setting \"{}\" has type \"{}\"; use text, number or boolean.", field.key, field.kind));
+    }
+    let id = manifest.id.as_str();
+    let find = |list: Vec<PluginInfo>| list.into_iter().find(|p| p.manifest.id == id);
+    let old = find(list(data_dir));
+    if old.as_ref().is_some_and(|p| p.builtin) {
+        return Err("A built-in plugin already uses that id.".into());
+    }
+    let was_off = old.as_ref().is_some_and(|p| !p.enabled);
+    let stays_on = !was_off
+        && load_state(data_dir).agent_made.iter().any(|made| made == id)
+        && old.is_some_and(|p| manifest.permissions.iter().all(|new| p.manifest.permissions.contains(new)));
+    // Off before the new code lands, so the app never runs it unreviewed.
+    if !stays_on {
+        set_enabled(data_dir, id, false)?;
+    }
+    if let Err(error) = install_files(data_dir, manifest, files, false) {
+        if !stays_on && !was_off {
+            set_enabled(data_dir, id, true)?;
+        }
+        return Err(error);
+    }
+    let _lock = MUTATION.lock().map_err(|e| e.to_string())?;
+    let mut state = load_state(data_dir);
+    state.agent_made.push(id.to_owned());
+    save_state(data_dir, &state)?;
+    find(list(data_dir)).ok_or("The plugin wasn't saved.".into())
+}
+
+/// When the plugins folder last changed: another process (`Swoop.exe --mcp`) adds plugins too.
+pub fn folder_stamp(data_dir: &Path) -> Option<std::time::SystemTime> {
+    std::fs::metadata(plugins_dir(data_dir)).and_then(|m| m.modified()).ok()
 }
 
 /// Built-in plugins that start on in a fresh install; every other one starts off (it is
@@ -445,6 +521,12 @@ pub fn install_files(
         let _ = std::fs::remove_dir_all(&backup);
         Ok(())
     })();
+    // Whoever installs it owns it; save_from_agent marks its own again.
+    let mut state = load_state(data_dir);
+    if result.is_ok() && state.agent_made.iter().any(|made| made == &manifest.id) {
+        state.agent_made.retain(|made| made != &manifest.id);
+        save_state(data_dir, &state)?;
+    }
     if result.is_err() {
         let _ = std::fs::remove_dir_all(&staging);
     }
@@ -465,6 +547,7 @@ pub fn uninstall(data_dir: &Path, id: &str) -> Result<Vec<PluginInfo>, String> {
     let mut state = load_state(data_dir);
     state.disabled.retain(|d| d != id);
     state.config.remove(id);
+    state.agent_made.retain(|made| made != id);
     save_state(data_dir, &state)?;
     Ok(list(data_dir))
 }
@@ -472,6 +555,38 @@ pub fn uninstall(data_dir: &Path, id: &str) -> Result<Vec<PluginInfo>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_agents_plugin_waits_for_the_user_and_again_when_it_wants_more() {
+        let data = temp("agent");
+        let make = |id: &str, permissions: &str| -> Manifest {
+            serde_json::from_str(&format!(
+                r#"{{"id":"{id}","name":"X","version":"1.0.0","apiVersion":1,"main":"main.js","permissions":[{permissions}]}}"#
+            ))
+            .unwrap()
+        };
+        let files = |body: &str| BTreeMap::from([("main.js".to_string(), body.to_string())]);
+        assert!(!save_from_agent(&data, &make("mine", ""), &files("1")).unwrap().enabled);
+        set_enabled(&data, "mine", true).unwrap();
+        assert!(save_from_agent(&data, &make("mine", ""), &files("2")).unwrap().enabled);
+        assert_eq!(package(&data, "mine").unwrap().1["main.js"], "2");
+        assert!(!save_from_agent(&data, &make("mine", r#""network""#), &files("3")).unwrap().enabled);
+
+        // A plugin the user installed is switched off when an agent rewrites it, and a
+        // refused update changes nothing.
+        install_files(&data, &make("theirs", r#""network""#), &files("1"), false).unwrap();
+        assert!(save_from_agent(&data, &make("theirs", ""), &BTreeMap::new()).is_err());
+        assert!(list(&data).iter().any(|p| p.manifest.id == "theirs" && p.enabled));
+        set_enabled(&data, "theirs", false).unwrap();
+        assert!(save_from_agent(&data, &make("theirs", ""), &BTreeMap::new()).is_err());
+        assert!(list(&data).iter().any(|p| p.manifest.id == "theirs" && !p.enabled));
+        set_enabled(&data, "theirs", true).unwrap();
+        assert!(!save_from_agent(&data, &make("theirs", ""), &files("2")).unwrap().enabled);
+        assert!(save_from_agent(&data, &make("unit-converter", ""), &files("1")).is_err());
+        let linked = Manifest { icon: Some("https://example.com/a.png".into()), ..make("mine", "") };
+        assert!(save_from_agent(&data, &linked, &files("4")).unwrap_err().contains("data:image"));
+        assert!(list(&data).iter().any(|p| p.manifest.id == "unit-converter" && p.enabled));
+    }
 
     #[test]
     fn a_fresh_install_starts_with_only_the_default_plugins_on() {
@@ -485,7 +600,9 @@ mod tests {
         }
         let donna = all.iter().find(|p| p.manifest.id == "donna").expect("Donna is a built-in plugin");
         assert_eq!((donna.manifest.stage.as_deref(), donna.manifest.native_card.as_deref()), (Some("beta"), Some("proton")));
-        assert!(all.iter().filter(|p| p.builtin && p.manifest.id != "donna").all(|p| p.manifest.stage.as_deref() == Some("release")));
+        let opensky = all.iter().find(|p| p.manifest.id == "opensky").expect("OpenSky is a built-in plugin");
+        assert_eq!((opensky.manifest.stage.as_deref(), opensky.manifest.native_card.as_deref()), (Some("beta"), Some("opensky")));
+        assert!(all.iter().filter(|p| p.builtin && !matches!(p.manifest.id.as_str(), "donna" | "opensky")).all(|p| p.manifest.stage.as_deref() == Some("release")));
         // An install that already has choices is never changed.
         set_enabled(&data, "google-search", true).unwrap();
         seed_fresh_install(&data);

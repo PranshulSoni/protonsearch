@@ -173,7 +173,10 @@ describe("V9 island surface", () => {
     const surface = element.querySelector(".island-surface") as HTMLElement;
     expect(surface.style.width).toBe("520px");
     expect(surface.style.height).toBe("66px");
-    expect(surface.style.borderRadius).toBe("33px");
+    // Attached to the top edge: flat top, rounded bottom, a shoulder on each side.
+    expect(surface.style.borderTopLeftRadius).toBe("0px");
+    expect(surface.style.borderBottomLeftRadius).toBe("26px");
+    expect(element.querySelectorAll(".island-ear")).toHaveLength(2);
     expect(element.querySelectorAll(".island-dot-button").length).toBe(8);
     expect(
       element.querySelector(".island-dot-button.is-active")?.getAttribute("aria-label"),

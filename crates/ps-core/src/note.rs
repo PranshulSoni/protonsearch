@@ -1,4 +1,4 @@
-//! Notes, stored in the ProtonSearch database (index.db) next to reminders.
+//! Notes, stored in the Swoop database (index.db) next to reminders.
 use std::path::Path;
 
 use anyhow::{bail, Context};

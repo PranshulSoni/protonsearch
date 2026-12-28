@@ -1,11 +1,11 @@
 # Third-party notices
 
-ProtonSearch is MIT licensed (see LICENSE). It is built with the open-source software
+Swoop is MIT licensed (see LICENSE). It is built with the open-source software
 listed below; each keeps its own licence. Licence texts are in each package's source
 (crates.io, npmjs.com) and are reproduced on request.
 
 Regenerate this file after dependency changes (see docs in scripts/ or the release
-checklist): the lists come from `cargo tree -p protonsearch-v2 -e normal` for
+checklist): the lists come from `cargo tree -p swoop -e normal` for
 x86_64-pc-windows-msvc and the non-development packages in apps/desktop/package-lock.json.
 
 ## Runtimes and models

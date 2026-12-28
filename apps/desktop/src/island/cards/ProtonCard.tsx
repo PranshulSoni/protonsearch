@@ -405,7 +405,8 @@ export function ProtonCard({ onWidth, mini = false }: { onWidth?: (width: number
       sessionThread ??= runId;
       const { speech, actions } = parsePai(await waitForAnswer(runId, () => aliveRef.current, setStep));
       setDone(actions);
-      void runPaiActions(actions);
+      // New plugin code waits for a click on its chip.
+      void runPaiActions(actions.filter((action) => action.do !== "create_plugin"));
       setFromPai(true);
       // The reply is spoken even when an action moves the island to another card.
       if (voiceRef.current && speech) {

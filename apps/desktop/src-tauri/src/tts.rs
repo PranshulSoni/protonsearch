@@ -82,7 +82,7 @@ pub fn synthesize(data_dir: &Path, text: &str, voice: &str) -> Result<String, St
         .header("Ocp-Apim-Subscription-Key", &saved.key)
         .header("Content-Type", "application/ssml+xml")
         .header("X-Microsoft-OutputFormat", "audio-24khz-48kbitrate-mono-mp3")
-        .header("User-Agent", "ProtonSearch")
+        .header("User-Agent", "Swoop")
         .send(ssml)
         // Never surface the request: it carries the key in a header.
         .map_err(|error| match error {

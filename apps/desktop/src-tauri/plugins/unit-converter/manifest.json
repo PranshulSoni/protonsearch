@@ -2,8 +2,8 @@
   "id": "unit-converter",
   "name": "Unit Converter",
   "version": "1.0.0",
-  "description": "Converts length, weight, temperature, volume and data sizes: \"10 km to mi\", \"72 f in c\". Also adds a converter card to the island.",
-  "author": "ProtonSearch",
+  "description": "Type something like 10 km to mi.",
+  "author": "Swoop",
   "apiVersion": 1,
   "permissions": [
     "clipboard"

@@ -30,7 +30,7 @@ export function Logo({
       srcSet={`/brand/${filePrefix}-32.png 1x, /brand/${filePrefix}-64.png 2x, /brand/${filePrefix}-128.png 3x`}
       width={size}
       height={size}
-      alt="ProtonSearch"
+      alt="Swoop"
       className={className ? "logo " + className : "logo"}
       style={{
         display: "inline-block",
@@ -49,9 +49,9 @@ export function AppTileLogo({ size = 32, className }: { size?: number; className
 /** The logo mark followed by the name. */
 export function Wordmark({ size = 22 }: { size?: number }) {
   return (
-    <span className="wordmark" role="img" aria-label="ProtonSearch">
+    <span className="wordmark" role="img" aria-label="Swoop">
       <Logo size={size} className="wordmark-logo" />
-      <span className="brand-name">ProtonSearch</span>
+      <span className="brand-name">Swoop</span>
     </span>
   );
 }

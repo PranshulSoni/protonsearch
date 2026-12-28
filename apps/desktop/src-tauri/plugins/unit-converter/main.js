@@ -31,7 +31,7 @@ function convert(value, from, to) {
   return to === "c" ? celsius : to === "f" ? (celsius * 9) / 5 + 32 : celsius + 273.15;
 }
 
-protonsearch.onSearch((query) => {
+swoop.onSearch((query) => {
   const match = /^\s*(-?\d+(?:\.\d+)?)\s*([a-z°]+)\s+(?:to|in|into|=)\s+([a-z°]+)\s*$/i.exec(query);
   if (!match) return [];
   const from = unit(match[2]);
@@ -39,7 +39,7 @@ protonsearch.onSearch((query) => {
   if (!from || !to) return [];
   const result = convert(Number(match[1]), from, to);
   if (result === null || !Number.isFinite(result)) return [];
-  const decimals = Math.max(0, Math.min(10, Number(protonsearch.config.decimals ?? 4)));
+  const decimals = Math.max(0, Math.min(10, Number(swoop.config.decimals ?? 4)));
   const text = String(Number(result.toFixed(decimals)));
   return [{ title: `${text} ${to}`, subtitle: `${match[1]} ${from} = ${text} ${to} · Enter copies`, copy: text, score: 100 }];
 });

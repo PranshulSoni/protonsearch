@@ -40,6 +40,9 @@ pub use task::{
     AgentTaskState, AgentTaskStore, MAX_LOG_ENTRIES, MAX_PERSISTED_TASKS,
 };
 
+/// How to write a Swoop plugin, for the in-app agent and the MCP server.
+pub const PLUGIN_GUIDE: &str = include_str!("../../../plugin-store/AUTHORING.md");
+
 /// Agent protocol version spoken by the sidecar (frozen ps-ipc version).
 pub const PROTOCOL_VERSION: u32 = ps_ipc::PROTOCOL_VERSION;
 

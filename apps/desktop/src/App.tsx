@@ -82,7 +82,7 @@ function BootScreen() {
   return (
     <div className="boot-screen" role="status" aria-live="polite">
       <Logo size={34} />
-      <span>Starting ProtonSearch…</span>
+      <span>Starting Swoop…</span>
     </div>
   );
 }
@@ -102,10 +102,10 @@ function FatalScreen({ message, onRetry }: { message: string; onRetry: () => voi
   return (
     <div className="boot-screen boot-screen-error" role="alert">
       <Logo size={34} />
-      <strong>ProtonSearch couldn't start</strong>
+      <strong>Swoop couldn't start</strong>
       <span className="boot-detail">
         Your files and settings on this PC were not touched. Try again — if it keeps happening, open
-        ProtonSearch's data folder and check that it is writable.
+        Swoop's data folder and check that it is writable.
       </span>
       <details className="boot-details">
         <summary>Technical details</summary>

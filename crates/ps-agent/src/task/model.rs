@@ -29,7 +29,8 @@ pub const MAX_LOG_CHARS: usize = 300;
 /// Stored error message length.
 pub const MAX_ERROR_CHARS: usize = 400;
 /// Final answers shown in the island chat (persisted with the task).
-pub const MAX_ANSWER_CHARS: usize = 16_000;
+/// Room for the source of a plugin an agent wrote (@pai create_plugin).
+pub const MAX_ANSWER_CHARS: usize = 64_000;
 
 /// Launch parameters for a new task, independent of the runtime client. The DTO
 /// itself (AgentTask) is in ps-ipc; this is host-side launch policy and stays in

@@ -106,7 +106,7 @@ fn get(url: &str, limit: u64) -> Result<Vec<u8>, String> {
 fn parse_registry(bytes: &[u8]) -> Result<Registry, String> {
     let registry: Registry = serde_json::from_slice(bytes).map_err(|_| "The plugin catalog is invalid.")?;
     if registry.schema_version != 1 {
-        return Err("This catalog requires a newer version of ProtonSearch.".into());
+        return Err("This catalog requires a newer version of Swoop.".into());
     }
     let mut ids = BTreeSet::new();
     for release in &registry.plugins {
@@ -142,7 +142,7 @@ pub fn list(data_dir: &Path) -> Result<Vec<Listing>, String> {
                 plugins::version(current) < plugins::version(&release.manifest.version)
             });
             let issue = if installed.is_some_and(|plugin| plugin.builtin) {
-                Some("Already included with ProtonSearch.".into())
+                Some("Already included with Swoop.".into())
             } else {
                 release.url().err()
             };
@@ -176,7 +176,7 @@ pub fn install(data_dir: &Path, id: &str, approval: &str) -> Result<Vec<PluginIn
 mod tests {
     use super::*;
 
-    /// Live end-to-end check against GitHub: cargo test -p protonsearch-v2 live_store -- --ignored
+    /// Live end-to-end check against GitHub: cargo test -p swoop live_store -- --ignored
     /// Installs a local 0.9.0 Color Converter, sees the store offer 1.0.0, updates to it
     /// (download, SHA-256, manifest check) and confirms it is registered and runnable.
     #[test]

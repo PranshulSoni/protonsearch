@@ -301,6 +301,7 @@ export type IslandCardId =
   | "notes"
   | "calendar"
   | "proton"
+  | "opensky"
   /** A card plugin's own island card. */
   | `plugin:${string}`;
 
@@ -337,6 +338,9 @@ export interface PluginManifest {
   nativeCard?: string | null;
   /** "release" or "beta", shown as a tag. */
   stage?: "release" | "beta" | null;
+  /** Logo and 16:9 photo as data:image/... URIs. */
+  icon?: string | null;
+  photo?: string | null;
   config: { key: string; label: string; type: "text" | "number" | "boolean"; default: unknown }[];
   dependencies: Record<string, string>;
 }
@@ -359,7 +363,7 @@ export interface PluginInfo {
   config: Record<string, unknown>;
 }
 
-/** A newer stable ProtonSearch release (see src-tauri/src/updater.rs). */
+/** A newer stable Swoop release (see src-tauri/src/updater.rs). */
 export interface AvailableUpdate {
   version: string;
   title: string;
@@ -759,7 +763,7 @@ export interface AppInfo {
   dataSchema: number;
   platform: string;
   arch: string;
-  /** True only when the shell runs with PROTONSEARCH_PERF_HOOKS=1. */
+  /** True only when the shell runs with SWOOP_PERF_HOOKS=1. */
   perfHooks?: boolean;
   /** Hardware class from cores and RAM; "low" defaults Motion to reduced. */
   deviceTier?: "low" | "mid" | "high";
@@ -836,4 +840,94 @@ export interface PiInstallPlan {
   destination: string;
   sourceUrl: string;
   dependenciesSizeKnown: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// OpenSky — native Windows computer-use harness
+// ---------------------------------------------------------------------------
+
+export type OpenSkyMode = "control" | "guide";
+export type MouseSpeed = "deliberate" | "normal" | "fastest";
+export type OpenSkyState = "idle" | "observing" | "acting" | "paused_human" | "confirming" | "error";
+
+export interface OpenSkyConfig {
+  endpoint?: string;
+  apiKey?: string;
+  model?: string;
+  mode?: OpenSkyMode;
+  mouseSpeed?: MouseSpeed;
+  maxSteps?: number;
+  confirmSensitive?: boolean;
+  maxFrameWidth?: number;
+  useUia?: boolean;
+}
+
+export interface OverlayAnnotation {
+  kind: "circle" | "box" | "label" | "reticle";
+  x: number;
+  y: number;
+  width?: number;
+  height?: number;
+  label?: string;
+  color?: string;
+}
+
+export interface UiElement {
+  id: number;
+  name: string;
+  role: string;
+  bounds: [number, number, number, number];
+  enabled: boolean;
+  focused: boolean;
+}
+
+export interface ScreenFrame {
+  originX: number;
+  originY: number;
+  screenWidth: number;
+  screenHeight: number;
+  frameWidth: number;
+  frameHeight: number;
+  capturedAtMs: number;
+  frameHash: number;
+  jpegBase64?: string;
+}
+
+export interface DesktopSnapshot {
+  foregroundTitle: string;
+  frame: ScreenFrame;
+  elements: UiElement[];
+  captureMs: number;
+  uiaMs: number;
+}
+
+export interface PendingConfirmation {
+  id: string;
+  reason: string;
+  action: Record<string, unknown>;
+}
+
+export interface OpenSkyStep {
+  step: number;
+  timestampMs: number;
+  summary: string;
+  kind: string;
+}
+
+export interface OpenSkyStatus {
+  state: OpenSkyState;
+  mode: OpenSkyMode;
+  goal: string;
+  stepCount: number;
+  lastMessage: string;
+  error: string | null;
+  pendingConfirmation: PendingConfirmation | null;
+  annotations: OverlayAnnotation[];
+  steps: OpenSkyStep[];
+  hooksActive: boolean;
+  overlayActive: boolean;
+}
+
+export interface OpenSkyEvent {
+  status: OpenSkyStatus;
 }

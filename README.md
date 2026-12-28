@@ -1,8 +1,8 @@
 <p align="center">
-  <img src="assets/brand/logo.png" alt="ProtonSearch logo" width="128" />
+  <img src="assets/brand/logo.png" alt="Swoop logo" width="128" />
 </p>
 
-<h1 align="center">ProtonSearch</h1>
+<h1 align="center">Swoop</h1>
 
 <p align="center">
   <strong>Find it. Act on it.</strong><br />
@@ -16,17 +16,17 @@
 </p>
 
 <p align="center">
-  <img src="assets/brand/banner.png" alt="ProtonSearch: Find it. Act on it. Open-source Windows launcher." />
+  <img src="assets/brand/banner.png" alt="Swoop: Find it. Act on it. Open-source Windows launcher." />
 </p>
 
 <p align="center">
-  <a href="assets/brand/launch-2.0/video/ProtonSearch-promo-16x9.mp4"><img src="assets/brand/launch-2.0/video/preview.gif" alt="ProtonSearch in action: search, OCR, agents and plugins" width="760" /></a><br />
+  <a href="assets/brand/launch-2.0/video/ProtonSearch-promo-16x9.mp4"><img src="assets/brand/launch-2.0/video/preview.gif" alt="Swoop in action: search, OCR, agents and plugins" width="760" /></a><br />
   <sub>Click for the full 30-second video with sound</sub>
 </p>
 
 <p align="center">
   <a href="#install"><strong>Install</strong></a> ·
-  <a href="#why-protonsearch">Why ProtonSearch</a> ·
+  <a href="#why-swoop">Why Swoop</a> ·
   <a href="#features">Features</a> ·
   <a href="#speed">Speed</a> ·
   <a href="#how-to-use-it">How to use it</a> ·
@@ -35,9 +35,9 @@
 
 ---
 
-## What is ProtonSearch?
+## What is Swoop?
 
-ProtonSearch is a launcher. Press **`Alt + Space`** from anywhere in Windows and a small island drops from the top of your screen. Type what you remember and press **`Enter`**.
+Swoop is a launcher. Press **`Alt + Space`** from anywhere in Windows and a small island drops from the top of your screen. Type what you remember and press **`Enter`**.
 
 - A file you saved last month, by part of its name.
 - A PDF, by a sentence inside it.
@@ -46,11 +46,11 @@ ProtonSearch is a launcher. Press **`Alt + Space`** from anywhere in Windows and
 
 The same island also holds your clipboard history, music controls, notes, reminders, weather, Git activity and AI agents that work on longer tasks for you. One shortcut, one place, everything on your own PC.
 
-## Why ProtonSearch
+## Why Swoop
 
-Most tools on Windows do one of these things. ProtonSearch does all of them, in one shortcut, and stays fast.
+Most tools on Windows do one of these things. Swoop does all of them, in one shortcut, and stays fast.
 
-| | **ProtonSearch** | Everything (voidtools) | Windows Search | PowerToys Run / Command Palette | Flow Launcher | Kensaku |
+| | **Swoop** | Everything (voidtools) | Windows Search | PowerToys Run / Command Palette | Flow Launcher | Kensaku |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
 | File and folder names | **Yes** | Yes | Yes | Yes (via Windows Search) | Yes (via plugins) | Yes |
 | Text inside documents (PDF, Office, code) | **Yes, indexed** | Slow scan, not indexed | Yes | Via Windows Search | Via plugins | Yes |
@@ -63,13 +63,13 @@ Most tools on Windows do one of these things. ProtonSearch does all of them, in 
 | No account, no telemetry | **Yes** | Yes | No | Optional | Yes | Yes |
 | Open source | **Yes (MIT)** | No | No | Yes | Yes | Yes |
 
-Everything is the classic for instant file names, but it only knows names. Windows Search reads documents, but it is slow to answer and cannot read screenshots. Launchers like PowerToys Run and Flow Launcher are fast to open but hand searching off to one of those two. ProtonSearch has its own engine for names, content and OCR, and puts it behind a launcher with the tools you use every day.
+Everything is the classic for instant file names, but it only knows names. Windows Search reads documents, but it is slow to answer and cannot read screenshots. Launchers like PowerToys Run and Flow Launcher are fast to open but hand searching off to one of those two. Swoop has its own engine for names, content and OCR, and puts it behind a launcher with the tools you use every day.
 
 ## Features
 
 ### Search everything
 
-<p align="center"><img src="assets/brand/readme/search.png" alt="ProtonSearch searching files, folders and apps" width="720" /></p>
+<p align="center"><img src="assets/brand/readme/search.png" alt="Swoop searching files, folders and apps" width="720" /></p>
 
 - **Files, folders and apps by name.** Typos, partial words and out-of-order words still find the right file. Results are grouped (apps, folders, files, code, documents) and ranked by how often and how recently you use them.
 - **Text inside documents.** PDF, Word, Excel, PowerPoint, Markdown, plain text and source code are indexed, so a sentence you remember is enough.
@@ -80,7 +80,7 @@ Everything is the classic for instant file names, but it only knows names. Windo
 
 ### The Dynamic Island
 
-<p align="center"><img src="assets/brand/readme/liquid-glass.png" alt="The ProtonSearch Dynamic Island in liquid glass" width="720" /></p>
+<p align="center"><img src="assets/brand/readme/liquid-glass.png" alt="The Swoop Dynamic Island in liquid glass" width="720" /></p>
 
 The island sits at the top of your screen and gets out of the way when you are done. Scroll or swipe through its cards:
 
@@ -95,13 +95,13 @@ Choose **liquid glass** (the island blurs and tints what is behind it, and you s
 
 ### AI agents
 
-<p align="center"><img src="assets/brand/readme/agents.png" alt="An AI agent working on a task in ProtonSearch" width="720" /></p>
+<p align="center"><img src="assets/brand/readme/agents.png" alt="An AI agent working on a task in Swoop" width="720" /></p>
 
 Agents take on longer tasks while you keep working: sort a messy Downloads folder, summarise a set of documents, research a topic, draft a reply, find every file related to a project. Each task shows its progress live in the island, keeps a history you can go back to, and can be stopped at any time.
 
 - **Your provider, your key.** OpenAI, Anthropic, OpenRouter or any OpenAI-compatible endpoint, including local models. Your key stays on your PC, and a remote endpoint must use HTTPS.
 - **You stay in control.** Every step an agent takes (each file it reads, each command it runs) shows up live, and you can stop it at any time. Actions it suggests that change your settings or start another agent wait for your click.
-- **Powered by [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)**, an open-source agent runtime. ProtonSearch can install it for you after showing you exactly what it will install.
+- **Powered by [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)**, an open-source agent runtime. Swoop can install it for you after showing you exactly what it will install.
 - Agents are optional and never run unless you start one.
 
 ### Donna (Beta)
@@ -110,9 +110,9 @@ Donna is a voice assistant that lives in the island. Ask by voice or by typing: 
 
 ### Plugins
 
-<p align="center"><img src="assets/brand/readme/plugins.png" alt="The ProtonSearch Plugins page" width="720" /></p>
+<p align="center"><img src="assets/brand/readme/plugins.png" alt="The Swoop Plugins page" width="720" /></p>
 
-ProtonSearch is built to grow. Every plugin can be turned on or off, and its settings live inside its own card.
+Swoop is built to grow. Every plugin can be turned on or off, and its settings live inside its own card.
 
 | Plugin | What it does |
 |---|---|
@@ -124,13 +124,24 @@ ProtonSearch is built to grow. Every plugin can be turned on or off, and its set
 | **Google Lens** | Select part of your screen and search it as an image. |
 | **Donna** (Beta) | The voice assistant described above. |
 
+#### Let an AI agent build your plugin
+
+- **In Swoop:** start an agent and describe what you want, such as "make a plugin that flips a coin". When it finishes, click **Add plugin**.
+- **In Claude Code, Codex, Cursor or any MCP client:** Swoop has a built-in MCP server. **Plugins > Copy MCP command** gives you the line for Claude Code. In other clients, add a stdio server that runs `Swoop.exe` with the argument `--mcp`:
+
+```json
+{ "mcpServers": { "swoop": { "command": "C:\\path\\to\\Swoop.exe", "args": ["--mcp"] } } }
+```
+
+New plugins arrive switched off. Check the permissions in **Plugins**, then turn them on. After that, your agent's updates load within a few seconds; one that asks for a new permission switches the plugin off again until you approve it.
+
 More plugins arrive through the built-in **Plugin Store**. Every package is checked against its published SHA-256 before it installs, and plugins only get the permissions they declare.
 
 ## Speed
 
-ProtonSearch has its own search engine, written in Rust, and it is built for speed first.
+Swoop has its own search engine, written in Rust, and it is built for speed first.
 
-| | **ProtonSearch** (measured) | Kensaku (published) |
+| | **Swoop** (measured) | Kensaku (published) |
 |---|---|---|
 | File name search, 100,000 files | **0.42 ms** average, p99 about 1.5 ms | 3.1 to 18 ms average |
 | File name search, 1,000,000 files | **2.5 ms** average, 7.2 ms p95 | not published |
@@ -140,7 +151,7 @@ ProtonSearch has its own search engine, written in Rust, and it is built for spe
 
 That means results update on every keystroke, even with a million files, and a whole drive of screenshots becomes searchable in minutes.
 
-ProtonSearch numbers come from our open benchmark harness (`crates/ps-bench`) on an AMD Ryzen AI 9 laptop with synthetic corpora of 100,000 and 1,000,000 files; the full method and raw results are in [docs/performance](docs/performance/BENCHMARKS.md). Kensaku's numbers are the ones it publishes for Windows. They come from different machines, so treat the comparison as a guide, not a lab test. Everything and Windows Search do not offer a scriptable interface we could measure the same way, so they are compared on features above, not on milliseconds.
+Swoop numbers come from our open benchmark harness (`crates/ps-bench`) on an AMD Ryzen AI 9 laptop with synthetic corpora of 100,000 and 1,000,000 files; the full method and raw results are in [docs/performance](docs/performance/BENCHMARKS.md). Kensaku's numbers are the ones it publishes for Windows. They come from different machines, so treat the comparison as a guide, not a lab test. Everything and Windows Search do not offer a scriptable interface we could measure the same way, so they are compared on features above, not on milliseconds.
 
 ## Install
 
@@ -161,7 +172,7 @@ Downloads the latest installer from GitHub, checks it against the release's `SHA
 ### Download
 
 1. Go to the [latest release](https://github.com/PranshulSoni/protonsearch/releases/latest).
-2. Download **`ProtonSearch_x.y.z_x64-setup.exe`** and run it. Windows may ask for permission to install.
+2. Download **`Swoop_x.y.z_x64-setup.exe`** and run it. Windows may ask for permission to install.
 3. Press **`Alt + Space`**.
 
 > **"Windows protected your PC"?** The installer is not code-signed yet, so SmartScreen may warn you. Click **More info**, then **Run anyway**, or use the command above. Every release lists the installer's SHA-256 checksum so you can check the file is the real one.
@@ -179,7 +190,7 @@ Works once Microsoft approves the package ([microsoft/winget-pkgs#497721](https:
 - Windows 10 or Windows 11, 64-bit.
 - Microsoft Edge WebView2. It is part of Windows 11; on Windows 10 the installer adds it if it is missing.
 
-Coming from ProtonSearch 1.x? Your settings and index are brought over on first run, and your old data is left untouched.
+Coming from ProtonSearch? Your settings and index are brought over on first run, and your old data is left untouched.
 
 ## How to use it
 
@@ -200,10 +211,10 @@ Coming from ProtonSearch 1.x? Your settings and index are brought over on first 
 
 ## Privacy
 
-ProtonSearch is local-first.
+Swoop is local-first.
 
 - Your index, clipboard history, notes, reminders and browser history are stored only on your PC, in `%APPDATA%\protonsearch\v2`.
-- There is **no account and no telemetry**. ProtonSearch does not collect anything about you or how you use it.
+- There is **no account and no telemetry**. Swoop does not collect anything about you or how you use it.
 - OCR and document reading run on your PC. Your files are never uploaded.
 - Features that need the internet only connect when you use them: agents and Donna (to the AI provider you chose), Google Search and Lens, weather, update checks and the Plugin Store.
 
@@ -211,16 +222,16 @@ ProtonSearch is local-first.
 
 ## Updates
 
-When a new version is out, ProtonSearch tells you in the island. Updates come only from official releases on this page and are verified before they install. You can also check in **Settings → General → Updates**. See [CHANGELOG.md](CHANGELOG.md) for what changed.
+When a new version is out, Swoop tells you in the island. Updates come only from official releases on this page and are verified before they install. You can also check in **Settings → General → Updates**. See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
 ## Help and feedback
 
 - Found a bug or have an idea? [Open an issue](https://github.com/PranshulSoni/protonsearch/issues).
-- Like ProtonSearch? Star the repository; it helps more people find it.
+- Like Swoop? Star the repository; it helps more people find it.
 
 ## For developers
 
-ProtonSearch is built with Tauri 2, React and Rust. To build from source you need Rust (MSVC toolchain) and Node.js:
+Swoop is built with Tauri 2, React and Rust. To build from source you need Rust (MSVC toolchain) and Node.js:
 
 ```powershell
 cd apps/desktop
@@ -228,7 +239,7 @@ npm install
 npm run tauri build -- --no-bundle
 ```
 
-Run the tests with `cargo test --workspace` and, in `apps/desktop`, `npm test`. Build and packaging notes are in [docs/release/BUILD.md](docs/release/BUILD.md). Want to write a plugin? Start with the examples in `plugin-store/plugins`.
+Run the tests with `cargo test --workspace` and, in `apps/desktop`, `npm test`. Build and packaging notes are in [docs/release/BUILD.md](docs/release/BUILD.md). Want to write a plugin? Read [plugin-store/AUTHORING.md](plugin-store/AUTHORING.md).
 
 ## License
 

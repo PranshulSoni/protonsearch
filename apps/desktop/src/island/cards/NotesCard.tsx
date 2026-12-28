@@ -12,7 +12,7 @@ import { CardEmpty, CardHeader } from "./CardChrome";
  * Notes card. The list page shows your notes and a liquid glass "New note" button; a note
  * opens on one Apple Notes-style page: header (back, pin, delete), a large title line,
  * normal body text, and a footer with the save state. Edits save as you type. Notes live
- * in the ProtonSearch database (index.db), so they survive restarts.
+ * in the Swoop database (index.db), so they survive restarts.
  */
 
 const ICON_BUTTON =

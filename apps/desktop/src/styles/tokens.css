@@ -1,4 +1,4 @@
-/* ProtonSearch v2 design tokens — v1.0, landed from docs/design/DESIGN_SYSTEM.md.
+/* Swoop v2 design tokens — v1.0, landed from docs/design/DESIGN_SYSTEM.md.
    Contract owner: L0 (Lead). Values are normative; components must not hard-code
    colour/size literals. Legacy alias names (--ink, --panel, ...) are kept so view
    CSS written against the scaffold continues to work; new code should prefer --ps-*. */

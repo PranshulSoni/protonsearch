@@ -27,7 +27,8 @@ export function parsePai(text: string): { speech: string; actions: PaiAction[] }
         const action = JSON.parse(json) as PaiAction;
         if (action && typeof action.do === "string") actions.push(action);
       } catch {
-        // A malformed line is dropped, never shown as text.
+        // A malformed line is dropped, never shown as text. A lost plugin is worth a word.
+        if (json.includes('"create_plugin"')) return "The plugin's code arrived broken. Ask again to retry.";
       }
       return "";
     })
@@ -85,6 +86,8 @@ export function describePai(action: PaiAction): string {
       return "Launcher" + (action.query ? ": “" + v("query") + "”" : "");
     case "plugin":
       return "Plugin: " + v("command");
+    case "create_plugin":
+      return "Add plugin: " + String((action.manifest as { name?: unknown } | undefined)?.name ?? "");
     default:
       return action.do;
   }
@@ -246,6 +249,10 @@ export async function runPaiAction(action: PaiAction): Promise<void> {
       if (id.startsWith("plugin-run:")) await openWithPlugins({ type: "run_workflow", id });
       return;
     }
+    case "create_plugin":
+      // Saved switched off; the Plugins page is where the user reviews it and turns it on.
+      await api.pluginCreate(action.manifest, action.files);
+      return runPaiAction({ do: "app", page: "plugins" });
     case "launcher": {
       await api.showLauncher();
       const query = String(action.query ?? "").trim();

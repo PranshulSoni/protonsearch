@@ -1,8 +1,8 @@
 //! Icon/app-index probe: bounded evidence tool for real application icons.
 //!
-//! Run with PROTONSEARCH_DATA_DIR set (portable/E2E mode) to prove the icon
+//! Run with SWOOP_DATA_DIR set (portable/E2E mode) to prove the icon
 //! cache is written under the override instead of %APPDATA%:
-//!   $env:PROTONSEARCH_DATA_DIR = "target/ps-icon-probe-data"
+//!   $env:SWOOP_DATA_DIR = "target/ps-icon-probe-data"
 //!   cargo run -p ps-sources --example icon_probe
 //!
 //! Reports counts (apps, icons, classic vs packaged), duplicate display names,
@@ -20,8 +20,8 @@ fn normalize_name(name: &str) -> String {
 
 fn main() {
     println!(
-        "PROTONSEARCH_DATA_DIR={:?}",
-        std::env::var_os("PROTONSEARCH_DATA_DIR")
+        "SWOOP_DATA_DIR={:?}",
+        std::env::var_os("SWOOP_DATA_DIR")
     );
     let cache = ps_sources::default_icon_cache_dir();
     println!("resolved icon cache dir: {}", cache.display());

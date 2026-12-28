@@ -5,9 +5,9 @@ use std::path::PathBuf;
 
 pub fn app_data_dir() -> PathBuf {
     // Portable/testing override: all v2 data lives under this directory when
-    // PROTONSEARCH_DATA_DIR is set (also used by the E2E harness and portable
+    // SWOOP_DATA_DIR is set (also used by the E2E harness and portable
     // installs). Default is the per-user Roaming profile.
-    if let Some(dir) = std::env::var_os("PROTONSEARCH_DATA_DIR") {
+    if let Some(dir) = std::env::var_os("SWOOP_DATA_DIR").or_else(|| std::env::var_os("PROTONSEARCH_DATA_DIR")) {
         if !dir.is_empty() {
             return PathBuf::from(dir);
         }

@@ -2,8 +2,8 @@
   "id": "google-lens",
   "name": "Google Lens",
   "version": "1.0.0",
-  "description": "\"lens <image link>\" searches an image online with Google Lens. \"lens\" alone lets you select part of the screen to search.",
-  "author": "ProtonSearch",
+  "description": "Search with a picture. Type lens to start.",
+  "author": "Swoop",
   "apiVersion": 1,
   "main": "main.js",
   "stage": "release"

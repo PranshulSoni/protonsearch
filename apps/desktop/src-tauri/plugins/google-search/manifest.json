@@ -2,8 +2,8 @@
   "id": "google-search",
   "name": "Google Search",
   "version": "1.0.0",
-  "description": "Type the prefix and a question to search Google, e.g. \"g rust lifetimes\".",
-  "author": "ProtonSearch",
+  "description": "Type g, then your question.",
+  "author": "Swoop",
   "apiVersion": 1,
   "main": "main.js",
   "config": [

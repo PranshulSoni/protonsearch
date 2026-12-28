@@ -84,7 +84,7 @@ let settings: Settings = {
         { id: "bell", enabled: true },
         // ?allcards=1 adds the newer cards for visual QA (tests expect the eight above).
         ...(params.get("allcards") === "1"
-          ? [{ id: "weather" as const, enabled: true }, { id: "proton" as const, enabled: true }, { id: "notes" as const, enabled: true }]
+          ? [{ id: "weather" as const, enabled: true }, { id: "proton" as const, enabled: true }, { id: "notes" as const, enabled: true }, { id: "calendar" as const, enabled: true }, { id: "opensky" as const, enabled: true }]
           : []),
       ],
       defaultCard: "search",
@@ -134,24 +134,24 @@ const sample: SearchResult[] = [
     id: "file:search-md",
     kind: "document",
     title: "search-architecture.md",
-    subtitle: "Projects / ProtonSearch / docs",
-    path: USER + "\\Documents\\Projects\\protonsearch\\docs\\search-architecture.md",
+    subtitle: "Projects / Swoop / docs",
+    path: USER + "\\Documents\\Projects\\swoop\\docs\\search-architecture.md",
     icon: { type: "file_type", ext: "md" },
     score: 88,
     matchRanges: [{ start: 0, end: 12 }],
     meta: { label: "Today" },
-    action: { type: "open_path", path: USER + "\\Documents\\Projects\\protonsearch\\docs\\search-architecture.md" },
+    action: { type: "open_path", path: USER + "\\Documents\\Projects\\swoop\\docs\\search-architecture.md" },
   },
   {
     id: "folder:architecture",
     kind: "folder",
     title: "Architecture",
-    subtitle: "Projects / ProtonSearch",
-    path: USER + "\\Documents\\Projects\\protonsearch\\docs\\architecture",
+    subtitle: "Projects / Swoop",
+    path: USER + "\\Documents\\Projects\\swoop\\docs\\architecture",
     icon: { type: "file_type", ext: "folder" },
     score: 74,
     meta: { itemCount: 24 },
-    action: { type: "open_path", path: USER + "\\Documents\\Projects\\protonsearch\\docs\\architecture" },
+    action: { type: "open_path", path: USER + "\\Documents\\Projects\\swoop\\docs\\architecture" },
   },
   {
     id: "file:rank-pdf",
@@ -198,8 +198,8 @@ const sample: SearchResult[] = [
     id: "content:search-arch-42",
     kind: "content_match",
     title: "search-architecture.md",
-    subtitle: "docs / ProtonSearch",
-    path: USER + "\\Documents\\Projects\\protonsearch\\docs\\search-architecture.md",
+    subtitle: "docs / Swoop",
+    path: USER + "\\Documents\\Projects\\swoop\\docs\\search-architecture.md",
     icon: { type: "file_type", ext: "md" },
     score: 30,
     matchRanges: [{ start: 0, end: 12 }],
@@ -210,7 +210,7 @@ const sample: SearchResult[] = [
     },
     action: {
       type: "open_path",
-      path: USER + "\\Documents\\Projects\\protonsearch\\docs\\search-architecture.md",
+      path: USER + "\\Documents\\Projects\\swoop\\docs\\search-architecture.md",
       line: 42,
     },
   },
@@ -225,7 +225,7 @@ const sample: SearchResult[] = [
     matchRanges: [{ start: 7, end: 19 }],
     meta: {
       label: "Text in screenshot",
-      snippet: "ProtonSearch architecture diagram with high performance local-first indexing and OCR pipeline.",
+      snippet: "Swoop architecture diagram with high performance local-first indexing and OCR pipeline.",
     },
     action: {
       type: "open_path",
@@ -558,9 +558,9 @@ export const mockBridge = {
       notificationItems: [
         {
           id: "1",
-          title: "ProtonSearch is ready",
+          title: "Swoop is ready",
           body: "Your index is warm. Press Alt+Space to search.",
-          source: "ProtonSearch",
+          source: "Swoop",
           createdAt: Date.now(),
           read: false,
         },
@@ -601,6 +601,12 @@ export const mockBridge = {
   async pluginInstall(_folder: string): Promise<import("./types").PluginInfo[]> {
     throw new Error("Installing plugins needs the desktop app.");
   },
+  async pluginCreate(_manifest: unknown, _files: unknown): Promise<import("./types").PluginInfo[]> {
+    throw new Error("Installing plugins needs the desktop app.");
+  },
+  async pluginMcpCommand() {
+    return 'claude mcp add --scope user swoop -- "Swoop.exe" --mcp';
+  },
   async pluginStoreList(): Promise<import("./types").PluginStoreListing[]> {
     throw new Error("The online Plugin Store is available in the desktop app.");
   },
@@ -639,7 +645,7 @@ export const mockBridge = {
     return {
       resultId,
       title: "architecture notes.md",
-      subtitle: "Projects / ProtonSearch / docs",
+      subtitle: "Projects / Swoop / docs",
       format: "markdown",
       text: "# Architecture notes\n\nThe search pipeline uses a compact filename arena plus FTS5 content search.",
       snippet: "The search pipeline uses a compact filename arena plus FTS5 content search.",
@@ -732,6 +738,87 @@ export const mockBridge = {
     return "Pranshul";
   },
   async appInfo(): Promise<AppInfo> {
-    return { name: "ProtonSearch", version: "2.0.0", protocol: 1, dataSchema: 1, platform: "windows", arch: "x86_64", perfHooks: false };
+    return { name: "Swoop", version: "2.0.0", protocol: 1, dataSchema: 1, platform: "windows", arch: "x86_64", perfHooks: false };
+  },
+  async openskyStatus(): Promise<import("./types").OpenSkyStatus> {
+    return {
+      state: "idle",
+      mode: "control",
+      goal: "",
+      stepCount: 0,
+      lastMessage: "Ready. Type a task or switch to Guide mode to annotate your screen.",
+      error: null,
+      pendingConfirmation: null,
+      annotations: [],
+      steps: [],
+      hooksActive: false,
+      overlayActive: false,
+    };
+  },
+  async openskyStart(goal: string, config?: import("./types").OpenSkyConfig): Promise<import("./types").OpenSkyStatus> {
+    return {
+      state: "idle",
+      mode: config?.mode ?? "control",
+      goal,
+      stepCount: 1,
+      lastMessage: "Browser preview: OpenSky native Windows harness runs in the desktop app.",
+      error: null,
+      pendingConfirmation: null,
+      annotations: [],
+      steps: [{ step: 1, timestampMs: Date.now(), summary: `Preview task: ${goal}`, kind: "action" }],
+      hooksActive: false,
+      overlayActive: false,
+    };
+  },
+  async openskySteer(instruction: string): Promise<import("./types").OpenSkyStatus> {
+    return {
+      state: "idle",
+      mode: "control",
+      goal: "",
+      stepCount: 0,
+      lastMessage: `Steered: ${instruction}`,
+      error: null,
+      pendingConfirmation: null,
+      annotations: [],
+      steps: [],
+      hooksActive: false,
+      overlayActive: false,
+    };
+  },
+  async openskyResume(): Promise<import("./types").OpenSkyStatus> {
+    return this.openskyStatus();
+  },
+  async openskyStop(): Promise<import("./types").OpenSkyStatus> {
+    return this.openskyStatus();
+  },
+  async openskyApprove(): Promise<import("./types").OpenSkyStatus> {
+    return this.openskyStatus();
+  },
+  async openskyAnnotate(annotations: import("./types").OverlayAnnotation[]): Promise<import("./types").OpenSkyStatus> {
+    const base = await this.openskyStatus();
+    return { ...base, annotations, overlayActive: annotations.length > 0 };
+  },
+  async openskyClearOverlay(): Promise<import("./types").OpenSkyStatus> {
+    return this.openskyStatus();
+  },
+  async openskySnapshot(): Promise<import("./types").DesktopSnapshot> {
+    return {
+      foregroundTitle: "Swoop Preview",
+      frame: {
+        originX: 0,
+        originY: 0,
+        screenWidth: 1920,
+        screenHeight: 1080,
+        frameWidth: 1280,
+        frameHeight: 720,
+        capturedAtMs: Date.now(),
+        frameHash: 0,
+      },
+      elements: [
+        { id: 1, name: "Search", role: "Edit", bounds: [400, 40, 480, 42], enabled: true, focused: true },
+      ],
+      captureMs: 6,
+      uiaMs: 4,
+    };
   },
 };

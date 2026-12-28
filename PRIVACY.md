@@ -1,15 +1,15 @@
-# ProtonSearch privacy policy
+# Swoop privacy policy
 
-_Applies to ProtonSearch 2.0 for Windows. Last updated: 4 December 2026._
+_Applies to Swoop 2.0 for Windows. Last updated: 4 December 2026._
 
-ProtonSearch indexes and searches your PC on your PC. Your files, file names, search text,
+Swoop indexes and searches your PC on your PC. Your files, file names, search text,
 clipboard, browser history, notes and reminders are stored only in your user folder and are
 never sent to us. Nothing is sent anywhere unless you turn on a feature that needs the
 internet; each one is listed below with exactly what it sends and to whom.
 
 ## What stays on your PC
 
-Everything ProtonSearch keeps is in `%APPDATA%\protonsearch\v2`:
+Everything Swoop keeps is in `%APPDATA%\protonsearch\v2`:
 
 - the search index (file names, paths, and text read from documents and images by OCR),
 - settings, notes, reminders, recent activity and per-session clipboard history,
@@ -18,7 +18,7 @@ Everything ProtonSearch keeps is in `%APPDATA%\protonsearch\v2`:
 The island calendar's entries are kept in the app's own browser profile on your PC
 (`%LOCALAPPDATA%\com.protonssearch.v2`).
 
-Uninstalling ProtonSearch removes the app. To remove your data too, delete that folder.
+Uninstalling Swoop removes the app. To remove your data too, delete that folder.
 
 ## Features that use the internet (all optional)
 
@@ -40,7 +40,7 @@ These services handle data under their own privacy policies.
 
 ## What we never do
 
-- No telemetry, analytics or usage statistics: ProtonSearch does not collect data about how you use it.
+- No telemetry, analytics or usage statistics: Swoop does not collect data about how you use it.
 - No advertising, no selling or sharing of data.
 - No recording of your screen, microphone or keystrokes in the background.
 - No access to your files from outside your PC.

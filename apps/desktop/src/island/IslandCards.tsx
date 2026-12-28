@@ -26,6 +26,7 @@ const CARD_ICON: Record<IslandCardId, IslandIconName> = {
   notes: "clipboard",
   calendar: "bell",
   proton: "agent",
+  opensky: "agent",
 };
 
 function CardHead({

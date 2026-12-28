@@ -263,7 +263,7 @@ export default function IndexesView() {
     <div className="view">
       <RouteHeading eyebrow={SECTION_EYEBROWS.indexes}>Search &amp; Indexing</RouteHeading>
       <p className="page-lead">
-        Choose what ProtonSearch can find, without blocking the fast filename index.
+        Choose what Swoop can find, without blocking the fast filename index.
       </p>
       {actionError ? (
         <StateNotice
@@ -284,7 +284,7 @@ export default function IndexesView() {
         {roots.length === 0 ? (
           <EmptyState
             title="No locations yet."
-            body="Add a folder so ProtonSearch can find your files."
+            body="Add a folder so Swoop can find your files."
             action={
               <button type="button" className="btn" onClick={() => void addLocation()}>
                 Add location

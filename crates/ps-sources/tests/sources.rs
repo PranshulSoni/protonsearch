@@ -893,8 +893,8 @@ fn scans_real_installed_apps() {
 fn icon_cache_honours_portable_data_dir_and_populates_icons() {
     let dir = workdir("icons-portable");
     let data_dir = dir.join("portable-data");
-    let previous = std::env::var_os("PROTONSEARCH_DATA_DIR");
-    std::env::set_var("PROTONSEARCH_DATA_DIR", &data_dir);
+    let previous = std::env::var_os("SWOOP_DATA_DIR");
+    std::env::set_var("SWOOP_DATA_DIR", &data_dir);
 
     // Always restore the environment, even if an assertion below fails.
     let probe = std::panic::catch_unwind(|| {
@@ -902,14 +902,14 @@ fn icon_cache_honours_portable_data_dir_and_populates_icons() {
         assert_eq!(
             cache,
             data_dir.join("v2").join("cache").join("icons"),
-            "icon cache must live under <PROTONSEARCH_DATA_DIR>/v2/cache/icons"
+            "icon cache must live under <SWOOP_DATA_DIR>/v2/cache/icons"
         );
         let (apps, warnings) = ps_sources::apps::scan_with_icons(&cache);
         (cache, apps, warnings)
     });
     match previous {
-        Some(value) => std::env::set_var("PROTONSEARCH_DATA_DIR", value),
-        None => std::env::remove_var("PROTONSEARCH_DATA_DIR"),
+        Some(value) => std::env::set_var("SWOOP_DATA_DIR", value),
+        None => std::env::remove_var("SWOOP_DATA_DIR"),
     }
     let (cache, apps, warnings) = probe.expect("icon scan must not panic");
 

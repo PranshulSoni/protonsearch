@@ -1,6 +1,6 @@
 // "g <words>" (prefix from config) offers a Google search for the words.
-protonsearch.onSearch((query) => {
-  const prefix = String(protonsearch.config.prefix || "g").trim().toLowerCase();
+swoop.onSearch((query) => {
+  const prefix = String(swoop.config.prefix || "g").trim().toLowerCase();
   const lower = query.toLowerCase();
   if (!prefix || !lower.startsWith(prefix + " ")) return [];
   const words = query.slice(prefix.length + 1).trim();

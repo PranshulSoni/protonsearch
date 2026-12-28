@@ -125,13 +125,14 @@ describe("desktop app shell smoke", () => {
     expect(container.textContent).not.toContain("Unit Tool");
     await act(async () => button("Update").click());
     expect(install).not.toHaveBeenCalled();
-    expect(container.textContent).toContain("send launcher queries over the network");
-    await act(async () => button("Approve and update").click());
+    expect(container.textContent).toContain("may be sent online");
+    await act(async () => button("Allow and update").click());
     expect(install).toHaveBeenCalledWith("dictionary", "approved-listing");
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("integrity check");
-    expect(container.textContent).toContain("Installed 1.1.0");
-    await act(async () => button("Approve and update").click());
-    expect(container.textContent).toContain("Installed 1.2.0");
+    expect(button("Update")).toBeDefined();
+    await act(async () => button("Allow and update").click());
+    expect(button("Update")).toBeUndefined();
+    expect(button("Installed").disabled).toBe(true);
     expect(container.textContent).toContain("Dictionary updated.");
   });
 
@@ -188,7 +189,7 @@ describe("desktop app shell smoke", () => {
   });
 
   it("offers a newer stable release with notes and keeps the old one when the download fails", async () => {
-    const update = { version: "2.1.0", title: "ProtonSearch 2.1.0", notes: "Faster search.", publishedAt: null, page: "", size: 1048576 };
+    const update = { version: "2.1.0", title: "Swoop 2.1.0", notes: "Faster search.", publishedAt: null, page: "", size: 1048576 };
     const checkSpy = vi.spyOn(api, "updateCheck").mockResolvedValue({ current: "2.0.0", update });
     const installSpy = vi.spyOn(api, "updateInstall").mockRejectedValue("The download failed its integrity check, so it wasn't installed. Try again.");
     await act(async () => {

@@ -522,7 +522,7 @@ export function RouteHeading({
   eyebrow,
   children,
 }: {
-  eyebrow: string;
+  eyebrow?: string;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLHeadingElement>(null);
@@ -531,7 +531,7 @@ export function RouteHeading({
   }, []);
   return (
     <header className="page-head">
-      <p className="eyebrow">{eyebrow}</p>
+      {eyebrow ? <p className="eyebrow">{eyebrow}</p> : null}
       <h1 ref={ref} tabIndex={-1}>
         {children}
       </h1>
