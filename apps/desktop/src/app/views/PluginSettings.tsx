@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useApp } from "../../App";
 import { api, type HotkeyKind } from "../../bridge/api";
-import type { ControlsStatus, PluginInfo, SettingsPatch, WebSearchEngine } from "../../bridge/types";
+import type { ControlsStatus, SettingsPatch, WebSearchEngine } from "../../bridge/types";
 import { loadCity, saveCity, searchCities, type City } from "../../island/cards/WeatherCard";
 import { DEFAULT_HOTKEY } from "../hotkey";
 import { HotkeyCapture } from "../HotkeyInput";
@@ -48,35 +48,6 @@ export function CardShortcut({ card, name }: { card: string; name: string }) {
 }
 
 /** The settings an added plugin's manifest describes. */
-export function ConfigFields({ plugin, onSave }: { plugin: PluginInfo; onSave: (values: Record<string, unknown>) => Promise<boolean> }) {
-  return (
-    <Group title="Settings">
-      {plugin.manifest.config.map((field) => {
-        const value = plugin.config[field.key];
-        return (
-          <PrefRow key={field.key} title={field.label}>
-            {field.type === "boolean" ? (
-              <Switch checked={value === true} label={field.label} onChange={(next) => void onSave({ [field.key]: next })} />
-            ) : (
-              <input
-                className="input"
-                aria-label={field.label}
-                type={field.type === "number" ? "number" : /key|token|secret|password/i.test(field.key) ? "password" : "text"}
-                autoComplete="off"
-                defaultValue={value == null ? "" : String(value)}
-                onBlur={(event) => {
-                  const raw = event.target.value;
-                  const next = field.type === "number" ? Number(raw) : raw;
-                  if (next !== value) void onSave({ [field.key]: next });
-                }}
-              />
-            )}
-          </PrefRow>
-        );
-      })}
-    </Group>
-  );
-}
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return (

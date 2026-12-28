@@ -98,13 +98,17 @@ fn tools() -> Value {
         },
         {
             "name": "edit_card",
-            "description": "Changes one of Swoop's own cards (media, weather, quick-settings, calendar...) at once: its name, accent colour, hidden parts, or its look with CSS. plugin_guide lists each card's parts. To rebuild a card completely, create a plugin with \"replaces\" instead.",
+            "description": "Changes a card at once, Swoop's own (media, weather, quick-settings, calendar...) or a plugin's (plugin:<id>): its name, colours, size, font, corners, hidden parts, or its look with CSS. plugin_guide lists each card's parts. To rebuild a card completely, create a plugin with \"replaces\" instead.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
                     "card": {"type": "string"},
                     "name": {"type": "string"},
                     "accent": {"type": "string", "description": "#rrggbb"},
+                    "background": {"type": "string", "description": "#rrggbb, washed over the top of the card."},
+                    "size": {"type": "string", "enum": ["", "small", "large", "larger"]},
+                    "font": {"type": "string", "enum": ["", "serif", "mono", "narrow", "hand"]},
+                    "corners": {"type": "string", "enum": ["", "square"]},
                     "hide": {"type": "array", "items": {"type": "string"}, "description": "All the parts to hide; [] shows everything."},
                     "css": {"type": "string", "description": "All of the card's extra CSS; it only applies inside the card."},
                     "reset": {"type": "boolean", "description": "true puts Swoop's design back first."},

@@ -324,6 +324,25 @@ export interface NewCalendarEvent {
 }
 
 /** A plugin manifest (see apps/desktop/src-tauri/src/plugins.rs). */
+/** One of a plugin's settings (see src-tauri/src/plugins.rs). */
+export interface ConfigField {
+  key: string;
+  label: string;
+  type: "text" | "long" | "secret" | "number" | "range" | "boolean" | "choice" | "many" | "color" | "date" | "time" | "list";
+  default: unknown;
+  description?: string;
+  placeholder?: string;
+  /** The heading it is shown under. */
+  group?: string;
+  options?: string[];
+  min?: number;
+  max?: number;
+  step?: number;
+  unit?: string;
+  /** Only shown while other settings have these values. */
+  showIf?: Record<string, unknown>;
+}
+
 export interface PluginManifest {
   id: string;
   name: string;
@@ -346,7 +365,9 @@ export interface PluginManifest {
   /** Logo and 16:9 photo as data:image/... URIs. */
   icon?: string | null;
   photo?: string | null;
-  config: { key: string; label: string; type: "text" | "number" | "boolean"; default: unknown }[];
+  config: ConfigField[];
+  /** Parts of the card the user may hide: data-part name to what it is called. */
+  parts?: Record<string, string>;
   dependencies: Record<string, string>;
 }
 
@@ -580,6 +601,11 @@ export interface CardEdit {
   name?: string;
   /** "#rrggbb" */
   accent?: string;
+  /** "#rrggbb", washed over the top of the card. */
+  background?: string;
+  font?: "" | "serif" | "mono" | "narrow" | "hand";
+  size?: "" | "small" | "large" | "larger";
+  corners?: "" | "square";
   css?: string;
   /** Parts that aren't shown (lib/cardEdits.ts lists them). */
   hide?: string[];

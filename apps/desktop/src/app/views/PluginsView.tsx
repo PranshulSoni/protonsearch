@@ -59,7 +59,7 @@ export default function PluginsView({ open, onNavigate }: { open: string | null;
   const plugins = sortByOrder(
     sortByOrder(
       (loaded ?? []).map((plugin) => {
-        const name = edits[plugin.manifest.nativeCard ?? ""]?.name;
+        const name = edits[cardOf(plugin.manifest) ?? ""]?.name;
         return name ? { ...plugin, manifest: { ...plugin.manifest, name } } : plugin;
       }),
       (plugin) => placeOf(plugin.manifest),

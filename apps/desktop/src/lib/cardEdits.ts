@@ -32,14 +32,33 @@ function textOn(accent: string): string {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.2 ? "#0b0b0d" : "#ffffff";
 }
 
+/** The fonts a card can use; all come with Windows. */
+export const CARD_FONTS: Record<string, string> = {
+  serif: 'Georgia, "Times New Roman", serif',
+  mono: '"Cascadia Code", Consolas, monospace',
+  narrow: '"Bahnschrift SemiCondensed", Bahnschrift, "Arial Narrow", sans-serif',
+  hand: '"Segoe Print", "Ink Free", cursive',
+};
+
+const CARD_SIZES: Record<string, number> = { small: 0.9, large: 1.1, larger: 1.2 };
+
+/** The hidden parts and extra styles, which for a plugin apply inside its frame. */
+export function cardInnerCss(edit: CardEdit): string {
+  return [...(edit.hide ?? []).map((part) => `[data-part="${part}"] { display: none }`), edit.css ?? ""].join("\n");
+}
+
 /** One card's edit as a stylesheet that only reaches inside that card. */
 export function cardEditCss(card: string, edit: CardEdit): string {
   const slot = `.island-card-slot[data-card="${card}"]`;
-  const rules = (edit.hide ?? []).map((part) => `[data-part="${part}"] { display: none }`);
-  if (edit.accent) {
-    rules.unshift(`:scope { --ps-hi: ${edit.accent}; --ps-on-hi: ${textOn(edit.accent)} }`);
-  }
-  return `@scope (${slot}) {\n${rules.join("\n")}\n${edit.css ?? ""}\n}`;
+  const rules: string[] = [];
+  if (edit.accent) rules.push(`:scope { --ps-hi: ${edit.accent}; --ps-on-hi: ${textOn(edit.accent)} }`);
+  if (edit.background) rules.push(`:scope { background: linear-gradient(color-mix(in oklab, ${edit.background} 42%, transparent), transparent 85%) }`);
+  if (edit.font) rules.push(`:scope { font-family: ${CARD_FONTS[edit.font]} }`);
+  if (edit.size) rules.push(`:scope > * { zoom: ${CARD_SIZES[edit.size]} }`);
+  if (edit.corners) rules.push(`[class*="rounded"] { border-radius: 7px }`);
+  // A plugin's own content is in its frame, which gets the rest from PluginCard.
+  if (!card.startsWith("plugin:")) rules.push(cardInnerCss(edit));
+  return `@scope (${slot}) {\n${rules.join("\n")}\n}`;
 }
 
 /**

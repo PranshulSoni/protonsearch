@@ -661,6 +661,27 @@
   max-width: 340px;
 }
 
+.config-range {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.config-range input {
+  width: 180px;
+  accent-color: var(--ps-accent);
+}
+
+.config-range output {
+  min-width: 4ch;
+  color: var(--ps-ink-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.config-reset {
+  align-self: flex-start;
+}
+
 .card-colour {
   width: 52px;
   height: 34px;

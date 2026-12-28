@@ -8,7 +8,8 @@ import { moveCard } from "../islandLogic";
 import { Icon, RouteHeading } from "../ui";
 import { CardEditor } from "./CardEditor";
 import { PrefRow } from "./PrefRow";
-import { CardShortcut, ConfigFields, NATIVE_PLUGIN_SETTINGS } from "./PluginSettings";
+import { ConfigFields } from "./ConfigFields";
+import { CardShortcut, NATIVE_PLUGIN_SETTINGS } from "./PluginSettings";
 import { canDo, ConfirmBar, PluginLogo, PluginPhoto } from "./pluginLook";
 import { PublishPlugin } from "./PublishPlugin";
 import { hasUpdate, StoreInstall } from "./StoreInstall";
@@ -140,7 +141,7 @@ export default function PluginPage({
           ) : null}
 
           {card ? (
-            <CardEditor card={card} name={manifest.name} defaultName={defaultName} edit={edit} canEdit={Boolean(manifest.nativeCard)} />
+            <CardEditor card={card} name={manifest.name} defaultName={defaultName} edit={edit} parts={manifest.nativeCard ? undefined : manifest.parts ?? {}} />
           ) : null}
           {native ? native() : null}
           {manifest.config.length ? <ConfigFields plugin={plugin} onSave={onConfig} /> : null}

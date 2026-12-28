@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { SlidersHorizontal } from "lucide-react";
 import kit from "../../../src-tauri/plugins/card-kit.html?raw";
 import { PluginLogo } from "../../app/views/pluginLook";
-import { onPai } from "../../app/paiActions";
+import { onPai, runPaiAction } from "../../app/paiActions";
 import { api, isTauriRuntime } from "../../bridge/api";
-import type { PluginInfo } from "../../bridge/types";
+import type { CardEdit, PluginInfo } from "../../bridge/types";
+import { CARD_FONTS, CardEditContext, cardInnerCss } from "../../lib/cardEdits";
 import { pluginHost } from "../../lib/plugins";
 import { CardEmpty, PLAIN_BUTTON } from "./CardChrome";
 
@@ -13,10 +15,12 @@ const MAX_CONTENT = 350;
 interface Look {
   theme: "light" | "dark";
   vars: Record<string, string>;
+  /** What the user changed: hidden parts and extra styles. */
+  css: string;
 }
 
-/** The island's colours as the kit's names, so cards follow the theme and glass setting. */
-function readLook(element: Element): Look {
+/** The island's colours as the kit's names, so cards follow the theme and glass setting; the user's own look on top. */
+function readLook(element: Element, edit: CardEdit): Look {
   const css = getComputedStyle(element);
   const pick = (name: string) => css.getPropertyValue(name).trim();
   return {
@@ -30,7 +34,13 @@ function readLook(element: Element): Look {
       "--line": pick("--ps-line"),
       // Not --accent itself, so a plugin's own accent wins.
       "--swoop-accent": pick("--ps-hi"),
+      // The user's choice wins over the plugin's. Empty ones clear an earlier choice.
+      "--accent": edit.accent ?? "",
+      "--font": edit.font ? CARD_FONTS[edit.font] : "",
+      "--round": edit.corners ? "0.45" : "",
+      "--pill": edit.corners ? "9px" : "",
     },
+    css: cardInnerCss(edit),
   };
 }
 
@@ -44,6 +54,7 @@ export function PluginCard({ plugin }: { plugin: PluginInfo | undefined }) {
   const [srcdoc, setSrcdoc] = useState<string | null>(null);
   const [look, setLook] = useState<Look | null>(null);
   const [height, setHeight] = useState(120);
+  const edit = useContext(CardEditContext);
   const wrapRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
   const id = plugin?.manifest.id;
@@ -98,6 +109,8 @@ export function PluginCard({ plugin }: { plugin: PluginInfo | undefined }) {
     };
   }, [id, runs, openProgram]);
 
+  const openPage = useCallback(() => runPaiAction({ do: "app", page: `plugin:${id}` }), [id]);
+
   // The browser preview has no pscard:// scheme: show the same page inline instead.
   useEffect(() => {
     if (isTauriRuntime() || !id || !file) return;
@@ -107,14 +120,19 @@ export function PluginCard({ plugin }: { plugin: PluginInfo | undefined }) {
   useEffect(() => {
     const wrap = wrapRef.current;
     if (!wrap) return;
-    const update = () => setLook(readLook(wrap));
+    const update = () => setLook(readLook(wrap, edit));
+    // After the edit's own styles are in the page (useCardEditStyles).
     update();
+    const frame = requestAnimationFrame(update);
     const surface = wrap.closest(".island-surface");
-    if (!surface) return;
+    if (!surface) return () => cancelAnimationFrame(frame);
     const observer = new MutationObserver(update);
     observer.observe(surface, { attributes: true, attributeFilter: ["class"] });
-    return () => observer.disconnect();
-  }, [id, file]);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [id, file, edit]);
   useEffect(() => {
     if (look) frameRef.current?.contentWindow?.postMessage({ look }, "*");
   }, [look]);
@@ -128,15 +146,16 @@ export function PluginCard({ plugin }: { plugin: PluginInfo | undefined }) {
       if (op === "height") return setHeight(Math.max(40, Math.min(MAX_CONTENT, Math.ceil(Number(args?.px) || 0))));
       if (op === "error") return void api.pluginLogError(plugin.manifest.id, `Card: ${String(args?.message)}`).catch(() => undefined);
       if (op === "escape") return void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      if (op === "settings") void openPage();
       try {
-        frame.postMessage({ swoop, value: await pluginHost(plugin, op, args ?? {}) }, "*");
+        frame.postMessage({ swoop, value: op === "settings" ? undefined : await pluginHost(plugin, op, args ?? {}) }, "*");
       } catch (reason) {
         frame.postMessage({ swoop, error: reason instanceof Error ? reason.message : String(reason) }, "*");
       }
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [plugin]);
+  }, [plugin, openPage]);
 
   if (!plugin || !id || !file) {
     return <CardEmpty title="This plugin isn't running" hint="Turn it on in Swoop > Plugins." />;
@@ -147,7 +166,16 @@ export function PluginCard({ plugin }: { plugin: PluginInfo | undefined }) {
         <span className="shrink-0 [&>img]:size-9">
           <PluginLogo manifest={plugin.manifest} />
         </span>
-        <h2 className="truncate text-[16px] font-semibold leading-5 tracking-[-0.015em] text-fg">{plugin.manifest.name}</h2>
+        <h2 className="min-w-0 flex-1 truncate text-[16px] font-semibold leading-5 tracking-[-0.015em] text-fg">{edit.name || plugin.manifest.name}</h2>
+        <button
+          type="button"
+          aria-label={`Settings for ${edit.name || plugin.manifest.name}`}
+          title="Settings"
+          onClick={() => void openPage()}
+          className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full border-0 bg-transparent text-fg-3 hover:bg-hover hover:text-fg"
+        >
+          <SlidersHorizontal size={16} aria-hidden="true" />
+        </button>
       </header>
       {stopped !== null ? (
         <div className="flex flex-col items-center gap-3 pb-2">
@@ -164,7 +192,9 @@ export function PluginCard({ plugin }: { plugin: PluginInfo | undefined }) {
           ref={frameRef}
           title={plugin.manifest.name}
           sandbox="allow-scripts"
-          name={JSON.stringify(look)}
+          // A changed setting loads the card again.
+          key={JSON.stringify(plugin.config)}
+          name={JSON.stringify({ ...look, config: plugin.config })}
           height={height}
           onLoad={() => void openProgram()}
           style={{ colorScheme: look.theme }}

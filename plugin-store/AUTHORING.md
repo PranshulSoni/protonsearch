@@ -35,18 +35,47 @@ A plugin can't send notifications or work while Swoop is closed. If the request 
 ```
 
 - `id`: 2-40 lowercase letters, digits or dashes. It can't be a built-in plugin's id.
-- `version`: `major.minor.patch`. An update keeps the id and never lowers the version.
+- `version`: `major.minor.patch`, starting at `1.0.0`. An update keeps the id and raises the version: the last number for a fix, the middle one for something new. A version that isn't finished ends in `-beta.1`, `-beta.2`...
 - `apiVersion`: always `1`.
 - `main` (a `.js` name) and `card` (a `.html` name): include at least one.
 - The package's `files` holds the text of exactly the files the manifest names, each at most 512 KiB. Or skip the package: put `manifest.json` (only the manifest) and those files in a folder and give `create_plugin` its full path as `folder`.
 - `run`, `files` and `background` in the manifest: see "run" below.
 - `replaces` (optional): the id of one of Swoop's own cards. While the plugin is on, its card takes that card's place. See "Editing Swoop's own cards".
 - `permissions`: only what is needed. `network` allows `fetch` to the internet in main.js, and `https:` pictures and sound in the card; `local-network` allows `fetch` to this PC and its network (Home Assistant, Ollama, a printer); `clipboard` allows copying text; `pai` lets the Swoop agent see its results and run its commands.
-- `config`: settings shown on the plugin's card in Swoop. `type` is `text`, `number` or `boolean`. Ask for API keys here; never put one in the code.
-- `icon`: the logo, a square SVG with a 48x48 viewBox and a full-size rounded background, as `data:image/svg+xml,` plus the URL-encoded SVG. Always include one.
+- `config`: the plugin's settings, shown on its page in Swoop. See "Settings". Ask for API keys here; never put one in the code.
+- `parts`: parts of the card people may hide, as data-part name to label: `{"chart": "Chart"}` for `<div data-part="chart">`. Name every part that isn't essential.
+- `icon`: the logo. See "Logo". Always include one.
 - `photo`: the picture at the top of the plugin's card, 16:9 (340x190), as a `data:image/...` URI. An SVG that shows the plugin in use works well. Leave it out and Swoop draws the island card's shape with your logo and name. The whole manifest must stay under 512 KiB.
 - `description`: one short line (up to 80 characters) that says what to do, such as "Type flip to toss a coin."
 - `dependencies` (optional): other plugin id to minimum version.
+
+## Settings
+
+People like to make a plugin their own, so give them real choices: what it shows, units, how often it updates, limits, defaults, what a button does. Anything you had to pick for the user is a good setting. Give each a default that works, so nothing has to be filled in first, apart from keys.
+
+```json
+"config": [
+  { "key": "city", "label": "City", "type": "text", "default": "Pune", "placeholder": "London" },
+  { "key": "units", "label": "Units", "type": "choice", "options": ["Metric", "Imperial"], "default": "Metric", "group": "Display" },
+  { "key": "alert", "label": "Warn me about rain", "type": "boolean", "default": false, "group": "Alerts" },
+  { "key": "chance", "label": "When it is at least", "type": "range", "min": 10, "max": 100, "step": 10, "unit": "%", "default": 60, "group": "Alerts", "showIf": { "alert": true } }
+]
+```
+
+| `type` | The value | Also takes |
+|---|---|---|
+| `text`, `long` | A short line; several lines | `placeholder` |
+| `secret` | A key or password, shown as dots | `placeholder` |
+| `number`, `range` | A number; a slider | `min`, `max` (both required for `range`), `step`, `unit` |
+| `boolean` | `true` or `false` | |
+| `choice`, `many` | One option; a list of options | `options`: at least two texts |
+| `color` | `"#rrggbb"` | |
+| `date`, `time` | `"2026-12-28"`; `"09:30"`; `""` for none | |
+| `list` | A list of short texts, one per line | `placeholder` |
+
+Every field needs `key` (letters, digits, `_`), `label` and a `default` that fits. `description` is a line of help, `group` a heading, and `showIf` hides a field until the others have those values. Read them as `swoop.config.city` in main.js and in the card, or from the first line a program gets. Both start again when a setting changes. A button on the card opens the settings; so does `swoop.settings()`, for an "Add your key" button.
+
+People can already change every card's name, colour, background, size, font and corners, so don't make settings for those.
 
 ## main.js: results and commands
 
@@ -247,53 +276,113 @@ swoop.onCall(async (name, args) => {
 </script>
 ```
 
-In the card, `swoop` has `call(name, args)`, `onShow(fn)` for live data from its program, `storage.get/set`, `open(url)` and `copy(text)`. `open` and `copy` only work right after a click. An error nobody catches is shown to the user at the bottom of the card, so throw messages people understand.
+In the card, `swoop` has `call(name, args)`, `onShow(fn)` for live data from its program, `config`, `storage.get/set`, `open(url)`, `copy(text)`, `toast(text)` for a short "Saved", `ago(date)` for "5 minutes ago", and `settings()`. `open` and `copy` only work right after a click. An error nobody catches is shown to the user at the bottom of the card, so throw messages people understand.
 
 ### UI kit
 
-Plain HTML already looks right: `button`, `input`, `select`, `textarea`, `progress`, `h2`, `a`, `img`. Use these classes before writing CSS:
+Plain HTML already looks right: `button`, `input`, `select`, `textarea`, `progress`, `h2`, `a`, `img`, `details`, `kbd`. Use these before writing CSS; a card rarely needs more than three lines of its own.
+
+**Text:** `hero` (the one big value: its first child is large, the rest is the caption), `title`, `muted`, `number` (digits that don't jump), `truncate`, `good`, `warn`, `bad`.
+
+**Layout**
 
 | Class | For |
 |---|---|
-| `hero` | The one big value: first child is large, the rest is its caption |
-| `row` | Things side by side; add `grow` to what should stretch |
-| `grid` of `tile` | Two to six facts: `<div class="tile"><span class="muted">Wind</span><strong>9 km/h</strong></div>` |
-| `list` | `<ul class="list"><li><span class="grow">Name</span><span class="muted">3 min</span></li></ul>` |
-| `button.primary` | The main action, at most one |
-| `button.icon` | A square button with one symbol; needs `aria-label` |
-| `badge`, `muted`, `empty`, `error` | A small label, secondary text, nothing-here text, a problem |
+| `row` | Things side by side; `grow` on what should stretch; add `wrap`, `spread` or `center` |
+| `split` | Two equal halves, such as a chart next to facts |
+| `grid` of `tile` | Two to six facts: `<div class="tile"><span class="muted">Wind</span><strong>9 km/h</strong></div>`. `tile tint` for the one that matters |
+| `strip` | A row that scrolls sideways, for tiles or pictures |
+| `list` | `<ul class="list"><li><span class="grow">Name</span><span class="muted">3 min</span></li></ul>`; `done` on a finished one |
+| `art` | A 52 px picture or icon at the start of a row; `art big` is 96 px |
 
-Colours: `var(--fg)`, `var(--fg-2)`, `var(--fg-3)` for text, `var(--raised)`, `var(--hover)`, `var(--line)` for surfaces, `var(--good)`, `var(--bad)`, `var(--accent)`. Set your own accent once: `<style>:root { --accent: #f2616b }</style>`.
+**Controls**
+
+| Markup | For |
+|---|---|
+| `button.primary` | The main action, at most one |
+| `button.icon` with a `<sw-icon>` | A round button; needs `aria-label`. Add `big` for play or start |
+| `button.danger` | Something that removes |
+| `segmented` of `button`s with `aria-pressed` | Two to four views or modes |
+| `button.toggle` with `aria-pressed` | A large on/off tile with an icon and a name |
+| `<input type="checkbox" class="switch">` | An on/off setting in a list |
+| `<input type="range">` | A level, such as volume |
+
+**Showing data**
+
+```html
+<sw-icon name="cloud-rain"></sw-icon>
+<sw-ring value="72" max="100" aria-label="Battery">72%</sw-ring>
+<sw-chart values="3,5,4,8" labels="Mon,Tue,Wed,Thu" unit=" mm" aria-label="Rain this week"></sw-chart>
+<sw-chart type="bars" values="3,5,4,8" aria-label="Visits"></sw-chart>
+```
+
+Change them with `setAttribute("value", ...)` or `setAttribute("values", list.join())`: they redraw, and a chart shows each value under the pointer. `badge` and `badge accent` are small labels; `dot good`, `dot warn` and `dot bad` a status, always next to a word. `skeleton` on an element shows it is loading; `empty` is nothing-here text, `error` a problem.
+
+Icons (`name`), drawn in the text's colour; add `filled` for a solid one: activity, alarm-clock, arrow-down, arrow-left, arrow-right, arrow-up, arrow-up-right, battery, bell, bluetooth, book, bookmark, bot, calendar, camera, chart-line, check, chevron-down, chevron-left, chevron-right, chevron-up, circle, clock, cloud, cloud-rain, code, coffee, copy, cpu, credit-card, database, dollar-sign, download, droplet, ellipsis, external-link, eye, file, flame, folder, gamepad-2, gauge, gift, git-branch, globe, hard-drive, hash, headphones, heart, house, image, info, key, laptop, leaf, lightbulb, link, list, lock, mail, map-pin, memory-stick, message-circle, mic, minus, monitor, moon, music, newspaper, package, palette, pause, pencil, phone, plane, play, plug, plus, power, printer, refresh-cw, repeat, rocket, rotate-ccw, search, send, server, settings, share, shopping-cart, shuffle, skip-back, skip-forward, smartphone, smile, snowflake, sparkles, speaker, square, star, sun, table, tag, target, terminal, thermometer, thumbs-up, timer, trash-2, trending-down, trending-up, triangle-alert, trophy, truck, tv, umbrella, upload, user, users, video, volume-2, wallet, wifi, wind, wrench, x, zap.
+
+Colours: `var(--fg)`, `var(--fg-2)`, `var(--fg-3)` for text, `var(--raised)`, `var(--hover)`, `var(--line)` for surfaces, `var(--tint)` for a soft accent surface, `var(--good)`, `var(--warn)`, `var(--bad)`, `var(--accent)`, and `var(--on-accent)` for text on the accent. Set your own accent once: `<style>:root { --accent: #f2616b }</style>`. For corners use `calc(16px * var(--round))`, so the user's choice of corners works.
 
 ### Pick one layout
 
 | The plugin is for | Layout, top to bottom |
 |---|---|
 | Glancing (rates, scores, status) | `hero`, then a `grid` of up to four tiles |
-| Controlling (lights, player, timer) | `hero` with the current state, then a `row` of buttons |
+| Watching something change (stocks, weather, sensors) | `hero` with the change in `good` or `bad`, `sw-chart`, a `segmented` for the period |
+| Controlling (lights, player, timer) | The current state, then a `row` of round buttons or a `grid` of `toggle`s |
 | Working through items (tasks, news, feeds) | `row` with an input or filter, then a `list` |
 | Turning input into output (convert, translate, calculate) | `hero` with the answer, then the inputs, updating as they type |
-| Following progress (habits, downloads, goals) | `hero`, then `progress`, then one button |
+| Following progress (habits, downloads, goals) | `split`: `sw-ring` on the left, facts and one button on the right |
+| One thing with a picture (track, person, place) | `row`: `art big`, then `title`, `muted` and buttons |
 
 ### UI rules
 
-1. **One job per card.** The answer comes first and biggest; details after; actions last.
+Swoop's rules, drawn from Apple's Human Interface Guidelines (widgets, Live Activities, charts, app icons), Microsoft's Fluent 2 and WCAG 2.2, and fitted to a small card people glance at.
+
+**What to show**
+
+1. **One job per card.** The answer comes first and biggest; details after; actions last. Leave out what doesn't help with that job.
 2. **Readable in one second.** At most one `hero`, one primary button and about 40 words. No intro text, no instructions, no plugin name: Swoop shows it.
-3. **Say it plainly.** Sentence case, everyday words, buttons start with a verb. No jargon, codes or raw errors.
-4. **The same look as every other card.** Rounded blocks of `var(--raised)` on the island, no outlines or boxes in boxes, no shadows. Let the kit set sizes and corners.
-5. **Swoop's colours and one accent.** Every other colour must mean something, such as a chart line. The card must work in light and dark, so never hard-code text or background colours. No gradients or glows as decoration.
-6. **Always show a state:** loading (keep the old value or show "–", disable the button), empty (say what to do), error (say what happened and offer a retry). Never a blank card.
-7. **Everything works by keyboard.** Real `<button>` elements, a label or `aria-label` on every input and icon button. Never remove the focus outline or catch Escape.
-8. **Text is 11 px or larger;** controls are at least 34 px high.
-9. **Motion explains a change,** lasts under 300 ms and uses `transform` or `opacity`. Nothing moves forever.
-10. **Remember for the user.** Save their last choice with `swoop.storage` and open on it.
-11. **Fit first.** Aim for under 350 px. Long lists scroll inside `list`.
+3. **Neither empty nor packed.** If it looks bare, show the change over time or what comes next. If it looks full, remove a fact before making anything smaller; swap words for a chart, ring or icon.
+4. **Say it plainly.** Sentence case, everyday words, buttons start with a verb. Round numbers and give the unit. No jargon, codes or raw errors.
+
+**How it looks**
+
+5. **Three levels of text, no more:** large for the answer, 14 px for content, 12 px for the rest. Use size, weight and `--fg-2` for importance, not colour. Nothing under 11 px.
+6. **Space in steps of 4:** 4 or 8 px inside a group, 12 px between groups. Things that belong together sit closer together; use space, not lines or boxes, to separate them. Line everything up on the same left edge.
+7. **The same look as every other card.** Blocks of `var(--raised)` on the island, no outlines, no boxes in boxes, no shadows. Inner corners are rounder than sharp and never rounder than what they sit in.
+8. **Swoop's colours and one accent,** on what matters most only. Every other colour must mean something, and never alone: add a word, sign or icon. The card must work in light and dark, so never hard-code text or background colours. No gradients or glows as decoration, and icons from the kit, not emoji.
+9. **Contrast:** at least 4.5:1 for text and 3:1 for large text, icons and chart marks.
+10. **Charts:** bars to compare amounts, starting at 0; a line for a trend; a ring for part of a whole. One series, few labels, and the latest value written out next to it.
+
+**How it behaves**
+
+11. **Always show a state:** loading (keep the old value, or `skeleton`), empty (say what to do), error (say what happened and offer a retry), and no key yet (a button to `swoop.settings()`). Never a blank card.
+12. **Answer every click at once:** a pressed state, a changed value or `swoop.toast("Saved")`. Disable a button while it works. Let people undo instead of asking "Are you sure?".
+13. **Everything works by keyboard.** Real `<button>` elements, a label or `aria-label` on every input, icon button, ring and chart. Never remove the focus outline or catch Escape.
+14. **Easy to hit:** controls are at least 34 px high, with 8 px between them.
+15. **Motion explains a change,** lasts 100 to 300 ms, easing out, and uses `transform` or `opacity`. Nothing moves forever.
+16. **Remember for the user.** Save their last choice with `swoop.storage` and open on it.
+17. **Fit first.** Aim for under 350 px. Long lists scroll inside `list`.
 
 Swoop checks many of these when the plugin is saved. A refused plugin comes back with every reason: fix them all and send the whole plugin again.
 
+## Logo
+
+Every plugin has its own, and it must look at home next to the logos of real apps, at 20 px and at 48 px.
+
+- A square SVG, `viewBox="0 0 48 48"`, as `data:image/svg+xml,` plus the URL-encoded SVG, under 12 KB.
+- Background: `<rect width="48" height="48" rx="11" fill="...">`, in one strong colour or a soft gradient between two neighbouring ones. Not black, white or grey, and not a colour another of the user's plugins has.
+- On it, one symbol for what the plugin does, 24 to 30 px wide and centred. A concrete thing (a moon, a coin, a wave), not a letter, a word or a generic sparkle, robot or gear.
+- At most four shapes, filled or with strokes of 3 px or more, round ends. White or a pale tint of the background, at least 3:1 against it.
+- No text, no emoji, no outer shadow, no thin detail, no brand's own logo unless the plugin is for that brand.
+
+```svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><defs><linearGradient id="g" x2="0" y2="1"><stop stop-color="#5b7cfa"/><stop offset="1" stop-color="#3a4fd0"/></linearGradient></defs><rect width="48" height="48" rx="11" fill="url(#g)"/><path d="M33 27.5A11.5 11.5 0 1 1 20.5 15a9 9 0 0 0 12.5 12.5Z" fill="#fff"/></svg>
+```
+
 ## Editing Swoop's own cards
 
-Small changes (a name, a colour, hiding a part, another size or layout) don't need a plugin: use `edit_card`. It applies at once and `reset` undoes everything. To rebuild a card completely, make a plugin with `card` and `"replaces": "weather"`.
+Small changes (a name, a colour, another size or font, hiding a part, another layout) don't need a plugin: use `edit_card`. It applies at once and `reset` undoes everything. It also works on a plugin's card, with `"card": "plugin:<id>"`; the parts to hide are the ones in its manifest. To rebuild a card completely, make a plugin with `card` and `"replaces": "weather"`.
 
 | Card | Parts you can hide, and style with `[data-part="..."]` |
 |---|---|
@@ -316,7 +405,8 @@ Every card also has `header`. Hide only what the user asked to hide.
 { "card": "weather", "accent": "#ff9500", "hide": ["details"], "css": "[data-part=hours] { padding-top: 14px }" }
 ```
 
-- `accent` is `#rrggbb`; Swoop picks the text colour on it.
+- `accent` is `#rrggbb`; Swoop picks the text colour on it. `background` is a colour washed over the top of the card.
+- `size` is `small`, `large` or `larger`; `font` is `serif`, `mono`, `narrow` or `hand`; `corners` is `square`. An empty text puts Swoop's own back.
 - `css` only applies inside the card, and wins over Swoop's own styles. `:scope` is the card itself. Use the colours `var(--ps-fg)`, `var(--ps-fg-2)`, `var(--ps-fg-3)`, `var(--ps-raised)`, `var(--ps-hover)` and `var(--ps-hi)` (the accent), so light and dark keep working. No `@import`, `url()` or `@keyframes`.
 - `hide` and `css` replace what was there before; other fields stay. Cards are 465-520 px wide and at most 460 px high.
 

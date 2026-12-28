@@ -26,11 +26,85 @@ static MUTATION: Mutex<()> = Mutex::new(());
 pub struct ConfigField {
     pub key: String,
     pub label: String,
-    /// "text", "number" or "boolean".
+    /// One of CONFIG_KINDS.
     #[serde(rename = "type")]
     pub kind: String,
     #[serde(default)]
     pub default: serde_json::Value,
+    /// A line of help under the label.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub placeholder: String,
+    /// The heading it is shown under.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub group: String,
+    /// What "choice" and "many" offer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub options: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<f64>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub unit: String,
+    /// Only shown while other settings have these values: {"units": "Metric"}.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub show_if: BTreeMap<String, serde_json::Value>,
+}
+
+const CONFIG_KINDS: &[&str] = &["text", "long", "secret", "number", "range", "boolean", "choice", "many", "color", "date", "time", "list"];
+
+impl ConfigField {
+    fn fits(&self, value: &serde_json::Value) -> bool {
+        let text = |max: usize| value.as_str().is_some_and(|s| s.len() <= max);
+        // "2026-01-31" against "0000-00-00": the same length, digits where the zeros are.
+        let shaped = |shape: &str| {
+            value.as_str().is_some_and(|s| {
+                s.is_empty() || s.len() == shape.len() && s.chars().zip(shape.chars()).all(|(c, want)| if want == '0' { c.is_ascii_digit() } else { c == want })
+            })
+        };
+        let texts = |ok: &dyn Fn(&str) -> bool| value.as_array().is_some_and(|all| all.len() <= 50 && all.iter().all(|one| one.as_str().is_some_and(ok)));
+        let option = |one: &str| self.options.iter().any(|option| option == one);
+        match self.kind.as_str() {
+            "number" | "range" => value.as_f64().is_some_and(|n| self.min.is_none_or(|min| n >= min) && self.max.is_none_or(|max| n <= max)),
+            "boolean" => value.is_boolean(),
+            "choice" => value.as_str().is_some_and(option),
+            "many" => texts(&option),
+            "list" => texts(&|one| one.len() <= 200),
+            "color" => value.as_str().is_some_and(is_hex),
+            "date" => shaped("0000-00-00"),
+            "time" => shaped("00:00"),
+            "long" => text(10_000),
+            "secret" => text(2_000),
+            _ => text(500),
+        }
+    }
+
+    /// Why an agent's setting can't be used.
+    fn problem(&self) -> Option<String> {
+        let label = &self.label;
+        if !CONFIG_KINDS.contains(&self.kind.as_str()) {
+            return Some(format!("Setting \"{label}\" has type \"{}\"; use one of {}.", self.kind, CONFIG_KINDS.join(", ")));
+        }
+        if self.key.is_empty() || !self.key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') || label.trim().is_empty() {
+            return Some(format!("Setting \"{}\" needs a key of letters and digits, and a label.", self.key));
+        }
+        if matches!(self.kind.as_str(), "choice" | "many") && self.options.len() < 2 {
+            return Some(format!("Setting \"{label}\" needs at least two options."));
+        }
+        if self.kind == "range" && (self.min.is_none() || self.max.is_none()) {
+            return Some(format!("Setting \"{label}\" needs min and max."));
+        }
+        (!self.fits(&self.default)).then(|| format!("Setting \"{label}\" needs a default that fits its type."))
+    }
+}
+
+/// "#rrggbb"
+fn is_hex(text: &str) -> bool {
+    text.len() == 7 && text.starts_with('#') && text[1..].bytes().all(|c| c.is_ascii_hexdigit())
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -80,6 +154,9 @@ pub struct Manifest {
     pub photo: Option<String>,
     #[serde(default)]
     pub config: Vec<ConfigField>,
+    /// Parts of the card the user may hide: its data-part names to what they are called.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub parts: BTreeMap<String, String>,
     /// Other plugin id to minimum version, e.g. {"unit-converter": "1.0.0"}.
     #[serde(default)]
     pub dependencies: BTreeMap<String, String>,
@@ -209,7 +286,19 @@ fn native_card(name: &str) -> Option<String> {
         .and_then(|m| m.native_card)
 }
 
-/// What the user or an agent changed about one of Swoop's own cards. Empty fields are as designed.
+/// The card an edit is for: one of Swoop's own, or "plugin:<id>" for a plugin's.
+fn editable_card(data_dir: &Path, name: &str) -> Option<String> {
+    native_card(name).or_else(|| {
+        let id = name.strip_prefix("plugin:").unwrap_or(name);
+        list(data_dir).iter().any(|p| p.manifest.id == id && p.manifest.card.is_some()).then(|| format!("plugin:{id}"))
+    })
+}
+
+const FONTS: &[&str] = &["", "serif", "mono", "narrow", "hand"];
+const SIZES: &[&str] = &["", "small", "large", "larger"];
+const CORNERS: &[&str] = &["", "square"];
+
+/// What the user or an agent changed about a card. Empty fields are as designed.
 #[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct CardEdit {
@@ -218,6 +307,18 @@ pub struct CardEdit {
     /// "#rrggbb"
     #[serde(skip_serializing_if = "String::is_empty")]
     pub accent: String,
+    /// "#rrggbb", washed over the top of the card.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub background: String,
+    /// One of FONTS.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub font: String,
+    /// One of SIZES.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub size: String,
+    /// One of CORNERS.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub corners: String,
     /// Styles that only apply inside the card.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub css: String,
@@ -232,6 +333,10 @@ pub struct CardEdit {
 pub struct CardPatch {
     name: Option<String>,
     accent: Option<String>,
+    background: Option<String>,
+    font: Option<String>,
+    size: Option<String>,
+    corners: Option<String>,
     css: Option<String>,
     hide: Option<Vec<String>>,
     /// Back to Swoop's design, before the other fields apply.
@@ -268,18 +373,29 @@ fn css_problem(css: &str) -> Option<&'static str> {
 
 pub fn edit_card(data_dir: &Path, card: &str, patch: CardPatch) -> Result<BTreeMap<String, CardEdit>, String> {
     let _lock = MUTATION.lock().map_err(|e| e.to_string())?;
-    let card = native_card(card).ok_or(format!("Swoop has no card called \"{card}\"."))?;
+    let card = editable_card(data_dir, card).ok_or(format!("Swoop has no card called \"{card}\"."))?;
     let mut edits = card_edits(data_dir);
     let mut edit = if patch.reset { CardEdit::default() } else { edits.remove(&card).unwrap_or_default() };
     if let Some(name) = patch.name {
         edit.name = name.trim().chars().filter(|c| !c.is_control()).take(24).collect();
     }
-    if let Some(accent) = patch.accent {
-        let hex = accent.trim().to_lowercase();
-        if !hex.is_empty() && !(hex.len() == 7 && hex.starts_with('#') && hex[1..].chars().all(|c| c.is_ascii_hexdigit())) {
-            return Err("accent must be a colour like #ff6b7f.".into());
+    for (name, value, target) in [("accent", patch.accent, &mut edit.accent), ("background", patch.background, &mut edit.background)] {
+        let Some(hex) = value.map(|value| value.trim().to_lowercase()) else { continue };
+        if !hex.is_empty() && !is_hex(&hex) {
+            return Err(format!("{name} must be a colour like #ff6b7f."));
         }
-        edit.accent = hex;
+        *target = hex;
+    }
+    for (name, value, known, target) in [
+        ("font", patch.font, FONTS, &mut edit.font),
+        ("size", patch.size, SIZES, &mut edit.size),
+        ("corners", patch.corners, CORNERS, &mut edit.corners),
+    ] {
+        let Some(value) = value else { continue };
+        if !known.contains(&value.as_str()) {
+            return Err(format!("{name} must be {}, or empty for Swoop's own.", known[1..].join(", ")));
+        }
+        *target = value;
     }
     if let Some(css) = patch.css {
         if let Some(problem) = css_problem(&css) {
@@ -298,11 +414,15 @@ pub fn edit_card(data_dir: &Path, card: &str, patch: CardPatch) -> Result<BTreeM
     } else {
         edits.insert(card, edit);
     }
+    save_edits(data_dir, &edits)?;
+    Ok(edits)
+}
+
+fn save_edits(data_dir: &Path, edits: &BTreeMap<String, CardEdit>) -> Result<(), String> {
     std::fs::create_dir_all(plugins_dir(data_dir)).map_err(|e| e.to_string())?;
     let part = plugins_dir(data_dir).join("card-edits.json.part");
-    std::fs::write(&part, serde_json::to_vec_pretty(&edits).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
-    std::fs::rename(part, edits_file(data_dir)).map_err(|e| e.to_string())?;
-    Ok(edits)
+    std::fs::write(&part, serde_json::to_vec_pretty(edits).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    std::fs::rename(part, edits_file(data_dir)).map_err(|e| e.to_string())
 }
 
 fn problems(manifest: &Manifest) -> Vec<String> {
@@ -342,6 +462,9 @@ fn problems(manifest: &Manifest) -> Vec<String> {
         if native_card(card).is_none_or(|id| id == "search") || manifest.card.is_none() {
             issues.push("replaces must name one of Swoop's own cards (not search), and the plugin needs a card.".into());
         }
+    }
+    if manifest.parts.len() > 20 || !manifest.parts.keys().all(|part| !part.is_empty() && part.len() <= 30 && part.chars().all(|c| c.is_ascii_lowercase() || c == '-')) {
+        issues.push("parts must map up to 20 data-part names (lowercase letters and dashes) to what they are called.".into());
     }
     if manifest.main.is_none() && manifest.card.is_none() && manifest.native_card.is_none() {
         issues.push("The plugin provides neither main nor card.".into());
@@ -397,6 +520,7 @@ pub fn list(data_dir: &Path) -> Vec<PluginInfo> {
                             icon: None,
                             photo: None,
                             config: Vec::new(),
+                            parts: BTreeMap::new(),
                             dependencies: BTreeMap::new(),
                         },
                         false,
@@ -431,7 +555,8 @@ pub fn list(data_dir: &Path) -> Vec<PluginInfo> {
                 manifest.config.iter().map(|f| (f.key.clone(), f.default.clone())).collect();
             if let Some(saved) = state.config.get(&manifest.id) {
                 for (key, value) in saved {
-                    if config.contains_key(key) {
+                    // A value an update no longer allows goes back to the default.
+                    if manifest.config.iter().any(|field| &field.key == key && field.fits(value)) {
                         config.insert(key.clone(), value.clone());
                     }
                 }
@@ -491,10 +616,8 @@ pub fn package(data_dir: &Path, id: &str) -> Result<(Manifest, BTreeMap<String, 
 /// input can carry injected instructions. Only an update to an agent's own plugin that asks
 /// for no new permission stays on.
 pub fn save_from_agent(data_dir: &Path, manifest: &Manifest, files: &BTreeMap<String, String>) -> Result<PluginInfo, String> {
-    if let Some(field) = manifest.config.iter().find(|f| !["text", "number", "boolean"].contains(&f.kind.as_str())) {
-        return Err(format!("Setting \"{}\" has type \"{}\"; use text, number or boolean.", field.key, field.kind));
-    }
-    let broken = crate::plugin_rules::problems(manifest, files);
+    let mut broken: Vec<String> = manifest.config.iter().filter_map(ConfigField::problem).collect();
+    broken.extend(crate::plugin_rules::problems(manifest, files).into_iter().map(String::from));
     if !broken.is_empty() {
         return Err(format!("The plugin breaks these rules. Fix them all and send it again:\n- {}", broken.join("\n- ")));
     }
@@ -593,13 +716,11 @@ pub fn set_config(data_dir: &Path, id: &str, values: BTreeMap<String, serde_json
     let plugin = list(data_dir).into_iter().find(|p| p.manifest.id == id).ok_or("Unknown plugin.")?;
     for (key, value) in &values {
         let field = plugin.manifest.config.iter().find(|f| &f.key == key).ok_or(format!("Unknown setting \"{key}\"."))?;
-        let ok = match field.kind.as_str() {
-            "number" => value.is_number(),
-            "boolean" => value.is_boolean(),
-            _ => value.as_str().is_some_and(|s| s.len() <= 500),
-        };
-        if !ok {
-            return Err(format!("\"{}\" needs a {}.", field.label, field.kind));
+        if !field.fits(value) {
+            return Err(match (field.min, field.max) {
+                (Some(min), Some(max)) => format!("\"{}\" must be between {min} and {max}.", field.label),
+                _ => format!("\"{}\" can't be set to that.", field.label),
+            });
         }
     }
     let mut state = load_state(data_dir);
@@ -820,6 +941,10 @@ pub fn uninstall(data_dir: &Path, id: &str) -> Result<Vec<PluginInfo>, String> {
     std::fs::remove_dir_all(plugins_dir(data_dir).join(id)).map_err(|e| e.to_string())?;
     let _ = std::fs::remove_dir_all(program_data(data_dir, id));
     let _ = std::fs::remove_file(crate::plugin_log::path(data_dir, id));
+    let mut edits = card_edits(data_dir);
+    if edits.remove(&format!("plugin:{id}")).is_some() {
+        save_edits(data_dir, &edits)?;
+    }
     let mut state = load_state(data_dir);
     state.disabled.retain(|d| d != id);
     state.config.remove(id);
@@ -957,6 +1082,34 @@ mod tests {
     }
 
     #[test]
+    fn every_kind_of_setting_checks_its_values() {
+        let field = |json: &str| serde_json::from_str::<ConfigField>(json).unwrap();
+        for (json, good, bad) in [
+            (r#"{"key":"a","label":"A","type":"range","default":5,"min":0,"max":10}"#, "7.5", "11"),
+            (r#"{"key":"a","label":"A","type":"choice","default":"Metric","options":["Metric","Imperial"]}"#, "\"Imperial\"", "\"Other\""),
+            (r#"{"key":"a","label":"A","type":"many","default":[],"options":["Mon","Tue"]}"#, "[\"Tue\"]", "[\"Sun\"]"),
+            (r#"{"key":"a","label":"A","type":"list","default":["x"]}"#, "[]", "[1]"),
+            (r##"{"key":"a","label":"A","type":"color","default":"#ff0000"}"##, "\"#00Ff00\"", "\"red\""),
+            (r#"{"key":"a","label":"A","type":"time","default":"09:00"}"#, "\"23:59\"", "\"9am\""),
+            (r#"{"key":"a","label":"A","type":"date","default":""}"#, "\"2026-12-28\"", "\"28/12/2026\""),
+            (r#"{"key":"a","label":"A","type":"secret","default":""}"#, "\"k\"", "true"),
+        ] {
+            let field = field(json);
+            assert_eq!(field.problem(), None, "{json}");
+            assert!(field.fits(&serde_json::from_str(good).unwrap()) && !field.fits(&serde_json::from_str(bad).unwrap()), "{json}");
+        }
+        for bad in [
+            r#"{"key":"a","label":"A","type":"slider","default":1}"#,
+            r#"{"key":"a b","label":"A","type":"text","default":""}"#,
+            r#"{"key":"a","label":"A","type":"choice","default":"x","options":["x"]}"#,
+            r#"{"key":"a","label":"A","type":"range","default":1}"#,
+            r#"{"key":"a","label":"A","type":"number","default":"1"}"#,
+        ] {
+            assert!(field(bad).problem().is_some(), "{bad}");
+        }
+    }
+
+    #[test]
     fn install_update_dependencies_config_and_uninstall() {
         let data = temp("data");
         let src = temp("src");
@@ -1002,7 +1155,12 @@ mod tests {
         for bad in [r#"{"css":"} .b {"}"#, r#"{"css":".a {"}"#, r#"{"css":"@import 'x'"}"#, r#"{"accent":"red"}"#, r#"{"hide":["\"]"]}"#] {
             assert!(edit_card(&data, "controls", patch(bad)).is_err(), "{bad}");
         }
-        assert!(edit_card(&data, "unit-converter", patch("{}")).is_err());
+        // A plugin's own card can be changed too.
+        let edits = edit_card(&data, "unit-converter", patch(r##"{"font":"serif","size":"large","corners":"square","background":"#102030"}"##)).unwrap();
+        assert_eq!(edits["plugin:unit-converter"].font, "serif");
+        assert!(edit_card(&data, "plugin:unit-converter", patch(r#"{"font":"Comic Sans"}"#)).is_err());
+        assert!(!edit_card(&data, "unit-converter", patch(r#"{"reset":true}"#)).unwrap().contains_key("plugin:unit-converter"));
+        assert!(edit_card(&data, "no-such-card", patch("{}")).is_err());
         assert!(edit_card(&data, "controls", patch(r#"{"reset":true}"#)).unwrap().is_empty());
 
         let manifest = |replaces: &str| -> Manifest {

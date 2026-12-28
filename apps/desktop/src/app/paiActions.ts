@@ -281,8 +281,8 @@ export async function runPaiAction(action: PaiAction): Promise<void> {
       return;
     }
     case "edit_card": {
-      const { card, name, accent, css, hide, reset } = action as Partial<CardEdit> & { card?: string; reset?: boolean };
-      await api.cardEdit(String(card), { name, accent, css, hide, reset });
+      const { card, name, accent, background, font, size, corners, css, hide, reset } = action as Partial<CardEdit> & { card?: string; reset?: boolean };
+      await api.cardEdit(String(card), { name, accent, background, font, size, corners, css, hide, reset });
       return;
     }
     case "launcher": {

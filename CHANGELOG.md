@@ -6,6 +6,9 @@
 - Connect your AI: one page that finds the AI apps on your PC and connects each with a click. A card they make pops up on the island with an Add card button.
 - Publish a plugin you made to the Plugin Store, or keep it on your PC. Swoop checks it, packs it and opens the page to send it for review.
 - Plugin versions: pick any version in the Store, go back to an older one, and choose per plugin whether you want betas. Installs show each step.
+- Make any card yours, plugins included: name, colours, background, size, font, corners and which parts show.
+- Plugins can have many more kinds of settings: choices, sliders, colours, times, lists and more, in groups.
+- A much larger UI kit and design guide for AIs that write cards: icons, charts, rings, switches, tabs and loading states.
 - Edit any built-in card from its page in Plugins, or ask Swoop to. Every edit can be reset.
 - New Agents, Media and Quick Settings cards. Quick Settings adds dark mode, microphone, stay awake, screenshot, project, lock, sleep and battery.
 - New Plugins page. Drag cards to reorder them there, or hold the island's dots and drag in the island.
