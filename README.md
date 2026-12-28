@@ -207,9 +207,9 @@ Coming from ProtonSearch? Your settings and index are brought over on first run,
 
 **First run.** A one-minute setup asks for your name, an OCR engine, a look (liquid glass or black, light or dark), which plugins to turn on, and your shortcut. Change any of it later in **Settings**.
 
-**Choosing what gets indexed.** Open **Settings → Search & Indexing** to add or remove folders, turn document or screenshot reading on or off, and exclude anything private.
+**Choosing what gets indexed.** Open **Plugins → Search → Folders & index** to add or remove folders, turn document or screenshot reading on or off, and exclude anything private.
 
-**Shortcut taken?** If another app already uses `Alt + Space`, pick a different shortcut in **Settings → General**.
+**Shortcut taken?** If another app already uses `Alt + Space`, pick a different shortcut in **Settings**.
 
 ## Privacy
 
@@ -224,7 +224,7 @@ Swoop is local-first.
 
 ## Updates
 
-When a new version is out, Swoop tells you in the island. Updates come only from official releases on this page and are verified before they install. You can also check in **Settings → General → Updates**. See [CHANGELOG.md](CHANGELOG.md) for what changed.
+When a new version is out, Swoop tells you in the island. Updates come only from official releases on this page and are verified before they install. You can also check in **Settings → Updates**. See [CHANGELOG.md](CHANGELOG.md) for what changed.
 
 ## Help and feedback
 

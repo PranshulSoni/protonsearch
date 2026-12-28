@@ -10,25 +10,25 @@
   "config": [
     {
       "key": "endpoint",
-      "label": "Model endpoint (local Ollama or HTTPS OpenAI-compatible URL)",
+      "label": "Model address",
       "type": "text",
       "default": ""
     },
     {
       "key": "model",
-      "label": "Vision / GUI model name (e.g. fara:7b, qwen2.5vl:7b)",
+      "label": "Model name",
       "type": "text",
       "default": "fara:7b"
     },
     {
       "key": "apiKey",
-      "label": "API key (optional for local Ollama)",
+      "label": "API key, if the model needs one",
       "type": "text",
       "default": ""
     },
     {
       "key": "confirmSensitive",
-      "label": "Pause and ask before sensitive actions",
+      "label": "Ask before sensitive actions",
       "type": "boolean",
       "default": true
     }

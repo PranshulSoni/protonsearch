@@ -4,7 +4,7 @@ import { api, isTauriRuntime } from "../../bridge/api";
 import type { AvailableUpdate } from "../../bridge/types";
 
 /**
- * The island's update alert: when the automatic check (Settings > General > Updates)
+ * The island's update alert: when the automatic check (Settings > Updates)
  * finds a new stable version, the island pops open with it instead of a Windows
  * notification. Update downloads it (verified against GitHub's SHA-256 on the Rust
  * side), starts the installer and closes Swoop; Later dismisses it.

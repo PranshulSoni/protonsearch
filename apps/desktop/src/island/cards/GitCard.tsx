@@ -182,7 +182,7 @@ export function GitCard({
   } else if (pending && results.length === 0) {
     body = skeleton;
   } else if (!repo) {
-    body = <CardEmpty title="No Git activity yet." hint="Enable Git indexing in Preferences to see commits here." />;
+    body = <CardEmpty title="No Git activity yet." hint="Turn on reading repositories on the Git plugin's page." />;
   } else if (view === "projects") {
     body = (
       <Choices

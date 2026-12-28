@@ -24,6 +24,37 @@ export function PluginLogo({ manifest }: { manifest: PluginManifest }) {
   return <img className="plugin-logo" src={logo(manifest)} alt="" />;
 }
 
+/** Asks before a plugin gets full access or is removed. */
+export function ConfirmBar({
+  label,
+  text,
+  action,
+  danger,
+  onCancel,
+  onConfirm,
+}: {
+  label: string;
+  text: string;
+  action: string;
+  danger?: boolean;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  return (
+    <div className="confirm-bar" role="group" aria-label={label}>
+      <p className="confirm-text">{text}</p>
+      <div className="confirm-actions">
+        <button type="button" className="btn btn-ghost" autoFocus onClick={onCancel}>
+          Cancel
+        </button>
+        <button type="button" className={"btn " + (danger ? "btn-danger" : "btn-primary")} onClick={onConfirm}>
+          {action}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 const CAN: Record<string, string> = { network: "use the internet", "local-network": "reach devices on your network and apps on this PC", clipboard: "copy text", pai: "share its results with Donna" };
 
 /** "Can use the internet and copy text." Empty when it asks for nothing. */

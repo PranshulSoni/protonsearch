@@ -1,0 +1,10 @@
+{
+  "id": "quick-settings",
+  "name": "Quick Settings",
+  "version": "1.0.0",
+  "description": "Volume, brightness, Wi-Fi and Bluetooth in one place.",
+  "author": "Swoop",
+  "apiVersion": 1,
+  "nativeCard": "controls",
+  "stage": "release"
+}

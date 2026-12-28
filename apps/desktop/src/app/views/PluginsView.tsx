@@ -1,54 +1,30 @@
-// Plugins: everything installed, built-in or added, one card each: photo, logo, name, one
-// line and its switch. Added plugins also say what they can do and can be removed. Updating is installing a newer copy of the same folder.
+// Plugins, the app's first page. Everything in the island is a plugin: the order on top,
+// then one card each. A card opens the plugin's own page (PluginPage), where its settings are.
+// Updating is installing a newer copy of the same folder.
 
 import { useCallback, useEffect, useState } from "react";
+import { useApp } from "../../App";
 import { api } from "../../bridge/api";
 import type { PluginInfo } from "../../bridge/types";
 import { clearPluginStorage } from "../../lib/plugins";
+import { displayHotkey } from "../hotkey";
+import { cardOf, mergeOrder, setCardEnabled, sortByOrder } from "../islandLogic";
 import { onPai } from "../paiActions";
+import type { Page } from "../sections";
 import { RouteHeading, StateNotice, Switch } from "../ui";
 import { useIslandSettings } from "../useIslandSettings";
-import { NATIVE_PLUGIN_SETTINGS } from "./PluginSettings";
-import { canDo, PluginLogo, PluginPhoto } from "./pluginLook";
+import { assistantName } from "./AssistantSettings";
+import IslandOrder from "./IslandOrder";
+import PluginPage from "./PluginPage";
+import { ConfirmBar, PluginLogo, PluginPhoto } from "./pluginLook";
+import "./settings.css";
 
-function ConfigRow({ plugin, onSave }: { plugin: PluginInfo; onSave: (values: Record<string, unknown>) => void }) {
-  return (
-    <div className="plugin-config">
-      {plugin.manifest.config.map((field) => {
-        const value = plugin.config[field.key];
-        const id = `cfg-${plugin.manifest.id}-${field.key}`;
-        return (
-          <label key={field.key} htmlFor={id} className="plugin-config-field">
-            <span>{field.label}</span>
-            {field.type === "boolean" ? (
-              <Switch checked={value === true} label={field.label} onChange={(next) => onSave({ [field.key]: next })} />
-            ) : (
-              <input
-                id={id}
-                className="input input-sm"
-                type={field.type === "number" ? "number" : "text"}
-                defaultValue={value == null ? "" : String(value)}
-                onBlur={(event) => {
-                  const raw = event.target.value;
-                  const next = field.type === "number" ? Number(raw) : raw;
-                  if (next !== value) onSave({ [field.key]: next });
-                }}
-              />
-            )}
-          </label>
-        );
-      })}
-    </div>
-  );
-}
-
-export default function PluginsView() {
-  const [plugins, setPlugins] = useState<PluginInfo[] | null>(null);
+export default function PluginsView({ open, onNavigate }: { open: string | null; onNavigate: (page: Page) => void }) {
+  const { settings } = useApp();
+  const [loaded, setPlugins] = useState<PluginInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [removing, setRemoving] = useState<string | null>(null);
   const [approving, setApproving] = useState<string | null>(null);
-  const [settingsFor, setSettingsFor] = useState<string | null>(null);
   const onIslandSaved = useCallback((ok: boolean) => setError(ok ? null : "Couldn't save that change."), []);
   const { island, saveIsland } = useIslandSettings(onIslandSaved);
 
@@ -65,8 +41,10 @@ export default function PluginsView() {
     try {
       setPlugins(await action());
       if (done) setNotice(done);
+      return true;
     } catch (reason) {
       setError(String(reason));
+      return false;
     }
   };
 
@@ -86,10 +64,137 @@ export default function PluginsView() {
     }
   };
 
-  // Native card plugins are their island card: the switch is the card's switch.
-  const nativeEnabled = (card: string) => island.cards.find((c) => c.id === card)?.enabled === true;
-  const setNative = (card: string, enabled: boolean) =>
-    saveIsland({ cards: island.cards.map((c) => (c.id === card ? { ...c, enabled } : c)) });
+  // The assistant can be renamed; its plugin carries that name. Cards saved without an order
+  // keep the island's own.
+  const cardIds = island.cards.map((card) => card.id as string);
+  const plugins = sortByOrder(
+    sortByOrder(
+      (loaded ?? []).map((plugin) =>
+        plugin.manifest.nativeCard === "proton" ? { ...plugin, manifest: { ...plugin.manifest, name: assistantName(settings) } } : plugin,
+      ),
+      (plugin) => cardOf(plugin.manifest),
+      cardIds,
+    ),
+    (plugin) => cardOf(plugin.manifest),
+    island.order,
+  );
+
+  // A built-in card's plugin is on when its card is; the others keep their own switch.
+  const isOn = ({ manifest, enabled }: PluginInfo) =>
+    manifest.nativeCard ? island.cards.some((card) => card.id === manifest.nativeCard && card.enabled) : enabled;
+  const setOn = ({ manifest }: PluginInfo, next: boolean) => {
+    setApproving(null);
+    if (manifest.nativeCard) saveIsland({ cards: setCardEnabled(island.cards, manifest.nativeCard, next) });
+    else void run(() => api.pluginSetEnabled(manifest.id, next));
+  };
+
+  const onIsland = plugins.filter((plugin) => cardOf(plugin.manifest));
+  const inSearch = plugins.filter((plugin) => !cardOf(plugin.manifest));
+  const shown = onIsland.filter((plugin) => isOn(plugin) && plugin.runnable);
+  const setOrder = (visible: string[]) =>
+    saveIsland({ order: mergeOrder(onIsland.map((plugin) => cardOf(plugin.manifest)!), visible) });
+
+  const toggle = (plugin: PluginInfo) => {
+    const { manifest } = plugin;
+    // The island always opens on Search.
+    if (manifest.nativeCard === "search") return <span className="badge badge-quiet">Always on</span>;
+    const on = isOn(plugin);
+    return (
+      <Switch
+        checked={on}
+        label={`Turn ${manifest.name} on`}
+        disabled={!plugin.runnable && !on}
+        onChange={(next) => (next && manifest.run?.length ? setApproving(manifest.id) : setOn(plugin, next))}
+      />
+    );
+  };
+  const approval = (plugin: PluginInfo) =>
+    approving === plugin.manifest.id && !isOn(plugin) ? (
+      <ConfirmBar
+        label="Confirm full access"
+        text={`Give ${plugin.manifest.name} full access to your PC? Only if you trust who made it.`}
+        action="Turn on"
+        onCancel={() => setApproving(null)}
+        onConfirm={() => setOn(plugin, true)}
+      />
+    ) : null;
+
+  const messages = (
+    <>
+      {error ? <StateNotice role="alert" title="That didn't work." body={error} /> : null}
+      {notice ? (
+        <p className="inline-note" role="status">
+          {notice}
+        </p>
+      ) : null}
+    </>
+  );
+
+  if (open) {
+    const plugin = plugins.find((item) => item.manifest.id === open);
+    if (loaded && !plugin) {
+      return (
+        <div className="view">
+          <RouteHeading>That plugin isn&apos;t installed.</RouteHeading>
+          <button type="button" className="btn" onClick={() => onNavigate("plugins")}>
+            All plugins
+          </button>
+        </div>
+      );
+    }
+    if (!plugin) return messages;
+    const card = cardOf(plugin.manifest);
+    return (
+      <PluginPage
+        plugin={plugin}
+        on={isOn(plugin)}
+        toggle={toggle(plugin)}
+        place={{ order: shown.map((item) => cardOf(item.manifest)!), card, onOrder: setOrder }}
+        onBack={() => onNavigate("plugins")}
+        onConfig={(values) => run(() => api.pluginSetConfig(plugin.manifest.id, values))}
+        onRemove={async () => {
+          const { id } = plugin.manifest;
+          // Its shortcut goes too, or the keys would stay taken.
+          if (card && settings.cardHotkeys?.[card]) await api.setHotkey("", `card:${card}`).catch(() => undefined);
+          if (await run(() => api.pluginUninstall(id))) {
+            clearPluginStorage(id);
+            onNavigate("plugins");
+          }
+        }}
+      >
+        {messages}
+        {approval(plugin)}
+      </PluginPage>
+    );
+  }
+
+  const grid = (list: PluginInfo[], label: string) => (
+    <ul className="plugin-grid" aria-label={label}>
+      {list.map((plugin) => {
+        const { manifest } = plugin;
+        return (
+          <li key={manifest.id} className={"plugin-card is-link" + (isOn(plugin) ? "" : " is-off")} aria-label={manifest.name}>
+            <PluginPhoto manifest={manifest} />
+            <div className="plugin-card-head">
+              <PluginLogo manifest={manifest} />
+              <button type="button" className="plugin-name plugin-open" onClick={() => onNavigate(`plugin:${manifest.id}`)}>
+                {manifest.name}
+              </button>
+              {manifest.stage === "beta" ? <span className="badge badge-warn">Beta</span> : null}
+              {toggle(plugin)}
+            </div>
+            {manifest.description ? <p className="plugin-desc">{manifest.description}</p> : null}
+            {plugin.issues.length ? (
+              <p className="plugin-issues" role="alert">
+                {plugin.issues.join(" ")}
+              </p>
+            ) : null}
+            {approval(plugin)}
+          </li>
+        );
+      })}
+    </ul>
+  );
 
   return (
     <div className="view">
@@ -101,127 +206,25 @@ export default function PluginsView() {
         <button type="button" className="btn" onClick={() => void install()}>
           Add from folder
         </button>
+        <button type="button" className="btn btn-primary" onClick={() => void api.showIsland().catch(() => undefined)}>
+          Open island <span className="kbd">{displayHotkey(settings.hotkey)}</span>
+        </button>
       </div>
-      {error ? <StateNotice role="alert" title="That didn't work." body={error} /> : null}
-      {notice ? (
-        <p className="inline-note" role="status">
-          {notice}
-        </p>
+      {messages}
+      {shown.length ? (
+        <IslandOrder
+          items={shown.map(({ manifest }) => ({ card: cardOf(manifest)!, manifest }))}
+          onOrder={setOrder}
+          onOpen={(id) => onNavigate(`plugin:${id}`)}
+        />
       ) : null}
-
-      {plugins && plugins.length === 0 ? <p className="inline-note">No plugins installed yet.</p> : null}
-      <ul className="plugin-grid" aria-label="Installed plugins">
-        {(plugins ?? []).map((plugin) => {
-          const { manifest } = plugin;
-          const enabled = manifest.nativeCard ? nativeEnabled(manifest.nativeCard) : plugin.enabled;
-          // Island-card plugins (Donna, Notes) bring their own settings; others use manifest config.
-          const nativeSettings = manifest.nativeCard ? NATIVE_PLUGIN_SETTINGS[manifest.nativeCard] : undefined;
-          const hasSettings = enabled && plugin.runnable && (manifest.config.length > 0 || Boolean(nativeSettings));
-          const settingsOpen = settingsFor === manifest.id && hasSettings;
-          return (
-            <li
-              key={manifest.id}
-              className={"plugin-card" + (enabled ? "" : " is-off") + (settingsOpen ? " is-open" : "")}
-              aria-label={manifest.name}
-            >
-              <PluginPhoto manifest={manifest} />
-              <div className="plugin-card-head">
-                <PluginLogo manifest={manifest} />
-                <strong className="plugin-name" title={`${manifest.name} ${manifest.version}`}>
-                  {manifest.name}
-                </strong>
-                {manifest.stage === "beta" ? <span className="badge badge-warn">Beta</span> : null}
-                <Switch
-                  checked={enabled}
-                  label={`Turn ${manifest.name} on`}
-                  disabled={!plugin.runnable && !enabled}
-                  onChange={(next) => {
-                    if (manifest.nativeCard) setNative(manifest.nativeCard, next);
-                    else if (next && manifest.run?.length) setApproving(manifest.id);
-                    else void run(() => api.pluginSetEnabled(manifest.id, next));
-                  }}
-                />
-              </div>
-              {manifest.description ? <p className="plugin-desc">{manifest.description}</p> : null}
-              {manifest.run?.length ? (
-                <p className="plugin-desc">
-                  Runs its own program with full access to your PC{manifest.background ? ", even while the island is closed" : ""}.
-                </p>
-              ) : !plugin.builtin && manifest.permissions.length ? <p className="plugin-desc">{canDo(manifest.permissions)}</p> : null}
-              {plugin.issues.length ? (
-                <ul className="plugin-issues" role="alert">
-                  {plugin.issues.map((issue) => (
-                    <li key={issue}>{issue}</li>
-                  ))}
-                </ul>
-              ) : null}
-              {settingsOpen && nativeSettings ? nativeSettings() : null}
-              {settingsOpen && !nativeSettings ? (
-                <ConfigRow plugin={plugin} onSave={(values) => void run(() => api.pluginSetConfig(manifest.id, values), "Saved.")} />
-              ) : null}
-              {approving === manifest.id && !enabled ? (
-                <div className="confirm-bar" role="group" aria-label="Confirm full access">
-                  <p className="confirm-text">Give {manifest.name} full access to your PC? Only if you trust who made it.</p>
-                  <div className="confirm-actions">
-                    <button type="button" className="btn btn-ghost" autoFocus onClick={() => setApproving(null)}>
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      onClick={() => {
-                        setApproving(null);
-                        void run(() => api.pluginSetEnabled(manifest.id, true));
-                      }}
-                    >
-                      Turn on
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-              {removing === manifest.id ? (
-                <div className="confirm-bar" role="group" aria-label="Confirm removal">
-                  <p className="confirm-text">Remove {manifest.name} and its settings?</p>
-                  <div className="confirm-actions">
-                    <button type="button" className="btn btn-ghost" autoFocus onClick={() => setRemoving(null)}>
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      className="btn btn-danger"
-                      onClick={() => {
-                        setRemoving(null);
-                        void run(() => api.pluginUninstall(manifest.id).then((list) => (clearPluginStorage(manifest.id), list)), `${manifest.name} removed.`);
-                      }}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-              {hasSettings || !plugin.builtin ? (
-                <div className="plugin-card-foot">
-                  {hasSettings ? (
-                    <button
-                      type="button"
-                      className="btn btn-ghost"
-                      aria-expanded={settingsFor === manifest.id}
-                      onClick={() => setSettingsFor((open) => (open === manifest.id ? null : manifest.id))}
-                    >
-                      {settingsOpen ? "Done" : "Settings"}
-                    </button>
-                  ) : null}
-                  {!plugin.builtin ? (
-                    <button type="button" className="btn btn-ghost plugin-uninstall" onClick={() => setRemoving(manifest.id)}>
-                      Remove
-                    </button>
-                  ) : null}
-                </div>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
+      {onIsland.length ? grid(onIsland, "Installed plugins") : null}
+      {inSearch.length ? (
+        <>
+          <h2 className="plugin-group-title">Inside Search</h2>
+          {grid(inSearch, "Plugins inside Search")}
+        </>
+      ) : null}
     </div>
   );
 }

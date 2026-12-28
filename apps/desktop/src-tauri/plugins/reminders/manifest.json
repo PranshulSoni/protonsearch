@@ -1,0 +1,10 @@
+{
+  "id": "reminders",
+  "name": "Reminders",
+  "version": "1.0.0",
+  "description": "Tasks with due times that pop up in the island.",
+  "author": "Swoop",
+  "apiVersion": 1,
+  "nativeCard": "bell",
+  "stage": "release"
+}

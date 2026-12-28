@@ -54,15 +54,13 @@
     transform var(--ps-dur-fast) var(--ps-ease-out);
 }
 
-/* Press feedback: buttons and the Home stat dip slightly while held down. */
-.app-shell .btn:active:not(:disabled),
-.home-stat:active {
+/* Press feedback: buttons dip slightly while held down. */
+.app-shell .btn:active:not(:disabled) {
   transform: scale(0.97);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .app-shell .btn:active:not(:disabled),
-  .home-stat:active {
+  .app-shell .btn:active:not(:disabled) {
     transform: none;
   }
 }
@@ -122,21 +120,11 @@
   letter-spacing: -0.01em;
 }
 
-.sidebar-label {
-  margin: var(--space-6) 0 var(--space-2);
-  padding: 0 var(--space-2);
-  color: var(--ps-ink-3);
-  font-size: var(--ps-text-micro);
-  font-weight: var(--ps-fw-label);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-}
-
 .nav-list {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  margin: 0;
+  margin: var(--space-5) 0 0;
   padding: 0;
   list-style: none;
 }
@@ -278,51 +266,8 @@
   line-height: var(--ps-leading-lead);
 }
 
-/* Home: greeting, launch button, indexed-file count. */
-.home-launch {
-  flex: none;
-  min-height: var(--ps-field-height);
-  padding: 0 var(--space-5);
-  font-size: var(--ps-text-body);
-}
-
-.home-launch .kbd {
-  margin-left: var(--space-2);
-}
 
 /* Index count on the left, Open launcher on the right of the same card. */
-.home-stat {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3) var(--space-5);
-  margin-top: var(--ps-app-section-gap);
-  padding: var(--ps-app-card-pad);
-  border: var(--ps-border) solid var(--ps-line);
-  border-radius: var(--ps-radius-window);
-  background: var(--ps-surface-raised);
-}
-
-.home-stat-copy {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  min-width: 0;
-}
-
-.home-stat-label {
-  margin: 0;
-  color: var(--ps-ink-2);
-  font-size: var(--ps-text-small);
-  font-weight: var(--ps-fw-label);
-}
-
-.home-stat-note {
-  margin: 0;
-  color: var(--ps-ink-2);
-  font-size: var(--ps-text-meta);
-}
 
 .section-head {
   display: flex;
@@ -348,16 +293,6 @@
   align-items: center;
   gap: var(--space-3);
   margin-top: var(--space-4);
-}
-
-.index-stat {
-  margin: var(--space-3) 0 0;
-  color: var(--ps-ink);
-  font-size: var(--ps-text-stat);
-  font-weight: 650;
-  letter-spacing: -0.05em;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
 }
 
 .home-sources {
@@ -390,8 +325,7 @@
   background: var(--ps-surface-raised);
 }
 
-.home-source,
-.home-stat {
+.home-source {
   transition:
     background-color var(--ps-dur-base) var(--ps-ease-out),
     border-color var(--ps-dur-base) var(--ps-ease-out),
@@ -1316,7 +1250,6 @@
   }
 
   .brand-name,
-  .sidebar-label,
   .navtext,
   .user-name {
     position: absolute;
@@ -1402,12 +1335,6 @@
 }
 
 /* Preferences section tabs (v10 Launcher / Dynamic Island surfaces). */
-.prefs-tabs { display: flex; gap: 4px; margin: 2px 0 20px; border-bottom: var(--ps-border) solid var(--ps-line); }
-.prefs-tabs--top { margin-top: 0; }
-.prefs-tab { padding: 10px 14px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--ps-ink-2); font-size: var(--ps-text-small); font-weight: 600; cursor: pointer; }
-.prefs-tab:hover { color: var(--ps-ink); }
-.prefs-tab.is-active { border-bottom-color: var(--ps-accent); color: var(--ps-ink); }
-.prefs-tab:focus-visible { outline: 2px solid var(--ps-focus); outline-offset: 2px; border-radius: var(--ps-radius-kbd); }
 
 /* Preferences → Launcher mode cards. */
 .launcher-mode-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: var(--space-3); margin: var(--space-4) 0; }

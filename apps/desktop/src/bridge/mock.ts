@@ -737,7 +737,11 @@ export const mockBridge = {
   async agentCancel(): Promise<void> {},
   async agentApprove(): Promise<void> {},
   async agentStop(): Promise<void> {},
-  async setHotkey(hotkey: string, kind?: "launcher" | "pai" | "note"): Promise<Settings> {
+  async setHotkey(hotkey: string, kind?: import("./api").HotkeyKind): Promise<Settings> {
+    if (kind?.startsWith("card:")) {
+      settings = { ...settings, cardHotkeys: { ...settings.cardHotkeys, [kind.slice(5)]: hotkey } };
+      return settings;
+    }
     const key = kind === "pai" ? "paiHotkey" : kind === "note" ? "noteHotkey" : "hotkey";
     settings = { ...settings, [key]: hotkey };
     return settings;

@@ -1,4 +1,4 @@
-// Search & indexes route: locations, per-root depth, index status, exclusions,
+// The Search plugin's folders and index: locations, per-root depth, index status, exclusions,
 // and storage diagnostics. Mutations are real Settings patches and
 // index commands; the UI never invents progress or counts.
 
@@ -28,16 +28,14 @@ import {
   validateExcludedPath,
   validateRootPath,
 } from "../roots";
-import { SECTION_EYEBROWS } from "../sections";
 import { OcrEngineSelector } from "../OcrEngineSelector";
-import "./IndexesView.css";
+import "./SearchIndexSettings.css";
 import {
   Callout,
   Dot,
   EmptyState,
   Icon,
   Panel,
-  RouteHeading,
   StateNotice,
   SavedStamp,
   SegmentedControl,
@@ -87,7 +85,7 @@ function rootTone(root: RootStatus): "ok" | "busy" | "warn" | "error" {
   return "busy";
 }
 
-export default function IndexesView() {
+export default function SearchIndexSettings() {
   const { settings, status, updateSettings, indexCommand, refreshStatus } = useApp();
   const { savedKey, markSaved } = useSavedStamp();
   const [actionError, setActionError] = useState<{
@@ -261,10 +259,6 @@ export default function IndexesView() {
 
   return (
     <div className="view">
-      <RouteHeading eyebrow={SECTION_EYEBROWS.indexes}>Search &amp; Indexing</RouteHeading>
-      <p className="page-lead">
-        Choose what Swoop can find, without blocking the fast filename index.
-      </p>
       {actionError ? (
         <StateNotice
           role="alert"

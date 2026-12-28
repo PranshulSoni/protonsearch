@@ -1,4 +1,4 @@
-// The voice assistant's name (objective 16), shared by the AI page and the setup wizard.
+// The voice assistant's name (objective 16), shared by the assistant's plugin page and the setup wizard.
 // The engine checks the name; a refused one shows why and the field goes back.
 
 import { useEffect, useState } from "react";

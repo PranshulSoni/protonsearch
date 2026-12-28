@@ -1,4 +1,4 @@
-// Settings > General > Updates: the installed version, a manual check against the
+// Settings > Updates: the installed version, a manual check against the
 // official stable releases, release notes, download with progress, then the installer.
 // The Rust side verifies the installer's SHA-256 before running it.
 

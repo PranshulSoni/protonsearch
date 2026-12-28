@@ -1,11 +1,10 @@
-// To-do route. Storage and sync live in lib/todoStore; this file only lays them out.
+// The Reminders plugin's list. Storage and sync live in lib/todoStore; this file only lays them out.
 
 import { Select } from "@/components/ui/select";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useState } from "react";
 import { useTodos, type TodoItem } from "../../lib/todoStore";
-import { SECTION_EYEBROWS } from "../sections";
-import { Icon, RouteHeading } from "../ui";
+import { Icon } from "../ui";
 
 type Filter = "all" | "active" | "today" | "done";
 type Priority = "low" | "medium" | "high";
@@ -62,7 +61,7 @@ function PencilIcon() {
   );
 }
 
-export default function TodoView() {
+export default function ReminderList() {
   const { todos, error, addTodo, toggleTodo, deleteTodo, updateTodo, clearCompleted } = useTodos();
   const reduceMotion = useReducedMotion();
   const [filter, setFilter] = useState<Filter>("all");
@@ -235,8 +234,7 @@ export default function TodoView() {
   };
 
   return (
-    <div className="view">
-      <RouteHeading eyebrow={SECTION_EYEBROWS.todo}>Reminders</RouteHeading>
+    <div className="prefs-group">
       <p className="todo-summary">
         <span className="todo-count">{activeCount}</span> active,{" "}
         <span className="todo-count">{completedCount}</span> done. Stored on this PC and shown in the Dynamic Island.

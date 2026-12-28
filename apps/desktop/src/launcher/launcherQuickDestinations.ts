@@ -34,7 +34,7 @@ function sourceOff(status: EngineStatus | null, id: string): boolean {
 
 function sourceCountLabel(status: EngineStatus | null, id: string): string {
   const found = source(status, id);
-  if (!found || sourceOff(status, id)) return "Off — enable in Preferences";
+  if (!found || sourceOff(status, id)) return "Off. Turn it on in Plugins";
   if (!Number.isFinite(found.itemCount)) return "Search this source";
   if (found.itemCount <= 0) return "No items indexed yet";
   return formatNumber(found.itemCount) + " items";
@@ -58,7 +58,7 @@ export function buildQuickDestinations(status: EngineStatus | null): QuickDestin
     {
       id: "bookmarks",
       label: "Browser Bookmarks",
-      subtitle: browserOff ? "Off — enable in Preferences" : "Search saved bookmarks",
+      subtitle: browserOff ? "Off. Turn it on in Plugins" : "Search saved bookmarks",
       action: browserOff ? { type: "main" } : { type: "search", prefix: "bookmarks:" },
       prefix: "bookmarks:",
       off: browserOff,
@@ -67,7 +67,7 @@ export function buildQuickDestinations(status: EngineStatus | null): QuickDestin
       id: "history",
       label: "Browser History",
       subtitle: browserOff
-        ? "Off — enable in Preferences"
+        ? "Off. Turn it on in Plugins"
         : sourceCountLabel(status, "browser"),
       action: browserOff ? { type: "main" } : { type: "search", prefix: "history:" },
       prefix: "history:",
@@ -77,7 +77,7 @@ export function buildQuickDestinations(status: EngineStatus | null): QuickDestin
       id: "clipboard",
       label: "Clipboard History",
       subtitle: clipboardOff
-        ? "Off — enable in Preferences"
+        ? "Off. Turn it on in Plugins"
         : sourceCountLabel(status, "clipboard"),
       action: clipboardOff ? { type: "main" } : { type: "search", prefix: "clipboard:" },
       prefix: "clipboard:",
@@ -92,7 +92,7 @@ export function buildQuickDestinations(status: EngineStatus | null): QuickDestin
     {
       id: "git",
       label: "Git history",
-      subtitle: gitOff ? "Off — enable in Preferences" : sourceCountLabel(status, "git"),
+      subtitle: gitOff ? "Off. Turn it on in Plugins" : sourceCountLabel(status, "git"),
       action: gitOff ? { type: "main" } : { type: "search", prefix: "git:" },
       prefix: "git:",
       secondary: true,

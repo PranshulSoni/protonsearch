@@ -1,20 +1,16 @@
 // Full desktop application shell (docs/design/SCREENS.md §3.1).
 // Native-feeling sidebar with roving-tabindex nav, skip link, route h1 focus,
-// document.title updates and the five workspace routes.
+// document.title updates and four pages: plugins (each has its own page), store, look, settings.
 
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { useApp } from "../App";
 import { Wordmark } from "../components/Logo";
-import HomeView from "./views/HomeView";
-import IndexesView from "./views/IndexesView";
-import WorkflowsView from "./views/WorkflowsView";
 import AppearanceView from "./views/AppearanceView";
 import PluginStoreView from "./views/PluginStoreView";
 import PluginsView from "./views/PluginsView";
-import TodoView from "./views/TodoView";
 import PreferencesView from "./views/PreferencesView";
-import { SECTION_TITLES, type Section } from "./sections";
+import { pluginOf, SECTION_TITLES, sectionOf, type Page, type Section } from "./sections";
 import { takeOnboardingCrossfade } from "./transition";
 import { onPai, PAI_NAVIGATE_EVENT } from "./paiActions";
 import { Icon, IndexProgress, isIndexBusy, type IconName } from "./ui";
@@ -27,19 +23,16 @@ interface NavItem {
 }
 
 const NAV: NavItem[] = [
-  { id: "home", label: "Home", icon: "home" },
-  { id: "indexes", label: "Search & Indexing", icon: "search" },
-  { id: "workflows", label: "AI", icon: "workflows" },
-  { id: "appearance", label: "Appearance", icon: "palette" },
   { id: "plugins", label: "Plugins", icon: "grid" },
   { id: "plugin-store", label: "Plugin Store", icon: "download" },
-  { id: "todo", label: "Reminders", icon: "todo" },
+  { id: "appearance", label: "Appearance", icon: "palette" },
   { id: "preferences", label: "Settings", icon: "settings" },
 ];
 
 export default function DesktopApp() {
   const { settings, status } = useApp();
-  const [section, setSection] = useState<Section>("home");
+  const [page, setPage] = useState<Page>("plugins");
+  const section = sectionOf(page);
   const [navFocus, setNavFocus] = useState(0);
   // 160 ms fade/raise when the main window is shown (app start, tray "Open
   // Swoop", launcher footer). Route changes never replay it.
@@ -79,12 +72,13 @@ export default function DesktopApp() {
     if (activeIndex >= 0) setNavFocus(activeIndex);
   }, [section]);
 
-  const navigate = (next: Section) => {
-    setSection(next);
+  const navigate = (next: Page) => {
+    setPage(next);
+    mainRef.current?.scrollTo?.(0, 0);
   };
 
   // P.AI can open any page of the app.
-  useEffect(() => onPai<Section>(PAI_NAVIGATE_EVENT, (page) => navigate(page)), []);
+  useEffect(() => onPai<Page>(PAI_NAVIGATE_EVENT, navigate), []);
 
   const onNavKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
     let next: number | null = null;
@@ -125,10 +119,7 @@ export default function DesktopApp() {
           <Wordmark />
         </div>
         <nav aria-label="Main">
-          <p className="sidebar-label" id="nav-label">
-            Workspace
-          </p>
-          <ul className="nav-list" aria-labelledby="nav-label">
+          <ul className="nav-list">
             {NAV.map((item, index) => (
               <li key={item.id}>
                 <button
@@ -168,20 +159,16 @@ export default function DesktopApp() {
       <main id="main" className="app-main" tabIndex={-1} ref={mainRef}>
         {/* Keyed on the route: each change replays a short fade and rise; reduced motion skips it. */}
         <motion.div
-          key={section}
+          key={page}
           className="workspace"
           initial={reduceMotion ? false : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2, ease: "easeOut" }}
         >
-          {section === "home" ? <HomeView /> : null}
-          {section === "indexes" ? <IndexesView /> : null}
-          {section === "workflows" ? <WorkflowsView /> : null}
+          {section === "plugins" ? <PluginsView open={pluginOf(page)} onNavigate={navigate} /> : null}
           {section === "appearance" ? <AppearanceView /> : null}
-          {section === "plugins" ? <PluginsView /> : null}
           {section === "plugin-store" ? <PluginStoreView onManage={() => navigate("plugins")} /> : null}
-          {section === "todo" ? <TodoView /> : null}
-          {section === "preferences" ? <PreferencesView onNavigate={navigate} /> : null}
+          {section === "preferences" ? <PreferencesView /> : null}
         </motion.div>
       </main>
 

@@ -1,0 +1,10 @@
+{
+  "id": "media",
+  "name": "Media",
+  "version": "1.0.0",
+  "description": "See what's playing. Pause, skip or jump ahead.",
+  "author": "Swoop",
+  "apiVersion": 1,
+  "nativeCard": "media",
+  "stage": "release"
+}

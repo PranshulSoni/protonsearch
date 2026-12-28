@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { IslandCardConfig, IslandSettings, MonitorInfo } from "../bridge/types";
+import type { IslandSettings, MonitorInfo } from "../bridge/types";
 import {
   ANCHORS,
   DRAG_X_MIN,
@@ -12,9 +12,9 @@ import {
   normalizeIslandSettings,
   offsetsFromPercent,
   percentFromOffsets,
-  resetIslandToV9,
-  resolveDefaultCard,
+  mergeOrder,
   setCardEnabled,
+  sortByOrder,
 } from "./islandLogic";
 
 const monitor: MonitorInfo = {
@@ -76,26 +76,14 @@ describe("island card model", () => {
     expect(moveCard(cards, 0, 99)).toBe(cards);
   });
 
-  it("falls back to Search when the default card is hidden or unknown", () => {
-    const cards: IslandCardConfig[] = V9_CARD_ORDER.map((id) => ({
-      id,
-      enabled: id !== "media",
-    }));
-    expect(resolveDefaultCard(cards, "media")).toBe("search");
-    expect(resolveDefaultCard(cards, "clipboard")).toBe("clipboard");
-    expect(resolveDefaultCard(cards, "nope" as never)).toBe("search");
+  it("puts every card in the saved order, with unlisted ones after it", () => {
+    const cards = ["search", "media", "git", "plugin:clock"];
+    expect(sortByOrder(cards, (id) => id, ["plugin:clock", "gone", "git"])).toEqual(["plugin:clock", "git", "search", "media"]);
+    expect(sortByOrder(cards, (id) => id)).toEqual(cards);
   });
 
-  it("resets to V9 order, all cards enabled and Search default", () => {
-    const dirty = island({
-      cards: V9_CARD_ORDER.slice().reverse().map((id) => ({ id, enabled: id !== "bell" })),
-      defaultCard: "bell",
-    });
-    const reset = resetIslandToV9(dirty);
-    expect(reset.cards.map((card) => card.id)).toEqual(V9_CARD_ORDER);
-    // As in a fresh install: everything on except the Donna (beta), OpenSky (beta), and Calendar plugin cards.
-    expect(reset.cards.filter((card) => !card.enabled).map((card) => card.id).sort()).toEqual(["calendar", "opensky", "proton"]);
-    expect(reset.defaultCard).toBe("search");
+  it("keeps the place of cards that are off when the visible ones are rearranged", () => {
+    expect(mergeOrder(["search", "media", "git", "plugin:clock"], ["plugin:clock", "search", "git"])).toEqual(["plugin:clock", "media", "search", "git"]);
   });
 
   it("normalizes persisted settings: clamps offsets and repairs default", () => {

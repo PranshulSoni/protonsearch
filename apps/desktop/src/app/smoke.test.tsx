@@ -49,43 +49,54 @@ async function flush(times = 6) {
 }
 
 describe("desktop app shell smoke", () => {
-  it("renders all eight routes from real mock-bridge data without crashing", async () => {
+  const click = async (selector: string, index = 0) => {
+    await act(async () => container.querySelectorAll<HTMLElement>(selector)[index].click());
+    await flush(4);
+  };
+  /** Opens a plugin's page from its card on the Plugins page. */
+  const openPlugin = async (name: string) => {
+    await act(async () => {
+      root.render(<App view="main" />);
+    });
+    await flush(8);
+    await click(`.plugin-card[aria-label="${name}"] .plugin-open`);
+    expect(container.querySelector("#main h1")?.textContent).toBe(name);
+  };
+
+  it("renders every page from real mock-bridge data without crashing", async () => {
     await act(async () => {
       root.render(<App view="main" />);
     });
     await flush(8);
 
     expect(container.querySelector(".app-shell")).not.toBeNull();
-    const navButtons = [...container.querySelectorAll<HTMLButtonElement>(".navbtn")];
-    expect(navButtons.map((button) => button.textContent?.trim())).toEqual([
-      "Home",
-      "Search & Indexing",
-      "AI",
-      "Appearance",
-      "Plugins",
-      "Plugin Store",
-      "Reminders",
-      "Settings",
-    ]);
-    expect(container.querySelector("#main h1")?.textContent).toMatch(
-      /^Good (morning|afternoon|evening)/,
-    );
+    const pages = ["Plugins", "Plugin Store", "Appearance", "Settings"];
+    expect([...container.querySelectorAll(".navbtn")].map((button) => button.textContent?.trim())).toEqual(pages);
+    expect(container.querySelector("#main h1")?.textContent).toBe("Plugins");
+    for (const [index, heading] of pages.entries()) {
+      await click(".navbtn", index);
+      expect(container.querySelector("#main h1")?.textContent).toBe(heading);
+    }
+  });
 
-    const routes: Array<{ navIndex: number; heading: string }> = [
-      { navIndex: 1, heading: "Search & Indexing" },
-      { navIndex: 2, heading: "AI" },
-      { navIndex: 3, heading: "Appearance" },
-      { navIndex: 4, heading: "Plugins" },
-      { navIndex: 5, heading: "Plugin Store" },
-      { navIndex: 6, heading: "Reminders" },
-      { navIndex: 7, heading: "Settings" },
-    ];
-    for (const route of routes) {
-      await act(async () => {
-        navButtons[route.navIndex].click();
-      });
-      await flush(3);
-      expect(container.querySelector("#main h1")?.textContent).toBe(route.heading);
+  it("gives every plugin its own page, back to the list, and a page for the assistant's old names", async () => {
+    await act(async () => {
+      root.render(<App view="main" />);
+    });
+    await flush(8);
+    const names = [...container.querySelectorAll(".plugin-card")].map((card) => card.getAttribute("aria-label")!);
+    expect(names).toEqual(expect.arrayContaining(["Search", "Media", "Clipboard", "Agents", "Quick Settings", "Browser", "Git", "Reminders", "Donna"]));
+    for (const name of names) {
+      await click(`.plugin-card[aria-label="${name}"] .plugin-open`);
+      expect(container.querySelector("#main h1")?.textContent).toBe(name);
+      expect(container.querySelector('.navbtn[aria-current="page"]')?.textContent).toBe("Plugins");
+      await click(".plugin-back");
+    }
+    const { runPaiAction } = await import("./paiActions");
+    for (const [page, heading] of [["indexes", "Search"], ["ai", "Agents"], ["todo", "Reminders"], ["plugin:git", "Git"], ["home", "Plugins"]]) {
+      await act(async () => runPaiAction({ do: "app", page }));
+      await flush(6);
+      expect(container.querySelector("#main h1")?.textContent).toBe(heading);
     }
   });
 
@@ -159,33 +170,16 @@ describe("desktop app shell smoke", () => {
     expect(container.querySelector(".app-shell")?.classList.contains("is-opening")).toBe(false);
   });
 
-  it("renders the engine filename count rather than a transient zero", async () => {
-    await act(async () => {
-      root.render(<App view="main" />);
-    });
-    await flush(8);
-    const indexStat = container.querySelector(".index-stat");
-    expect(indexStat?.textContent).not.toBe("0");
-    expect(indexStat?.textContent).toMatch(/\d/);
-  });
-
-  it("exposes web-search engine settings in Preferences", async () => {
-    await act(async () => {
-      root.render(<App view="main" />);
-    });
-    await flush(8);
-    await act(async () => {
-      container.querySelectorAll<HTMLButtonElement>(".navbtn")[7].click();
-    });
+  it("keeps web search and the folders to index on Search's page", async () => {
+    await openPlugin("Search");
+    expect(container.textContent).toContain("Offer web search results");
+    const radios = () => [...container.querySelectorAll<HTMLElement>('[role="radio"]')];
+    expect(radios().map((node) => node.textContent?.trim())).toEqual(expect.arrayContaining(["Google", "Bing", "DuckDuckGo", "YouTube"]));
+    await act(async () => radios().find((node) => node.textContent === "Folders & index")!.click());
     await flush(4);
-    const text = container.textContent ?? "";
-    expect(text).toContain("Offer web search results");
-    expect(text).toContain("DuckDuckGo");
-    expect(text).toContain("Used by the web search result.");
-    const radios = [...container.querySelectorAll('[role="radio"]')].map((node) =>
-      node.textContent?.trim(),
-    );
-    expect(radios).toEqual(expect.arrayContaining(["Google", "Bing", "DuckDuckGo", "YouTube"]));
+    // The engine's own count, not a transient zero.
+    const files = [...container.querySelectorAll(".metric-row")].find((row) => row.querySelector("dt")?.textContent === "Files");
+    expect(files?.querySelector("dd")?.textContent).toMatch(/[1-9]/);
   });
 
   it("offers a newer stable release with notes and keeps the old one when the download fails", async () => {
@@ -197,7 +191,7 @@ describe("desktop app shell smoke", () => {
     });
     await flush(8);
     await act(async () => {
-      container.querySelectorAll<HTMLButtonElement>(".navbtn")[7].click();
+      container.querySelectorAll<HTMLButtonElement>(".navbtn")[3].click();
     });
     await flush(4);
     const button = (label: string) => [...container.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === label);
@@ -215,11 +209,8 @@ describe("desktop app shell smoke", () => {
   });
 
   it("shows the working OCR engine and marks unavailable alternatives", async () => {
-    await act(async () => {
-      root.render(<App view="main" />);
-    });
-    await flush(8);
-    await act(async () => container.querySelectorAll<HTMLButtonElement>(".navbtn")[1].click());
+    await openPlugin("Search");
+    await act(async () => [...container.querySelectorAll<HTMLElement>('[role="radio"]')].find((node) => node.textContent === "Folders & index")!.click());
     await flush(4);
     const selector = container.querySelector<HTMLSelectElement>("#ocr-engine");
     expect(selector?.value).toBe("windows");
@@ -236,13 +227,7 @@ describe("desktop app shell smoke", () => {
 
   it("shows Pi and its providers, and no other agent", async () => {
     window.localStorage.clear();
-    await act(async () => {
-      root.render(<App view="main" />);
-    });
-    await flush(8);
-    await act(async () => {
-      container.querySelectorAll<HTMLButtonElement>(".navbtn")[2].click();
-    });
+    await openPlugin("Agents");
     await flush(8);
     const text = container.textContent ?? "";
     expect(text).toContain("Agents");

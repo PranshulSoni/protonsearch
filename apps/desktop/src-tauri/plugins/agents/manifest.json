@@ -1,0 +1,13 @@
+{
+  "id": "agents",
+  "name": "Agents",
+  "version": "1.0.0",
+  "description": "Hand an AI agent a longer task and watch it work.",
+  "author": "Swoop",
+  "apiVersion": 1,
+  "permissions": [
+    "network"
+  ],
+  "nativeCard": "agent",
+  "stage": "release"
+}

@@ -338,7 +338,7 @@ export interface PluginManifest {
   run?: string[];
   background?: boolean;
   /** Built-in island card this plugin is (calendar, notes, weather). */
-  nativeCard?: string | null;
+  nativeCard?: IslandCardId | null;
   /** "release" or "beta", shown as a tag. */
   stage?: "release" | "beta" | null;
   /** Logo and 16:9 photo as data:image/... URIs. */
@@ -417,6 +417,8 @@ export interface IslandSettings {
   enabled: boolean;
   placement: IslandPlacement;
   cards: IslandCardConfig[];
+  /** Order of every plugin's card, added ones ("plugin:<id>") included. */
+  order?: string[];
   defaultCard: IslandCardId;
   showDots: boolean;
   glass?: boolean;
@@ -581,6 +583,7 @@ export interface Settings {
   paiHotkey: string;
   /** Opens the island on a new blank note. */
   noteHotkey: string;
+  cardHotkeys?: Record<string, string>;
   /** The voice assistant's name (default Donna). */
   assistantName: string;
   /** Check GitHub for a new stable version after start. */

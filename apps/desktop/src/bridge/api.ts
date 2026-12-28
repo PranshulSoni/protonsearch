@@ -43,7 +43,8 @@ export function isTauriRuntime(): boolean {
 }
 
 /** Which global shortcut set_hotkey changes. */
-export type HotkeyKind = "launcher" | "pai" | "note";
+/** "card:<card id>" opens the island on that card; an empty shortcut removes it. */
+export type HotkeyKind = "launcher" | "pai" | "note" | `card:${string}`;
 
 type Bridge = {
   search(req: SearchRequest): Promise<SearchResponse>;

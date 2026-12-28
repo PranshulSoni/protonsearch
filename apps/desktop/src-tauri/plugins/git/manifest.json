@@ -1,0 +1,10 @@
+{
+  "id": "git",
+  "name": "Git",
+  "version": "1.0.0",
+  "description": "Branches, changes and recent commits of your projects.",
+  "author": "Swoop",
+  "apiVersion": 1,
+  "nativeCard": "git",
+  "stage": "release"
+}

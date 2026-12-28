@@ -1,4 +1,4 @@
-// AI page > P.AI voice: woman or man, and the optional Azure Speech key
+// Assistant plugin > voice: woman or man, and the optional Azure Speech key
 // that turns on the natural neural voices (Ava, Andrew).
 
 import { useEffect, useState } from "react";

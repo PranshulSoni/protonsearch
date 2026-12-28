@@ -1,4 +1,4 @@
-// Agents on the AI page: on/off, install state, the default model the
+// The Agents plugin's settings: on/off, install state, the default model the
 // island Agents card runs, and the AI providers. Keys go to Pi's own config and
 // are never shown again.
 
@@ -169,7 +169,7 @@ function Providers({ onChanged }: { onChanged: () => void }) {
   );
 }
 
-/** Agents and AI providers. Setup shows one at a time (`only`); the AI page shows both. */
+/** Agents and AI providers. Setup shows one at a time (`only`); the plugin's page shows both. */
 export default function AgentsSection({ only }: { only?: "agents" | "providers" } = {}) {
   const { settings, updateSettings } = useApp();
   const [models, setModels] = useState<AgentModel[]>([]);

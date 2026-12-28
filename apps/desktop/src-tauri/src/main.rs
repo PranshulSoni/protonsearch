@@ -482,7 +482,7 @@ fn show_primary_launcher(app: &AppHandle) {
 
 static WINDOW_BUILD_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
-fn dispatch_window_action(app: &AppHandle, action: fn(&AppHandle)) {
+fn dispatch_window_action(app: &AppHandle, action: impl FnOnce(&AppHandle) + Send + 'static) {
     let app = app.clone();
     std::thread::spawn(move || action(&app));
 }
@@ -995,6 +995,9 @@ fn validate_settings(settings: &Settings) -> Result<(), String> {
     {
         return Err("The default island card must be enabled.".into());
     }
+    if island.order.len() > 1000 {
+        return Err("The card order is too long.".into());
+    }
     if island.placement.offset_x.abs() > 2000 || island.placement.offset_y.abs() > 2000 {
         return Err("Island offsets must stay within +/-2000 px.".into());
     }
@@ -1304,10 +1307,11 @@ fn started_by_startup_task() -> bool {
     false
 }
 
-/// Registers the P.AI and quick-note shortcuts next to the launcher one. A shortcut on the
+/// Registers the P.AI, quick-note and per-card shortcuts next to the launcher one. A shortcut on the
 /// launcher's chord, or one another app owns, is skipped.
 fn register_extra_hotkeys(app: &AppHandle, launcher_hotkey: &str, settings: &Settings) {
-    for extra in [settings.pai_hotkey.as_str(), settings.note_hotkey.as_str()] {
+    let cards = settings.card_hotkeys.values().map(String::as_str);
+    for extra in [settings.pai_hotkey.as_str(), settings.note_hotkey.as_str()].into_iter().chain(cards) {
         if !extra.is_empty() && !same_chord(launcher_hotkey, extra) {
             let _ = app.global_shortcut().register(extra);
         }
@@ -1332,7 +1336,8 @@ fn open_island_card(app: &AppHandle, action: serde_json::Value) {
     }
 }
 
-/// Validate and live-apply a global shortcut: kind "launcher" (default), "pai" or "note".
+/// Validate and live-apply a global shortcut: kind "launcher" (default), "pai", "note" or
+/// "card:<card id>" (an empty shortcut removes a card's).
 /// If the new combination cannot be registered (e.g. another app owns it), the shortcut
 /// that was live before is restored.
 #[tauri::command]
@@ -1343,18 +1348,23 @@ fn set_hotkey(
     kind: Option<String>,
 ) -> Result<Settings, String> {
     let candidate = hotkey.trim().to_string();
-    if candidate.is_empty() || candidate.len() > 64 {
-        return Err("Enter a shortcut such as Alt+Space.".into());
-    }
     let settings = state.engine.settings();
     let kind = kind.as_deref().unwrap_or("launcher");
-    let (current, others) = match kind {
-        "launcher" => (&settings.hotkey, [&settings.pai_hotkey, &settings.note_hotkey]),
-        "pai" => (&settings.pai_hotkey, [&settings.hotkey, &settings.note_hotkey]),
-        "note" => (&settings.note_hotkey, [&settings.hotkey, &settings.pai_hotkey]),
-        _ => return Err("Unknown shortcut.".into()),
+    let card = kind.strip_prefix("card:").filter(|card| !card.is_empty() && card.len() <= 100);
+    if candidate.len() > 64 || (candidate.is_empty() && card.is_none()) {
+        return Err("Enter a shortcut such as Alt+Space.".into());
+    }
+    let named = [("launcher", &settings.hotkey), ("pai", &settings.pai_hotkey), ("note", &settings.note_hotkey)];
+    let current = match card {
+        Some(card) => settings.card_hotkeys.get(card).cloned().unwrap_or_default(),
+        None => named.iter().find(|(name, _)| *name == kind).ok_or("Unknown shortcut.")?.1.clone(),
     };
-    if others.iter().any(|other| same_chord(other, &candidate)) {
+    let mut others = named
+        .iter()
+        .filter(|(name, _)| *name != kind)
+        .map(|(_, keys)| *keys)
+        .chain(settings.card_hotkeys.iter().filter(|(id, _)| Some(id.as_str()) != card).map(|(_, keys)| keys));
+    if !candidate.is_empty() && others.any(|other| same_chord(other, &candidate)) {
         return Err("Another Swoop shortcut already uses those keys.".into());
     }
     let shortcuts = app.global_shortcut();
@@ -1380,11 +1390,20 @@ fn set_hotkey(
         if shortcuts.is_registered(current.as_str()) {
             let _ = shortcuts.unregister(current.as_str());
         }
-        if let Err(err) = shortcuts.register(candidate.as_str()) {
-            let _ = shortcuts.register(current.as_str());
-            return Err(format!("That shortcut is unavailable: {err}"));
+        if !candidate.is_empty() {
+            if let Err(err) = shortcuts.register(candidate.as_str()) {
+                let _ = shortcuts.register(current.as_str());
+                return Err(format!("That shortcut is unavailable: {err}"));
+            }
         }
-        if kind == "pai" {
+        if let Some(card) = card {
+            let mut keys = settings.card_hotkeys.clone();
+            keys.remove(card);
+            if !candidate.is_empty() {
+                keys.insert(card.to_string(), candidate);
+            }
+            patch.card_hotkeys = Some(keys);
+        } else if kind == "pai" {
             patch.pai_hotkey = Some(candidate);
         } else {
             patch.note_hotkey = Some(candidate);
@@ -1572,10 +1591,10 @@ fn agent_start_blocking(
     let settings = state.engine.settings();
     if ps_agent::pi::install::is_installing() { return Err("Wait for Pi installation to finish.".into()); }
     if !settings.agent.enabled {
-        return Err("Agent runs are off. Turn them on in Agentic workflows.".into());
+        return Err("Agent runs are off. Turn them on on the Agents plugin's page.".into());
     }
     let mut config = PiAgentConfig::from_settings(&settings.agent, &state.data_dir).map_err(|_| {
-        "The Pi CLI agent is not available. Install it from pi.dev or set its path in Preferences."
+        "The Pi CLI agent is not available. Install it from pi.dev or from the Agents plugin's page."
             .to_string()
     })?;
     // Agents always get PowerShell, Bash and file edits (web search runs through PowerShell).
@@ -2089,7 +2108,7 @@ async fn update_install(app: AppHandle, version: String) -> Result<(), String> {
     Ok(())
 }
 
-/// Optional automatic check (Settings > General > Updates): once a minute after start,
+/// Optional automatic check (Settings > Updates): once a minute after start,
 /// the Dynamic Island pops up with each new stable version (Update / Later), never
 /// twice for the same one. A Windows notification only if the island can't open.
 fn auto_update_check(app: AppHandle, engine: Arc<Engine>, data_dir: PathBuf) {
@@ -2113,7 +2132,7 @@ fn auto_update_check(app: AppHandle, engine: Arc<Engine>, data_dir: PathBuf) {
         if !shown {
             let _ = ps_windows::show_toast(
                 "Swoop update",
-                &format!("Version {} is available. Open Settings > General to install it.", update.version),
+                &format!("Version {} is available. Open Settings to install it.", update.version),
             );
         }
         let _ = std::fs::write(marker, &update.version);
@@ -2708,6 +2727,12 @@ dispatch_window_action(app, show_primary_launcher);
                             open_pai_voice
                         } else if is(&settings.note_hotkey) {
                             open_quick_note
+                        } else if let Some((card, _)) = settings.card_hotkeys.iter().find(|(_, keys)| is(keys)) {
+                            let card = card.clone();
+                            dispatch_window_action(app, move |app| {
+                                open_island_card(app, serde_json::json!({ "do": "card", "card": card, "toggle": true }))
+                            });
+                            return;
                         } else {
                             toggle_primary_launcher
                         };

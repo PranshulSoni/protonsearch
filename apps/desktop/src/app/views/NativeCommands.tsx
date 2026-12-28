@@ -1,16 +1,10 @@
-// AI page: P.AI (the island assistant), agents and their providers
-// (AgentsSection), and the native commands. A destructive command asks for a second press here, using the same
-// server-side confirmation the launcher uses.
+// The Windows commands Search can run. A destructive command asks for a second press here,
+// using the same server-side confirmation the launcher uses.
 
 import { useState } from "react";
 import { api } from "../../bridge/api";
 import type { NativeCommand } from "../../bridge/types";
-import { SECTION_EYEBROWS } from "../sections";
-import { Icon, Panel, RouteHeading, type IconName } from "../ui";
-import AgentsSection from "./AgentsSection";
-import { assistantName } from "./AssistantSettings";
-import { useApp } from "../../App";
-import "./settings.css";
+import { Icon, Panel, type IconName } from "../ui";
 
 interface CommandDoc {
   command: NativeCommand;
@@ -173,30 +167,19 @@ function CommandRow({ doc }: { doc: CommandDoc }) {
   );
 }
 
-export default function WorkflowsView() {
-  const name = assistantName(useApp().settings);
+export default function NativeCommands() {
   return (
-    <div className="view">
-      <RouteHeading eyebrow={SECTION_EYEBROWS.workflows}>AI</RouteHeading>
-      <p className="page-lead">
-        Agents work on longer tasks on their own. {name}'s settings are on her plugin, in Plugins.
-      </p>
-
-
-      <AgentsSection />
-
-      <Panel id="workflows-native" title="Native commands">
-        {COMMAND_GROUPS.map((group) => (
-          <div className="command-group" key={group.id}>
-            <h3 className="command-group-title">{group.title}</h3>
-            <ul className="command-list">
-              {group.rows.map((row) => (
-                <CommandRow key={row.command} doc={row} />
-              ))}
-            </ul>
-          </div>
-        ))}
-      </Panel>
-    </div>
+    <Panel id="native-commands" title="Commands" hint="Type any of these in Search, or run them here.">
+      {COMMAND_GROUPS.map((group) => (
+        <div className="command-group" key={group.id}>
+          <h3 className="command-group-title">{group.title}</h3>
+          <ul className="command-list">
+            {group.rows.map((row) => (
+              <CommandRow key={row.command} doc={row} />
+            ))}
+          </ul>
+        </div>
+      ))}
+    </Panel>
   );
 }

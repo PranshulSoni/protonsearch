@@ -1,4 +1,4 @@
-// Island settings shared by Settings > Cards and the Appearance page. Changes apply
+// Island settings shared by the Plugins and Appearance pages. Changes apply
 // at once: the view updates immediately and the writes run one at a time, each
 // sending the newest state, so a slider drag never leaves an older value saved.
 

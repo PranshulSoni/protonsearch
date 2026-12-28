@@ -9,8 +9,8 @@ import type {
   IslandCardId,
   IslandSettings,
   MonitorInfo,
+  PluginManifest,
 } from "../bridge/types";
-import type { IconName } from "./ui";
 
 export const V9_CARD_ORDER: IslandCardId[] = [
   "search",
@@ -27,29 +27,6 @@ export const V9_CARD_ORDER: IslandCardId[] = [
   "proton",
   "opensky",
 ];
-
-export interface CardMeta {
-  title: string;
-  description: string;
-  icon: IconName;
-  required?: boolean;
-}
-
-export const CARD_META: Record<IslandCardId, CardMeta> = {
-  search: { title: "Search", description: "Type to search files, apps and the web.", icon: "search", required: true },
-  media: { title: "Media", description: "Now playing controls and track info.", icon: "play" },
-  clipboard: { title: "Clipboard", description: "Recent copied text and images.", icon: "clipboard" },
-  agent: { title: "Agents", description: "Pi workflow runs and quick agent actions.", icon: "workflows" },
-  controls: { title: "Quick Settings", description: "Volume, Wi-Fi, Bluetooth, brightness.", icon: "grid" },
-  browser: { title: "Browser", description: "Open tabs from supported browsers.", icon: "browser" },
-  git: { title: "Git", description: "Repository status, branches and changes.", icon: "git" },
-  bell: { title: "Reminders", description: "Reminders with due times, repeats and alerts.", icon: "todo" },
-  notes: { title: "Notes", description: "Quick notes, saved on this PC.", icon: "todo" },
-  calendar: { title: "Calendar", description: "A tear-off calendar for notes on dates, kept on this PC.", icon: "todo" },
-  weather: { title: "Weather", description: "Current weather and forecast for your city.", icon: "home" },
-  proton: { title: "Donna", description: "Talk to Swoop and let it run the app for you.", icon: "workflows" },
-  opensky: { title: "OpenSky", description: "Real-time desktop co-pilot: sees your screen, annotates, and controls apps.", icon: "workflows" },
-};
 
 export interface AnchorMeta {
   id: IslandAnchor;
@@ -152,11 +129,10 @@ export function normalizeIslandSettings(island: IslandSettings): IslandSettings 
   };
 }
 
-export function moveCard(cards: IslandCardConfig[], from: number, to: number): IslandCardConfig[] {
+export function moveCard<T>(cards: T[], from: number, to: number): T[] {
   if (from === to || from < 0 || from >= cards.length || to < 0 || to >= cards.length) return cards;
   const next = [...cards];
-  const [moved] = next.splice(from, 1);
-  next.splice(to, 0, moved);
+  next.splice(to, 0, ...next.splice(from, 1));
   return next;
 }
 
@@ -169,23 +145,24 @@ export function setCardEnabled(
   return cards.map((card) => (card.id === id ? { ...card, enabled } : card));
 }
 
-/** Default always points at an enabled card; Search when nothing valid. */
-export function resolveDefaultCard(cards: IslandCardConfig[], preferred: IslandCardId): IslandCardId {
-  const enabled = new Set(cards.filter((card) => card.enabled).map((card) => card.id));
-  return enabled.has(preferred) ? preferred : "search";
+/** The island card a plugin is, or null for one that only adds to Search. */
+export function cardOf(manifest: PluginManifest): IslandCardId | null {
+  return manifest.nativeCard ?? (manifest.card ? `plugin:${manifest.id}` : null);
 }
 
-export function setDefaultCard(cards: IslandCardConfig[], preferred: IslandCardId): IslandCardId {
-  return resolveDefaultCard(cards, preferred);
+/** Items in the saved card order; ones it doesn't list keep their place after it. */
+export function sortByOrder<T>(items: readonly T[], cardId: (item: T) => string | null, order: readonly string[] = []): T[] {
+  const at = (item: T) => {
+    const index = order.indexOf(cardId(item) ?? "");
+    return index < 0 ? order.length : index;
+  };
+  return [...items].sort((a, b) => at(a) - at(b));
 }
 
-export function resetIslandToV9(island: IslandSettings): IslandSettings {
-  return normalizeIslandSettings({
-    ...island,
-    // Same as a fresh install: the Donna (beta), OpenSky (beta), and Calendar plugin cards start off.
-    cards: V9_CARD_ORDER.map((id) => ({ id, enabled: id !== "proton" && id !== "opensky" && id !== "calendar" })),
-    defaultCard: "search",
-  });
+/** The whole order after the visible cards were rearranged: hidden ones keep their places. */
+export function mergeOrder(all: readonly string[], visible: readonly string[]): string[] {
+  const next = visible.values();
+  return all.map((id) => (visible.includes(id) ? next.next().value! : id));
 }
 
 export function enabledCards(cards: IslandCardConfig[]): IslandCardConfig[] {

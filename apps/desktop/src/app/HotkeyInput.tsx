@@ -20,7 +20,7 @@ export interface HotkeyCaptureProps {
   onCommit: (accelerator: string, display: string) => Promise<void>;
   help?: string;
   disabled?: boolean;
-  /** Accelerator the Reset button restores. */
+  /** Accelerator the Reset button restores. Empty for an optional shortcut: the button removes it. */
   defaultHotkey?: string;
 }
 
@@ -39,7 +39,7 @@ export function HotkeyCapture({ value, onCommit, help, disabled, defaultHotkey =
   valueRef.current = value;
 
   const caps = hotkeyCapTokens(value);
-  const currentDisplay = displayHotkey(value);
+  const currentDisplay = value ? displayHotkey(value) : "None";
 
   useEffect(() => {
     if (!status) return;
@@ -77,8 +77,9 @@ export function HotkeyCapture({ value, onCommit, help, disabled, defaultHotkey =
     setCommitFailed(false);
     try {
       await commitRef.current(accelerator, display);
-      setStatus("Shortcut applied and active now.");
-      setLiveMessage("Shortcut applied and active now.");
+      const done = accelerator ? "Shortcut applied and active now." : "Shortcut removed.";
+      setStatus(done);
+      setLiveMessage(done);
     } catch {
       setCommitFailed(true);
       setLiveMessage("That shortcut isn't available.");
@@ -89,6 +90,7 @@ export function HotkeyCapture({ value, onCommit, help, disabled, defaultHotkey =
   };
 
   const reset = () => {
+    if (!defaultHotkey) return void finish("", "");
     const parsed = parseHotkey(defaultHotkey);
     if (parsed.ok) void finish(parsed.accelerator, parsed.display);
   };
@@ -151,16 +153,18 @@ export function HotkeyCapture({ value, onCommit, help, disabled, defaultHotkey =
         >
           {applying ? "Applying…" : capturing ? "Listening…" : "Change"}
         </button>
-        <button
-          type="button"
-          className="btn btn-ghost"
-          disabled={disabled || applying || capturing}
-          onClick={reset}
-          aria-label={"Reset to " + displayHotkey(defaultHotkey)}
-          title={"Reset to " + displayHotkey(defaultHotkey)}
-        >
-          Reset
-        </button>
+        {defaultHotkey || value ? (
+          <button
+            type="button"
+            className="btn btn-ghost"
+            disabled={disabled || applying || capturing}
+            onClick={reset}
+            aria-label={defaultHotkey ? "Reset to " + displayHotkey(defaultHotkey) : "Remove shortcut"}
+            title={defaultHotkey ? "Reset to " + displayHotkey(defaultHotkey) : undefined}
+          >
+            {defaultHotkey ? "Reset" : "Remove"}
+          </button>
+        ) : null}
       </div>
       {capturing || help ? (
         <p className="field-help" id={helpId}>

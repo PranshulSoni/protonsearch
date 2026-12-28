@@ -977,6 +977,12 @@ html[data-window="island"] #root {
 
 /* Light app theme: IslandView adds .island-surface--light when the app theme resolves to
    light. Every token below re-resolves on the surface, so cards, icons and the logo follow. */
+/* The black island stays black under a light app theme: matched text needs the dark accent. */
+.island-surface:not(.island-surface--light) {
+  --ps-accent-strong: #a8c9db;
+  --ps-accent-border: #4f7183;
+}
+
 .island-surface--light {
   --island-panel: #f3f5f7;
   --island-footer: #f3f5f7;

@@ -1,0 +1,10 @@
+{
+  "id": "search",
+  "name": "Search",
+  "version": "1.0.0",
+  "description": "Files, apps, commands and the web, from one box.",
+  "author": "Swoop",
+  "apiVersion": 1,
+  "nativeCard": "search",
+  "stage": "release"
+}

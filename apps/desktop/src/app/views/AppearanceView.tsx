@@ -6,7 +6,6 @@ import { useApp } from "../../App";
 import { assistantName } from "./AssistantSettings";
 import type { ThemeMode } from "../../bridge/types";
 import { useResolvedTheme } from "../../lib/islandLook";
-import { SECTION_EYEBROWS } from "../sections";
 import { Panel, RouteHeading, SavedStamp, StateNotice, Switch, useSavedStamp } from "../ui";
 import { useIslandSettings } from "../useIslandSettings";
 import { PrefRow } from "./PrefRow";
@@ -46,7 +45,7 @@ function LauncherMock() {
 export default function AppearanceView() {
   return (
     <div className="view">
-      <RouteHeading eyebrow={SECTION_EYEBROWS.appearance}>Appearance</RouteHeading>
+      <RouteHeading>Appearance</RouteHeading>
       <p className="page-lead">Changes apply at once to the app, the launcher and the Dynamic Island.</p>
       <AppearanceControls />
     </div>

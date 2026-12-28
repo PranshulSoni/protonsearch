@@ -198,8 +198,8 @@ describe("onboarding smoke", () => {
     expect(container.querySelector(".onboard")).toBeNull();
     expect(container.querySelector(".app-shell")).not.toBeNull();
     expect(window.localStorage.getItem("protonsearch.onboardingStep")).toBeNull();
-    // Home greets with the saved name instead of the Windows user name.
-    expect(container.querySelector(".page-head")?.textContent).toContain("Alex");
+    // The app opens with the saved name instead of the Windows user name.
+    expect(container.querySelector(".user-name")?.textContent).toBe("Alex");
   }, 20_000);
 
   it("skip setup hands back to the app shell", async () => {

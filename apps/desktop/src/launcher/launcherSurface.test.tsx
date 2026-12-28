@@ -1554,7 +1554,7 @@ describe("v10 quick destinations", () => {
       "Agent History",
     ]);
     // READY fixture has no sources -> honest off state, never a fabricated count.
-    expect(quick?.textContent).toContain("Off — enable in Preferences");
+    expect(quick?.textContent).toContain("Off. Turn it on in Plugins");
     expect(harness.container.querySelector(".quick-syntax")?.textContent).toContain(
       "bookmarks:",
     );

@@ -5,7 +5,6 @@ import { useCallback, useEffect, useState } from "react";
 import { useApp } from "../../App";
 import type { ActivityItem, ActivityKind } from "../../bridge/types";
 import { ACTIVITY_KIND_LABEL, formatClock, groupActivityByDay } from "../describe";
-import { SECTION_EYEBROWS } from "../sections";
 import {
   EmptyState,
   FilterBar,
@@ -163,7 +162,7 @@ export default function ActivityView() {
 
   return (
     <div className="view">
-      <RouteHeading eyebrow={SECTION_EYEBROWS.activity}>Your activity</RouteHeading>
+      <RouteHeading>Your activity</RouteHeading>
       <p className="page-lead">A local history of recent searches, launches, and optional workflows.</p>
 
       {actionError ? (

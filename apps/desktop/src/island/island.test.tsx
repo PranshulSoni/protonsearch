@@ -199,6 +199,27 @@ describe("V9 island surface", () => {
     expect(labels.some((label) => /Plugins|World Clock|Google Search/.test(label ?? ""))).toBe(false);
   });
 
+  it("orders every card, added plugins included, as saved", async () => {
+    const settings = await api.getSettings();
+    const saved = vi.spyOn(api, "getSettings").mockResolvedValue({
+      ...settings,
+      launcher: { ...settings.launcher, island: { ...settings.launcher.island, order: ["plugin:world-clock", "git", "search"] } },
+    });
+    const clock = {
+      id: "world-clock", name: "World Clock", version: "1.0.0", description: "", author: "", apiVersion: 1, permissions: [], main: null, card: "card.html", config: [], dependencies: {},
+    };
+    const plugins = vi.spyOn(api, "pluginsList").mockResolvedValue([{ manifest: clock, builtin: false, enabled: true, runnable: true, issues: [], config: {} }]);
+    try {
+      const element = await renderIsland();
+      const labels = () => [...element.querySelectorAll(".island-dot-button")].map((dot) => dot.getAttribute("aria-label"));
+      await waitFor(() => labels().includes("Go to World Clock card"));
+      expect(labels().slice(0, 4)).toEqual(["Go to World Clock card", "Go to Git card", "Go to Search card", "Go to Media card"]);
+    } finally {
+      saved.mockRestore();
+      plugins.mockRestore();
+    }
+  });
+
   it("keeps blank Search compact on focus and clicks, expands for a query, and collapses when cleared", async () => {
     const element = await renderIsland();
     await waitFor(() => element.querySelector(".island-search-input") !== null);

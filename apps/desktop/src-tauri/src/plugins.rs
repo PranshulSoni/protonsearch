@@ -107,6 +107,14 @@ struct State {
 
 /// Built-in plugins: (manifest, files).
 const BUILTIN: &[(&str, &[(&str, &str)])] = &[
+    (include_str!("../plugins/search/manifest.json"), &[]),
+    (include_str!("../plugins/media/manifest.json"), &[]),
+    (include_str!("../plugins/clipboard/manifest.json"), &[]),
+    (include_str!("../plugins/agents/manifest.json"), &[]),
+    (include_str!("../plugins/quick-settings/manifest.json"), &[]),
+    (include_str!("../plugins/browser/manifest.json"), &[]),
+    (include_str!("../plugins/git/manifest.json"), &[]),
+    (include_str!("../plugins/reminders/manifest.json"), &[]),
     (
         include_str!("../plugins/unit-converter/manifest.json"),
         &[
@@ -756,7 +764,11 @@ mod tests {
         let data = temp("builtin");
         let all = list(&data);
         assert!(all.len() >= 6);
-        assert!(all.iter().any(|p| p.manifest.native_card.as_deref() == Some("calendar")));
+        // Every built-in island card is a plugin.
+        for card in ps_ipc::default_island_cards() {
+            let id = serde_json::to_value(card.id).unwrap();
+            assert!(all.iter().any(|p| p.manifest.native_card.as_deref() == id.as_str()), "{id} has no plugin");
+        }
         for plugin in &all {
             assert!(plugin.builtin && plugin.runnable, "{} {:?}", plugin.manifest.id, plugin.issues);
         }

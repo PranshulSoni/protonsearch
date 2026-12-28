@@ -16,6 +16,7 @@
 pub mod agent_task;
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 /// Version of the desktop <-> UI protocol.
 pub const PROTOCOL_VERSION: u32 = 1;
@@ -901,6 +902,10 @@ pub struct IslandSettings {
     pub placement: IslandPlacement,
     #[serde(default = "default_island_cards", deserialize_with = "cards_with_new_ones")]
     pub cards: Vec<IslandCardConfig>,
+    /// Order of every plugin's card, added ones ("plugin:<id>") included. Cards not listed
+    /// follow in their usual order.
+    #[serde(default)]
+    pub order: Vec<String>,
     #[serde(default)]
     pub default_card: IslandCardId,
     #[serde(default = "default_true")]
@@ -926,6 +931,7 @@ impl Default for IslandSettings {
             enabled: true,
             placement: IslandPlacement::default(),
             cards: default_island_cards(),
+            order: Vec::new(),
             default_card: IslandCardId::Search,
             show_dots: true,
             liquid_glass: false,
@@ -1266,16 +1272,19 @@ pub struct Settings {
     #[serde(default)]
     pub user_name: Option<String>,
     pub hotkey: String,
-    /// Opens P.AI directly (Settings > General).
+    /// Opens P.AI directly (its plugin's page).
     #[serde(default = "default_pai_hotkey")]
     pub pai_hotkey: String,
     /// Opens the island on a new blank note.
     #[serde(default = "default_note_hotkey")]
     pub note_hotkey: String,
+    /// Shortcuts that open the island on one card: card id ("media", "plugin:<id>") to keys.
+    #[serde(default)]
+    pub card_hotkeys: BTreeMap<String, String>,
     /// The voice assistant's name (default Donna).
     #[serde(default = "default_assistant_name")]
     pub assistant_name: String,
-    /// Check GitHub for a new stable version after start (Settings > General). Off by default.
+    /// Check GitHub for a new stable version after start (Settings > Updates). Off by default.
     #[serde(default)]
     pub auto_update_check: bool,
     pub theme: ThemeMode,
@@ -1352,6 +1361,7 @@ impl Default for Settings {
             hotkey: "Alt+Space".to_string(),
             pai_hotkey: default_pai_hotkey(),
             note_hotkey: default_note_hotkey(),
+            card_hotkeys: BTreeMap::new(),
             assistant_name: default_assistant_name(),
             auto_update_check: false,
             theme: ThemeMode::System,
@@ -1387,6 +1397,8 @@ pub struct SettingsPatch {
     pub pai_hotkey: Option<String>,
     #[serde(default)]
     pub note_hotkey: Option<String>,
+    #[serde(default)]
+    pub card_hotkeys: Option<BTreeMap<String, String>>,
     #[serde(default)]
     pub assistant_name: Option<String>,
     #[serde(default)]
@@ -1438,6 +1450,9 @@ impl Settings {
         }
         if let Some(v) = &patch.note_hotkey {
             self.note_hotkey = v.clone();
+        }
+        if let Some(v) = &patch.card_hotkeys {
+            self.card_hotkeys = v.clone();
         }
         if let Some(v) = &patch.assistant_name {
             // Callers validate first (engine.update_settings); a bad name here keeps the old one.

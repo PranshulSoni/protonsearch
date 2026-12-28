@@ -551,7 +551,7 @@ export function AgentsCard({
     return (
       <div className="flex max-h-[460px] min-h-0 flex-1 flex-col gap-3 p-4">
         <CardHeader icon={Bot} title="Agents" subtitle="Not configured" />
-        <CardEmpty title="No agent installed." hint="Install Pi, then add an AI provider on the Agentic workflows page." />
+        <CardEmpty title="No agent installed." hint="Install Pi, then add an AI provider on the Agents plugin's page." />
         <button
           type="button"
           disabled={busy}

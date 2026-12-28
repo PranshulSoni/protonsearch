@@ -19,7 +19,7 @@ import { CardEmpty } from "./CardChrome";
 
 /** Live weather from Open-Meteo (free, no key). The city is picked in the card and kept in localStorage. */
 
-interface City {
+export interface City {
   name: string;
   region: string;
   latitude: number;
@@ -44,13 +44,15 @@ const REFRESH_MS = 15 * 60 * 1000;
 let cached: { key: string; forecast: Forecast } | null = null;
 const cityKey = (city: City) => `${city.latitude},${city.longitude}`;
 
-function loadCity(): City | null {
+export function loadCity(): City | null {
   try {
     return JSON.parse(localStorage.getItem(CITY_KEY) ?? "null") as City | null;
   } catch {
     return null;
   }
 }
+
+export const saveCity = (city: City) => localStorage.setItem(CITY_KEY, JSON.stringify(city));
 
 /** WMO weather code -> label and icon. */
 export function describeCode(code: number, day = true): { label: string; Icon: LucideIcon } {
@@ -64,7 +66,7 @@ export function describeCode(code: number, day = true): { label: string; Icon: L
   return { label: "Thunderstorm", Icon: CloudLightning };
 }
 
-async function searchCities(query: string): Promise<City[]> {
+export async function searchCities(query: string): Promise<City[]> {
   const url = `https://geocoding-api.open-meteo.com/v1/search?count=5&name=${encodeURIComponent(query)}`;
   const data = await (await fetch(url)).json();
   return (data.results ?? []).map((r: Record<string, unknown>) => ({
@@ -133,8 +135,20 @@ export function WeatherCard() {
     };
   }, [city]);
 
+  // The city was changed on the plugin's page, in the app window.
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== CITY_KEY) return;
+      setForecast(null);
+      setCity(loadCity());
+      setPicking(false);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
   const pick = (next: City) => {
-    localStorage.setItem(CITY_KEY, JSON.stringify(next));
+    saveCity(next);
     setForecast(null);
     setCity(next);
     setPicking(false);

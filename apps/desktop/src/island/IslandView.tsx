@@ -9,6 +9,7 @@ import { OpenSkyCard } from "./cards/OpenSkyCard";
 import { ReminderAlert, useReminderAlerts } from "./cards/ReminderAlert";
 import { UpdateAlert } from "./cards/UpdateAlert";
 import type { TodoItem } from "../lib/todoStore";
+import { sortByOrder } from "../app/islandLogic";
 import { onPai, PAI_ISLAND_EVENT, type PaiAction } from "../app/paiActions";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion, type Transition } from "motion/react";
@@ -91,7 +92,7 @@ function prefersReducedMotion(): boolean {
 export default function IslandView() {
   const bootstrap = useIslandBootstrap();
   const settings = bootstrap.settings?.launcher?.island ?? null;
-  // Every enabled plugin with a card gets its own island card after the built-in ones.
+  // Every enabled plugin with a card gets its own island card, in the order the user set.
   const [cardPlugins, setCardPlugins] = useState<PluginInfo[]>([]);
   // Part of each card's key: a changed plugin gets a fresh card.
   const pluginLoads = useRef(0);
@@ -111,7 +112,12 @@ export default function IslandView() {
     return onPai("plugins:changed", () => void load());
   }, []);
   const cards = useMemo(
-    () => [...visibleIslandCards(settings), ...cardPlugins.map((p) => `plugin:${p.manifest.id}` as IslandCardId)],
+    () =>
+      sortByOrder(
+        [...visibleIslandCards(settings), ...cardPlugins.map((p) => `plugin:${p.manifest.id}` as IslandCardId)],
+        (id) => id,
+        settings?.order,
+      ),
     [settings, cardPlugins],
   );
   const cardsRef = useRef(cards);
@@ -400,6 +406,8 @@ export default function IslandView() {
     pendingPaiRef.current = action;
     void api.showIsland().catch(() => undefined);
   });
+  const activeCardRef = useRef(activeCard);
+  activeCardRef.current = activeCard;
   const paiMiniRef = useRef(paiMini);
   paiMiniRef.current = paiMini;
   const applyPaiRef = useRef(applyPai);
@@ -409,6 +417,11 @@ export default function IslandView() {
       onPai<PaiAction>(PAI_ISLAND_EVENT, (action) => {
         // Donna is a plugin (beta, off by default): while it's off, her shortcut does nothing.
         if (action.do === "card" && (action.card === "pai" || action.card === "proton") && !cardsRef.current.includes("proton")) return;
+        // A card's own shortcut: does nothing while its plugin is off, and closes the card when it is open.
+        if (action.toggle === true) {
+          if (!cardsRef.current.includes(action.card as IslandCardId)) return;
+          if (visibilityRef.current !== "hidden" && activeCardRef.current === action.card) return hideRef.current();
+        }
         if (action.mini === true && visibilityRef.current !== "hidden" && paiMiniRef.current) return hideRef.current();
         if (visibilityRef.current !== "hidden" || action.do === "hide") return applyPaiRef.current(action);
         pendingPaiRef.current = action;

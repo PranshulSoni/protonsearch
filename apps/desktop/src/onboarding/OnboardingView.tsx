@@ -14,9 +14,10 @@ import { HotkeyCapture } from "../app/HotkeyInput";
 import { OcrEngineSelector } from "../app/OcrEngineSelector";
 import { Icon, SegmentedControl, StateNotice, Switch } from "../app/ui";
 import { AppearanceControls } from "../app/views/AppearanceView";
-import { SourceSwitches } from "../app/views/HomeView";
+import { SourceSwitches } from "../app/views/SourceSwitches";
 import AgentsSection from "../app/views/AgentsSection";
 import { assistantName } from "../app/views/AssistantSettings";
+import { PluginLogo } from "../app/views/pluginLook";
 import { rootDisplayName, samePath } from "../app/roots";
 import {
   beginOnboardingCrossfade,
@@ -50,7 +51,7 @@ const COPY: Record<OnboardingStepId, { title: string; lead?: string }> = {
   },
   search: {
     title: "How deep should search go?",
-    lead: "You can change this per folder later in Search & Indexing.",
+    lead: "You can change this per folder later in the Search plugin.",
   },
   ocr: {
     title: "Pick an OCR engine",
@@ -70,7 +71,7 @@ const COPY: Record<OnboardingStepId, { title: string; lead?: string }> = {
   },
   sources: {
     title: "What else should search include?",
-    lead: "Each source can be turned off any time on Home.",
+    lead: "Change these any time in the Search plugin.",
   },
   plugins: {
     title: "Pre-installed plugins",
@@ -120,17 +121,20 @@ function AgentsStep() {
         onChange={setTab}
       />
       <AgentsSection only={tab} />
-      <p className="onboard-note">Continue without a provider to use search only; you can connect one later on the AI page.</p>
+      <p className="onboard-note">Continue without a provider to use search only; you can connect one later in the Agents plugin.</p>
     </div>
   );
 }
+
+/** Search always stays on, so setup doesn't offer it. */
+const choice = (plugin: PluginInfo) => plugin.builtin && plugin.manifest.nativeCard !== "search";
 
 /** Setup's plugin step: every built-in plugin with its Release/Beta tag and a switch. */
 function PluginChoices() {
   const { settings, updateSettings } = useApp();
   const [plugins, setPlugins] = useState<PluginInfo[]>([]);
   useEffect(() => {
-    api.pluginsList().then((list) => setPlugins(list.filter((plugin) => plugin.builtin)), () => setPlugins([]));
+    api.pluginsList().then((list) => setPlugins(list.filter(choice)), () => setPlugins([]));
   }, []);
   // Island-card plugins (Notes, Weather, Calendar, Donna) are their island card's switch.
   const cards = settings.launcher.island.cards;
@@ -146,7 +150,7 @@ function PluginChoices() {
         },
       });
     } else {
-      setPlugins((await api.pluginSetEnabled(plugin.manifest.id, enabled)).filter((item) => item.builtin));
+      setPlugins((await api.pluginSetEnabled(plugin.manifest.id, enabled)).filter(choice));
     }
   };
   return (
@@ -154,6 +158,7 @@ function PluginChoices() {
       {plugins.map((plugin) => (
         <li key={plugin.manifest.id} className="onboard-plugin">
           <span className="onboard-plugin-head">
+            <PluginLogo manifest={plugin.manifest} />
             <strong>{plugin.manifest.name}</strong>
             {plugin.manifest.stage === "beta" ? <span className="badge badge-warn">Beta</span> : null}
             <Switch checked={isOn(plugin)} label={`Turn ${plugin.manifest.name} on`} onChange={(next) => void setOn(plugin, next)} />
@@ -458,7 +463,7 @@ export default function OnboardingView() {
             <HotkeyCapture value={settings.hotkey} onCommit={applyHotkey} />
             <p className="onboard-note">
               {displayHotkey(settings.paiHotkey)} talks to {assistantName(settings)} and {displayHotkey(settings.noteHotkey)} starts a quick note.
-              Change them in Settings.
+              Change them on their plugins' pages.
             </p>
           </div>
         );

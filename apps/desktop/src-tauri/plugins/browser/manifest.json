@@ -1,0 +1,10 @@
+{
+  "id": "browser",
+  "name": "Browser",
+  "version": "1.0.0",
+  "description": "Jump back to your tabs, history and bookmarks.",
+  "author": "Swoop",
+  "apiVersion": 1,
+  "nativeCard": "browser",
+  "stage": "release"
+}

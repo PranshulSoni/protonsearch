@@ -151,9 +151,15 @@ export function onPai<T>(name: string, handler: (payload: T) => void): () => voi
 
 const percent = (value: unknown) => Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
 const oneOf = (value: unknown, allowed: string[]) => (allowed.includes(String(value)) ? String(value) : null);
-const PAGES = ["home", "indexes", "workflows", "appearance", "plugins", "plugin-store", "todo", "preferences", "activity"];
-// "ai" is the page's shown name; its route id stays "workflows".
-const PAGE_ALIASES: Record<string, string> = { ai: "workflows" };
+const PAGES = ["plugins", "plugin-store", "appearance", "preferences"];
+// Pages from before every feature became a plugin.
+const PAGE_ALIASES: Record<string, string> = {
+  home: "plugins",
+  indexes: "plugin:search",
+  workflows: "plugin:agents",
+  ai: "plugin:agents",
+  todo: "plugin:reminders",
+};
 
 /** Runs one action. Unknown or invalid actions are ignored. */
 export async function runPaiAction(action: PaiAction): Promise<void> {
@@ -164,7 +170,8 @@ export async function runPaiAction(action: PaiAction): Promise<void> {
       if (action.do !== "hide") await api.showIsland().catch(() => undefined);
       return broadcast(PAI_ISLAND_EVENT, action);
     case "app": {
-      const page = oneOf(PAGE_ALIASES[String(action.page)] ?? action.page, PAGES);
+      const name = PAGE_ALIASES[String(action.page)] ?? String(action.page);
+      const page = /^plugin:[\w.-]+$/.test(name) ? name : oneOf(name, PAGES);
       await api.showMain();
       if (page) await broadcast(PAI_NAVIGATE_EVENT, page);
       return;

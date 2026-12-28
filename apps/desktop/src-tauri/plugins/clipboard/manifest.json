@@ -1,0 +1,10 @@
+{
+  "id": "clipboard",
+  "name": "Clipboard",
+  "version": "1.0.0",
+  "description": "Everything you copied, ready to paste again.",
+  "author": "Swoop",
+  "apiVersion": 1,
+  "nativeCard": "clipboard",
+  "stage": "release"
+}
