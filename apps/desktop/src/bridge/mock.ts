@@ -88,7 +88,7 @@ let settings: Settings = {
           : []),
       ],
       defaultCard: "search",
-      liquidGlass: params.get("glass") === "1",
+      glass: params.get("glass") === "1",
       liquidGlassLevel: Number(params.get("frost") ?? 60),
       showDots: true,
       hideOnFocusLoss: true,

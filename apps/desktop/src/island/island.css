@@ -74,60 +74,97 @@ html[data-window="island"] #root {
   outline: none;
 }
 
-/* Top anchors: the island is part of the screen edge. The window's padding above the edge is
-   clipped, so nothing shows on a monitor above and the shadow only falls downwards. */
+/* Top anchors: the island is part of the screen edge, like a notch. The window's padding above
+   the edge is clipped, so nothing shows on a monitor above and the shadow only falls downwards. */
 .island-host[data-anchor^="top"] {
   clip-path: inset(112px 0 0 0);
 }
 
 .island-host[data-anchor^="top"] .island-surface {
+  border-color: transparent;
   border-top-width: 0;
-}
-
-.island-host[data-anchor^="top"] .island-surface:not(.island-surface--glass) {
-  border-color: var(--island-panel);
+  background: transparent;
+  box-shadow: none;
 }
 
 .island-notch {
   position: relative;
   flex: none;
+  transition: --island-r 400ms var(--island-ease);
 }
 
-/* The shoulders: a square of island colour with a quarter circle cut out of its outer
-   bottom corner, so the edge flows into the sides. They overlap the surface by 1px to
-   hide the seam at fractional widths. */
-.island-ear {
-  --ear-fill: var(--island-panel);
+/* The shadow sits under the silhouette, so it never shows inside its corners. */
+.island-host[data-anchor^="top"] .island-notch {
+  border-radius: 0 0 var(--island-r) var(--island-r);
+  box-shadow:
+    0 26px 54px rgba(0, 0, 0, 0.28),
+    0 3px 8px rgba(0, 0, 0, 0.16);
+}
+
+.island-host[data-anchor^="top"] .island-notch:has(.island-surface--hidden) {
+  box-shadow: none;
+}
+
+.island-host[data-anchor^="top"] .island-notch:has(.island-surface--opening) {
+  animation: island-shadow-in 300ms ease-out both;
+}
+
+.island-host[data-anchor^="top"] .island-notch:has(.island-surface--closing) {
+  animation: island-shadow-out 260ms ease-in both;
+}
+
+/* The whole silhouette in one piece: shoulders flowing out of the edge, straight sides and
+   round bottom corners. Every curve is a Bezier with long handles, so it eases in and out
+   instead of starting abruptly like a circular corner. It hugs the surface as that springs;
+   when the surface is low, the shoulders flatten and it swells out of the edge like a drop. */
+@property --island-r {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 24px;
+}
+
+.island-skin {
+  --s: 26px;
+  --sy: min(var(--s), 42%);
+  --ry: min(var(--island-r), 58%);
   position: absolute;
-  top: 0;
-  /* Never taller than the surface, so they grow out of the edge together with it. */
-  height: min(16px, 100%);
-  aspect-ratio: 1;
-  background: var(--ear-fill);
+  inset: 0 calc(-1 * var(--s));
+  background: var(--island-panel);
+  clip-path: shape(
+    from 0 0,
+    curve to var(--s) var(--sy) with calc(var(--s) * 0.68) 0 / var(--s) calc(var(--sy) * 0.32),
+    vline to calc(100% - var(--ry)),
+    curve to calc(var(--s) + var(--island-r)) 100% with var(--s) calc(100% - var(--ry) * 0.36) / calc(var(--s) + var(--island-r) * 0.36) 100%,
+    hline to calc(100% - var(--s) - var(--island-r)),
+    curve to calc(100% - var(--s)) calc(100% - var(--ry)) with calc(100% - var(--s) - var(--island-r) * 0.36) 100% / calc(100% - var(--s)) calc(100% - var(--ry) * 0.36),
+    vline to var(--sy),
+    curve to 100% 0 with calc(100% - var(--s)) calc(var(--sy) * 0.32) / calc(100% - var(--s) * 0.68) 0,
+    close
+  );
 }
 
-.island-ear--left {
-  right: calc(100% - 1px);
-  mask: radial-gradient(farthest-side at 0 100%, transparent calc(100% - 0.5px), #000 calc(100% + 0.5px));
+/* Same glass as the surface, on the silhouette. */
+.island-skin--glass {
+  background:
+    linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.02) 42%, rgba(255, 255, 255, 0.06)),
+    /* Frost: the window has no desktop backdrop to blur, so frosting is a milky haze plus
+       fine grain that both thicken with the amount. --glass: 0 clear .. 1 frosted. */
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    linear-gradient(rgba(255, 255, 255, calc(var(--glass, 0.6) * 0.08)), rgba(255, 255, 255, calc(var(--glass, 0.6) * 0.08))),
+    rgba(10, 12, 16, calc(0.04 + var(--glass, 0.6) * 0.88));
 }
 
-.island-ear--right {
-  left: calc(100% - 1px);
-  mask: radial-gradient(farthest-side at 100% 100%, transparent calc(100% - 0.5px), #000 calc(100% + 0.5px));
-}
-
-.island-ear--light {
-  --ear-fill: #f3f5f7;
-}
-
-/* The glass surface's tint and the top of its sheen. */
-.island-ear--glass {
-  --ear-sheen: rgba(255, 255, 255, calc(0.1 + var(--glass, 0.6) * 0.08));
-  --ear-fill: linear-gradient(var(--ear-sheen), var(--ear-sheen)), rgba(10, 12, 16, calc(0.04 + var(--glass, 0.6) * 0.88));
-}
-
-.island-ear--glass.island-ear--light {
-  --ear-fill: rgba(246, 248, 250, calc(var(--glass, 0.6) * 0.93));
+.island-skin--glass.island-skin--light {
+  background:
+    linear-gradient(
+      160deg,
+      rgba(255, 255, 255, calc(0.12 + var(--glass, 0.6) * 0.23)),
+      rgba(255, 255, 255, calc(0.02 * (1 - var(--glass, 0.6)))) 42%,
+      rgba(255, 255, 255, calc(0.06 * (1 - var(--glass, 0.6))))
+    ),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+    linear-gradient(rgba(246, 248, 250, calc(var(--glass, 0.6) * 0.93)), rgba(246, 248, 250, calc(var(--glass, 0.6) * 0.93))),
+    rgba(10, 12, 16, calc(0.04 * (1 - var(--glass, 0.6))));
 }
 
 /* Summon/dismiss. IslandView springs the surface's size out of the edge; meanwhile the
@@ -175,7 +212,7 @@ html[data-window="island"] #root {
 }
 
 .island-surface--closing {
-  animation: island-shadow-out 200ms ease-in both;
+  animation: island-shadow-out 260ms ease-in both;
 }
 
 .island-surface--closing .island-inner,
@@ -635,8 +672,8 @@ html[data-window="island"] #root {
 
 .island-dots--compact {
   position: absolute;
-  top: 14px;
-  right: 15px;
+  top: 8px;
+  right: 20px;
   left: auto;
   bottom: auto;
   height: var(--island-dots-h-compact);
@@ -646,6 +683,12 @@ html[data-window="island"] #root {
   border: 0;
   z-index: 4;
   animation-name: island-fade-in-compact;
+  /* The resting island is only its logo and the search; the dots appear for the mouse or keyboard. */
+  visibility: hidden;
+}
+
+.island-surface--compact:hover .island-dots--compact {
+  visibility: visible;
 }
 
 @keyframes island-fade-in-compact {

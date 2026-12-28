@@ -88,10 +88,10 @@ afterEach(async () => {
 describe("V9 island geometry", () => {
   it("matches the authoritative card dimension table", () => {
     const cases: Array<[Parameters<typeof islandCardDims>[0], { w: number; h: number }]> = [
-      [{ card: "search", stageWidth: 1150, compact: true }, { w: 520, h: 66 }],
-      [{ card: "search", stageWidth: 520, compact: true }, { w: 500, h: 66 }],
-      [{ card: "search", stageWidth: 430, compact: true }, { w: 410, h: 66 }],
-      [{ card: "search", stageWidth: 335, compact: true }, { w: 315, h: 66 }],
+      [{ card: "search", stageWidth: 1150, compact: true }, { w: 340, h: 54 }],
+      [{ card: "search", stageWidth: 520, compact: true }, { w: 340, h: 54 }],
+      [{ card: "search", stageWidth: 430, compact: true }, { w: 340, h: 54 }],
+      [{ card: "search", stageWidth: 335, compact: true }, { w: 315, h: 54 }],
       [{ card: "clipboard", stageWidth: 1150, compact: false }, { w: 510, h: 416 }],
       [{ card: "clipboard", stageWidth: 520, compact: false }, { w: 500, h: 416 }],
       [{ card: "clipboard", stageWidth: 430, compact: false }, { w: 410, h: 416 }],
@@ -117,7 +117,7 @@ describe("V9 island geometry", () => {
     expect(expandedSearchHeight(5)).toBe(450);
     expect(expandedSearchHeight(9)).toBe(450);
     expect(clampIslandWidth(550, 335)).toBe(315);
-    expect(islandCardDims({ card: "media", stageWidth: 1150, compact: false }).radius).toBe(28);
+    expect(islandCardDims({ card: "media", stageWidth: 1150, compact: false }).radius).toBe(38);
     expect(islandCardDims({ card: "search", stageWidth: 1150, compact: true }).radius).toBe(999);
   });
 
@@ -171,12 +171,12 @@ describe("V9 island surface", () => {
     const element = await renderIsland();
     await waitFor(() => element.querySelector(".island-surface") !== null);
     const surface = element.querySelector(".island-surface") as HTMLElement;
-    expect(surface.style.width).toBe("520px");
-    expect(surface.style.height).toBe("66px");
-    // Attached to the top edge: flat top, rounded bottom, a shoulder on each side.
+    expect(surface.style.width).toBe("340px");
+    expect(surface.style.height).toBe("54px");
+    // Attached to the top edge: flat top, rounded bottom, and one silhouette with the shoulders.
     expect(surface.style.borderTopLeftRadius).toBe("0px");
-    expect(surface.style.borderBottomLeftRadius).toBe("26px");
-    expect(element.querySelectorAll(".island-ear")).toHaveLength(2);
+    expect(surface.style.borderBottomLeftRadius).toBe("27px");
+    expect(element.querySelectorAll(".island-skin")).toHaveLength(1);
     expect(element.querySelectorAll(".island-dot-button").length).toBe(8);
     expect(
       element.querySelector(".island-dot-button.is-active")?.getAttribute("aria-label"),
@@ -203,7 +203,7 @@ describe("V9 island surface", () => {
     const element = await renderIsland();
     await waitFor(() => element.querySelector(".island-search-input") !== null);
     const input = element.querySelector(".island-search-input") as HTMLInputElement;
-    expect(input.placeholder).toBe("Search files, folders, apps…");
+    expect(input.placeholder).toBe("Search");
     await act(async () => {
       input.focus();
       await new Promise((resolve) => setTimeout(resolve, 150));
@@ -346,7 +346,7 @@ describe("V9 island surface", () => {
     // One touchpad swipe: a ramp, then a long decaying tail (298 px in total).
     await act(async () => {
       await stream([4, 12, 26, 40, 46, 38, ...inertia]);
-      await new Promise((resolve) => setTimeout(resolve, 700));
+      await new Promise((resolve) => setTimeout(resolve, 900));
     });
     expect(active()).toBe("Go to Media card");
 
@@ -450,7 +450,7 @@ await new Promise((resolve) => setTimeout(resolve, 800));
     });
     // Stays reserved during the morph and shrinks once after it.
     expect(calls.length).toBe(afterSwitch + 1);
-    expect(calls[calls.length - 1]).toEqual({ w: 550, h: 66 });
+    expect(calls[calls.length - 1]).toEqual({ w: 550, h: 54 });
     // One width for every card: a switch can never move the window sideways.
     expect(calls.every(({ w }) => w === 550)).toBe(true);
     geometry.mockRestore();
@@ -491,9 +491,9 @@ await new Promise((resolve) => setTimeout(resolve, 350));
 });
 expect(calls.at(-1)).toEqual({ w: 550, h: 351 });
 await act(async () => {
-await new Promise((resolve) => setTimeout(resolve, 650));
+await new Promise((resolve) => setTimeout(resolve, 850));
 });
-expect(calls.at(-1)).toEqual({ w: 550, h: 66 });
+expect(calls.at(-1)).toEqual({ w: 550, h: 54 });
 geometry.mockRestore();
 });
 
@@ -627,13 +627,13 @@ geometry.mockRestore();
       (dots[1] as HTMLButtonElement).click();
       await new Promise((resolve) => setTimeout(resolve, 30));
       (dots[0] as HTMLButtonElement).click();
-      await new Promise((resolve) => setTimeout(resolve, 1000));
+      await new Promise((resolve) => setTimeout(resolve, 1200));
     });
     expect(element.querySelector(".island-dot-button.is-active")?.getAttribute("aria-label")).toBe(
       "Go to Search card",
     );
     expect(element.querySelector(".island-surface--compact")).not.toBeNull();
-    expect(geometry.mock.calls.at(-1)).toEqual([550, 66]);
+    expect(geometry.mock.calls.at(-1)).toEqual([550, 54]);
     geometry.mockRestore();
   });
 
@@ -647,10 +647,10 @@ geometry.mockRestore();
     });
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
-await new Promise((resolve) => setTimeout(resolve, 700));
+await new Promise((resolve) => setTimeout(resolve, 900));
     });
     expect(element.querySelector(".island-surface--compact")).not.toBeNull();
-    expect(geometry.mock.calls.at(-1)).toEqual([550, 66]);
+    expect(geometry.mock.calls.at(-1)).toEqual([550, 54]);
     geometry.mockRestore();
   });
 });

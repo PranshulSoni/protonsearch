@@ -69,12 +69,12 @@ const MemoOpenSkyCard = memo(OpenSkyCard);
  */
 
 // How long the island takes to come out of the screen edge and to go back in.
-const OPEN_MS = 560;
-const CLOSE_MS = 200;
+const OPEN_MS = 680;
+const CLOSE_MS = 260;
 // Size the island grows out of and shrinks back into at its screen edge.
-const TUCKED_WIDTH = 160;
+const TUCKED_WIDTH = 190;
 // Longest the morph runs. The native window grows before it and shrinks after.
-const MORPH_SETTLE_MS = 600;
+const MORPH_SETTLE_MS = 720;
 // Card swap: the old card fades up and out, the new one fades in from below.
 const CARD_OUT_S = 0.14;
 const CARD_IN_S = 0.22;
@@ -764,7 +764,7 @@ export default function IslandView() {
             onFocus={() => undefined}
             inputRef={inputRef}
             flashId={flashId}
-            placeholder="Search files, folders, apps…"
+            placeholder={compact ? "Search" : "Search files, folders, apps…"}
           />
         );
       case "clipboard":
@@ -860,15 +860,26 @@ export default function IslandView() {
   // A top anchor is attached to the screen edge: flat top, shoulders curving into the edge.
   const attached = anchor.startsWith("top");
   const tucked = visibility === "hidden" || visibility === "closing";
-  const radius = Math.min(surfaceDims.radius, attached && compact ? 26 : Infinity, surfaceDims.height / 2);
+  const radius = Math.min(surfaceDims.radius, attached && compact ? 32 : Infinity, surfaceDims.height / 2);
   const topRadius = attached ? 0 : radius;
   const morph: Transition =
     reduced || visibility === "hidden"
       ? { duration: 0 }
       : visibility === "closing"
-        ? { duration: CLOSE_MS / 1000, ease: [0.4, 0, 0.8, 0.6] }
-        : { type: "spring", duration: 0.5, bounce: visibility === "opening" ? 0.28 : 0.2 };
-  const skin = (look.liquidGlass ? " island-surface--glass" : "") + (resolvedTheme === "light" ? " island-surface--light" : "");
+        ? // Narrows back to a small notch first, then slips into the edge.
+          {
+            width: { duration: 0.2, ease: [0.4, 0, 0.6, 1] },
+            default: compact ? { duration: 0.18, delay: 0.08, ease: [0.5, 0, 0.9, 0.6] } : { duration: 0.24, ease: [0.3, 0, 0.3, 1] },
+          }
+        : visibility === "opening"
+          ? // Drops out of the edge as a small notch, then stretches open.
+            {
+              width: { type: "spring", duration: 0.52, bounce: 0.24, delay: 0.1 },
+              default: { type: "spring", duration: 0.36, bounce: 0.3 },
+            }
+          : { type: "spring", duration: 0.5, bounce: 0.18 };
+  // Solid is always black, like the hardware it imitates. Only glass follows the light theme.
+  const light = look.glass && resolvedTheme === "light";
   const dots = showDots ? (
     <GooeyNav
       cards={cards}
@@ -880,18 +891,15 @@ export default function IslandView() {
 
   return (
     <div className="island-host" data-anchor={anchor}>
-      {/* The frame hugs the surface, so the shoulders follow its edges while it morphs. */}
-      <div className="island-notch">
-      {attached
-        ? (["left", "right"] as const).map((side) => (
-            <span
-              key={side}
-              aria-hidden="true"
-              className={"island-ear island-ear--" + side + skin.replaceAll("surface", "ear")}
-              style={{ "--glass": look.liquidGlassLevel / 100 } as React.CSSProperties}
-            />
-          ))
-        : null}
+      {/* The frame hugs the surface, so the skin drawn on it follows every step of the morph. */}
+      <div className="island-notch" style={{ "--island-r": radius + "px" } as React.CSSProperties}>
+      {attached && visibility !== "hidden" ? (
+        <span
+          aria-hidden="true"
+          className={"island-skin" + (look.glass ? " island-skin--glass" : "") + (light ? " island-skin--light" : "")}
+          style={{ "--glass": look.liquidGlassLevel / 100 } as React.CSSProperties}
+        />
+      ) : null}
       {/* Size and radius spring directly (not a layout/FLIP scale), so content never stretches mid-morph.
           Summoning and dismissing are the same morph, from and to nothing at the screen edge. */}
       <motion.div
@@ -916,9 +924,9 @@ export default function IslandView() {
         className={[
           "island-surface",
           compact ? "island-surface--compact" : "island-surface--expanded",
-          look.liquidGlass ? "island-surface--glass" : "",
+          look.glass ? "island-surface--glass" : "",
           paiMini || alertItem ? "island-surface--mini" : "",
-          resolvedTheme === "light" ? "island-surface--light" : "",
+          light ? "island-surface--light" : "",
           visibility === "opening" ? "island-surface--opening" : "",
           visibility === "closing" ? "island-surface--closing" : "",
           visibility === "hidden" ? "island-surface--hidden" : "",

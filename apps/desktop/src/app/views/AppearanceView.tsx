@@ -69,7 +69,7 @@ export function AppearanceControls() {
     [markSaved],
   );
   const { island, saveIsland } = useIslandSettings(onIslandSaved);
-  const glass = island.liquidGlass === true;
+  const glass = island.glass === true;
   const glassLevel = island.liquidGlassLevel ?? 60;
 
   const setTheme = async (theme: ThemeMode) => {
@@ -128,8 +128,8 @@ export function AppearanceControls() {
       >
         <div className="ap-island-layout">
           <div className="prefs-rows">
-            <PrefRow title="Liquid glass" description="See-through island.">
-              <Switch checked={glass} label="Liquid glass" onChange={(next) => saveIsland({ liquidGlass: next })} />
+            <PrefRow title="Liquid glass" description="See-through instead of black.">
+              <Switch checked={glass} label="Liquid glass" onChange={(next) => saveIsland({ glass: next })} />
             </PrefRow>
             <PrefRow title="Glass amount" description="How much the island hides what's behind it.">
               <div className="ap-amount">
@@ -171,7 +171,7 @@ export function AppearanceControls() {
             </div>
             <div
               className={
-                "ap-island" + (glass ? " ap-island--glass" : "") + (appTheme === "light" ? " ap-island--light" : "")
+                "ap-island" + (glass ? " ap-island--glass" : "") + (glass && appTheme === "light" ? " ap-island--light" : "")
               }
               style={{ "--glass": glassLevel / 100 } as CSSProperties}
             >

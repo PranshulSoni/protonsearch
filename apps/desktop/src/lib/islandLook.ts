@@ -7,17 +7,17 @@ import { useEffect, useState } from "react";
 import type { IslandSettings, ThemeMode } from "../bridge/types";
 
 export interface IslandLook {
-  liquidGlass: boolean;
+  glass: boolean;
   liquidGlassLevel: number;
   showDots: boolean;
   theme: ThemeMode;
 }
 
-const STORAGE_KEY = "protonsearch.islandLook";
+const STORAGE_KEY = "swoop.islandLook";
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 const THEMES: ThemeMode[] = ["system", "light", "dark"];
 const DEFAULT_LOOK: IslandLook = {
-  liquidGlass: false,
+  glass: false,
   liquidGlassLevel: 60,
   showDots: true,
   theme: "system",
@@ -25,7 +25,7 @@ const DEFAULT_LOOK: IslandLook = {
 
 export function lookFrom(island: IslandSettings, theme: ThemeMode): IslandLook {
   return {
-    liquidGlass: island.liquidGlass === true,
+    glass: island.glass === true,
     liquidGlassLevel: island.liquidGlassLevel ?? DEFAULT_LOOK.liquidGlassLevel,
     showDots: island.showDots !== false,
     theme,
@@ -37,7 +37,7 @@ export function readIslandLook(): IslandLook {
     const parsed = JSON.parse(window.localStorage.getItem(STORAGE_KEY) ?? "null") as Partial<IslandLook> | null;
     if (!parsed) return DEFAULT_LOOK;
     return {
-      liquidGlass: parsed.liquidGlass === true,
+      glass: parsed.glass === true,
       liquidGlassLevel:
         typeof parsed.liquidGlassLevel === "number" ? parsed.liquidGlassLevel : DEFAULT_LOOK.liquidGlassLevel,
       showDots: parsed.showDots !== false,

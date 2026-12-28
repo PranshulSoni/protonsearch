@@ -338,13 +338,14 @@ fn place_island(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
     // Always keep the surface reachable: with keepInWorkArea the taskbar is
     // excluded; without it the monitor bounds still apply (never unreachable).
     // A top anchor is attached to the screen edge: no gap above it, and room beside it
-    // for the shoulders that curve into the edge (.island-ear in island.css).
+    // for the shoulders that curve into the edge (.island-skin in island.css).
     let attached = matches!(
         placement.anchor,
         ps_ipc::IslandAnchor::TopLeft | ps_ipc::IslandAnchor::TopCenter | ps_ipc::IslandAnchor::TopRight
     );
     let margin = if attached {
-        16.0 * zoom * scale
+        // As wide as --s in island.css.
+        26.0 * zoom * scale
     } else if placement.keep_in_work_area {
         8.0
     } else {

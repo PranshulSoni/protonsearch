@@ -419,7 +419,7 @@ export interface IslandSettings {
   cards: IslandCardConfig[];
   defaultCard: IslandCardId;
   showDots: boolean;
-  liquidGlass?: boolean;
+  glass?: boolean;
   liquidGlassLevel?: number;
   hideOnFocusLoss: boolean;
   skipDisabled: boolean;

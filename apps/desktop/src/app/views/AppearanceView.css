@@ -224,7 +224,7 @@
   background: var(--ps-surface);
 }
 
-/* Colours and glass formula copied from island/island.css (.island-surface,
+/* Colours and glass formula copied from island/island.css (.island-skin,
    --glass variants); keep in step when those change. */
 .ap-island {
   position: absolute;
@@ -232,41 +232,38 @@
   left: 50%;
   display: grid;
   gap: 6px;
-  width: 78%;
-  padding: 8px 10px;
+  width: 80%;
+  padding: 10px 26px;
   transform: translateX(-50%);
-  border: 1px solid #222224;
-  border-top: 0;
-  border-radius: 0 0 18px 18px;
+  /* The silhouette of .island-skin, smaller. */
+  clip-path: shape(
+    from 0 0,
+    curve to 14px 14px with 9px 0 / 14px 5px,
+    vline to calc(100% - 20px),
+    curve to 34px 100% with 14px calc(100% - 7px) / 21px 100%,
+    hline to calc(100% - 34px),
+    curve to calc(100% - 14px) calc(100% - 20px) with calc(100% - 21px) 100% / calc(100% - 14px) calc(100% - 7px),
+    vline to 14px,
+    curve to 100% 0 with calc(100% - 14px) 5px / calc(100% - 9px) 0,
+    close
+  );
   background: #000000;
   color: #f6f7f8;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.3);
 }
 
 .ap-island--light {
-  border-color: #d2d9e0;
-  background: #f3f5f7;
   color: #15191e;
 }
 
 .ap-island--glass {
-  border-color: rgba(255, 255, 255, 0.22);
-  border-top-color: rgba(255, 255, 255, 0.34);
   background:
     linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.02) 42%, rgba(255, 255, 255, 0.06)),
     linear-gradient(rgba(255, 255, 255, calc(var(--glass, 0.6) * 0.08)), rgba(255, 255, 255, calc(var(--glass, 0.6) * 0.08))),
     rgba(10, 12, 16, calc(0.04 + var(--glass, 0.6) * 0.88));
-  box-shadow:
-    inset 1px 1px 0 rgba(255, 255, 255, 0.5),
-    inset -1px -1px 0 rgba(255, 255, 255, 0.12),
-    0 10px 24px rgba(0, 0, 0, 0.35);
 }
 
-/* Same blend as .island-surface--glass.island-surface--light: clear = dark's glass. */
+/* Same blend as .island-skin--glass.island-skin--light: clear = dark's glass. */
 .ap-island--glass.ap-island--light {
-  --frost: calc(var(--glass, 0.6) * 100%);
-  border-color: color-mix(in srgb, rgba(255, 255, 255, 0.22), rgba(20, 28, 36, 0.16) var(--frost));
-  border-top-color: color-mix(in srgb, rgba(255, 255, 255, 0.34), rgba(20, 28, 36, 0.22) var(--frost));
   background:
     linear-gradient(
       160deg,
@@ -276,10 +273,6 @@
     ),
     linear-gradient(rgba(246, 248, 250, calc(var(--glass, 0.6) * 0.93)), rgba(246, 248, 250, calc(var(--glass, 0.6) * 0.93))),
     rgba(10, 12, 16, calc(0.04 * (1 - var(--glass, 0.6))));
-  box-shadow:
-    inset 1px 1px 0 color-mix(in srgb, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.6) var(--frost)),
-    inset -1px -1px 0 color-mix(in srgb, rgba(255, 255, 255, 0.12), rgba(20, 28, 36, 0.06) var(--frost)),
-    0 10px 24px color-mix(in srgb, rgba(0, 0, 0, 0.35), rgba(20, 28, 36, 0.18) var(--frost));
 }
 
 .ap-island-search {

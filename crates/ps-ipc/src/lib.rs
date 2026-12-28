@@ -905,8 +905,9 @@ pub struct IslandSettings {
     pub default_card: IslandCardId,
     #[serde(default = "default_true")]
     pub show_dots: bool,
-    /// Island look: false = solid black, true = liquid glass.
-    #[serde(default)]
+    /// Island look: false = solid black, true = liquid glass. Saved as "glass": the notch
+    /// redesign starts everyone on black, so the old "liquidGlass" value is not read.
+    #[serde(default, rename = "glass")]
     pub liquid_glass: bool,
     /// Glass amount, 0 = clear .. 100 = frosted.
     #[serde(default = "default_glass_level")]

@@ -97,7 +97,7 @@ export function islandCardDims(input: {
 }): IslandCardDims {
   const { card, stageWidth, compact } = input;
   if (card === "search" && compact) {
-    return { width: clampIslandWidth(520, stageWidth), height: 66, radius: 999 };
+    return { width: clampIslandWidth(340, stageWidth), height: 54, radius: 999 };
   }
   // Plugin cards (plugin:<id>) use one shared size.
   const baseWidth = card === "search" ? SEARCH_EXPANDED_WIDTH : (NOMINAL_WIDTH[card] ?? 500);
@@ -106,7 +106,7 @@ export function islandCardDims(input: {
   return {
     width: clampIslandWidth(baseWidth, stageWidth),
     height: Math.min(MAX_ISLAND_HEIGHT, height),
-    radius: 28,
+    radius: 38,
   };
 }
 

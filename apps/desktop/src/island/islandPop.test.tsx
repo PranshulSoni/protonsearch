@@ -70,13 +70,13 @@ it("waits tucked while hidden, pops in on summon and tucks back on dismiss", asy
 
   await act(async () => handlers.get("island:shown")!());
   expect(state()).toBe("island-surface--opening");
-  await wait(620);
+  await wait(760);
   expect(state()).toBe("");
 
   await act(async () => handlers.get("island:dismiss")!());
   expect(state()).toBe("island-surface--closing");
   expect(hide).not.toHaveBeenCalled();
-  await wait(330);
+  await wait(400);
   expect(state()).toBe("island-surface--hidden");
   expect(hide).toHaveBeenCalledTimes(1);
 
@@ -84,7 +84,7 @@ it("waits tucked while hidden, pops in on summon and tucks back on dismiss", asy
   await act(async () => handlers.get("island:shown")!());
   await act(async () => handlers.get("island:dismiss")!());
   await act(async () => handlers.get("island:shown")!());
-  await wait(620);
+  await wait(760);
   expect(state()).toBe("");
   expect(hide).toHaveBeenCalledTimes(1);
 
