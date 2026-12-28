@@ -111,11 +111,16 @@ describe("desktop app shell smoke", () => {
       id: "dictionary", name: "Dictionary", version: "1.2.0", description: "Look up words",
       author: "Publisher", apiVersion: 1, permissions: ["network"], main: "main.js", config: [], dependencies: {},
     };
+    const version = (number: string, newer: boolean) => ({
+      version: number, beta: number.includes("beta"), notes: "", permissions: ["network"], approval: `approved-${number}`, newer, issue: null,
+    });
     vi.spyOn(api, "pluginStoreList").mockResolvedValue([
-      { manifest, category: "Reference", approval: "approved-listing", installedVersion: "1.1.0", updateAvailable: true, issue: null },
-      { manifest: { ...manifest, id: "unit-tool", name: "Unit Tool" }, category: "Utilities",
-        approval: "other-listing", installedVersion: null, updateAvailable: false, issue: null },
+      { manifest, category: "Reference", installedVersion: "1.1.0", beta: false, issue: null,
+        versions: [version("1.3.0-beta.1", true), version("1.2.0", true), version("1.1.0", false)] },
+      { manifest: { ...manifest, id: "unit-tool", name: "Unit Tool" }, category: "Utilities", installedVersion: null, beta: false, issue: null,
+        versions: [version("1.0.0", false)] },
     ]);
+    const beta = vi.spyOn(api, "pluginStoreBeta").mockResolvedValue();
     const install = vi.spyOn(api, "pluginStoreInstall")
       .mockRejectedValueOnce("The download failed its SHA-256 integrity check.")
       .mockResolvedValueOnce([{ manifest, enabled: true, runnable: true, builtin: false, issues: [], config: {} }]);
@@ -143,14 +148,21 @@ describe("desktop app shell smoke", () => {
     await act(async () => button("Update").click());
     expect(install).not.toHaveBeenCalled();
     expect(container.textContent).toContain("may be sent online");
-    await act(async () => button("Allow and update").click());
-    expect(install).toHaveBeenCalledWith("dictionary", "approved-listing");
+    const versions = () => [...container.querySelectorAll(".store-install option")].map((option) => option.textContent);
+    expect(versions()).toEqual(["1.2.0", "1.1.0 (installed)"]);
+    await act(async () => button("Update 1.2.0").click());
+    expect(install).toHaveBeenCalledWith("dictionary", "approved-1.2.0");
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("integrity check");
-    expect(button("Update")).toBeDefined();
-    await act(async () => button("Allow and update").click());
+    expect(container.querySelector(".step.is-failed")).not.toBeNull();
+    // Betas only show up for people who want them.
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Beta versions of Dictionary"]')!.click());
+    expect(beta).toHaveBeenCalledWith("dictionary", true);
+    expect(versions()[0]).toBe("1.3.0 beta 1");
+    await act(async () => button("Update 1.3.0 beta 1").click());
+    expect(install).toHaveBeenLastCalledWith("dictionary", "approved-1.3.0-beta.1");
+    expect([...container.querySelectorAll(".step.is-done")].at(-1)?.textContent).toBe("Installed");
     expect(button("Update")).toBeUndefined();
-    expect(button("Installed").disabled).toBe(true);
-    expect(container.textContent).toContain("Dictionary updated.");
+    expect(button("Open")).toBeDefined();
   });
 
   it("plays the window-open animation once and not on route changes", async () => {

@@ -357,18 +357,43 @@ export interface PluginResponse {
   body: string;
 }
 
+export interface PluginStoreVersion {
+  version: string;
+  beta: boolean;
+  /** What changed, in the author's words. */
+  notes: string;
+  permissions: string[];
+  /** Names this exact version for pluginStoreInstall. */
+  approval: string;
+  /** Newer than the installed one. */
+  newer: boolean;
+  issue: string | null;
+}
+
 export interface PluginStoreListing {
   manifest: PluginManifest;
   category: string;
-  approval: string;
   installedVersion: string | null;
-  updateAvailable: boolean;
+  /** The user wants this plugin's betas. */
+  beta: boolean;
   issue: string | null;
+  /** Newest first. */
+  versions: PluginStoreVersion[];
+}
+
+/** What the user fills in to publish a plugin (see src-tauri/src/plugin_store.rs). */
+export interface PluginSubmission {
+  author: string;
+  category: string;
+  version: string;
+  notes: string;
 }
 
 export interface PluginInfo {
   manifest: PluginManifest;
   builtin: boolean;
+  /** Installed from the Store. */
+  fromStore?: boolean;
   enabled: boolean;
   runnable: boolean;
   issues: string[];

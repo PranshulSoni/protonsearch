@@ -2,19 +2,18 @@ import { useEffect, useState } from "react";
 import { api } from "../../bridge/api";
 import type { PluginStoreListing } from "../../bridge/types";
 import { Icon, RouteHeading, StateNotice } from "../ui";
-import { canDo, PluginLogo, PluginPhoto } from "./pluginLook";
+import { PluginLogo, PluginPhoto } from "./pluginLook";
+import { hasUpdate, offered, StoreInstall } from "./StoreInstall";
 import "./settings.css";
 
-export default function PluginStoreView({ onManage }: { onManage: () => void }) {
+export default function PluginStoreView({ onManage, onOpen }: { onManage: () => void; onOpen: (id: string) => void }) {
   const [listings, setListings] = useState<PluginStoreListing[]>([]);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [refresh, setRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<string | null>(null);
-  const [installing, setInstalling] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -39,26 +38,6 @@ export default function PluginStoreView({ onManage }: { onManage: () => void }) 
     setError(null);
     setLoading(true);
     setRefresh((n) => n + 1);
-  };
-
-  const install = async (listing: PluginStoreListing) => {
-    const { manifest, approval, updateAvailable } = listing;
-    setInstalling(true);
-    setError(null);
-    setNotice(null);
-    try {
-      const installed = await api.pluginStoreInstall(manifest.id, approval);
-      const version = installed.find((plugin) => plugin.manifest.id === manifest.id)?.manifest.version;
-      setListings((previous) => previous.map((entry) =>
-        entry.approval === approval ? { ...entry, installedVersion: version ?? manifest.version, updateAvailable: false } : entry,
-      ));
-      setNotice(`${manifest.name} ${updateAvailable ? "updated" : "installed"}.`);
-      setSelected(null);
-    } catch (reason) {
-      setError(String(reason));
-    } finally {
-      setInstalling(false);
-    }
   };
 
   const categories = [...new Set(listings.map((listing) => listing.category))].sort();
@@ -86,7 +65,6 @@ export default function PluginStoreView({ onManage }: { onManage: () => void }) 
               type="search"
               aria-label="Search plugins"
               placeholder="Search"
-              disabled={installing}
               value={query}
               onChange={(event) => { setQuery(event.target.value); setSelected(null); }}
             />
@@ -94,7 +72,6 @@ export default function PluginStoreView({ onManage }: { onManage: () => void }) 
           {categories.length > 1 ? <select
             className="input input-sm"
             aria-label="Plugin category"
-            disabled={installing}
             value={category}
             onChange={(event) => { setCategory(event.target.value); setSelected(null); }}
           >
@@ -109,7 +86,6 @@ export default function PluginStoreView({ onManage }: { onManage: () => void }) 
             Try again
           </button>
         ) : null}
-        {notice ? <p className="inline-note" role="status">{notice}</p> : null}
         {loading || (!error && filtered.length === 0) ? (
           <p className="plugin-store-status" role="status">
             {loading ? "Loading…" : listings.length ? "Nothing found." : "Nothing here yet."}
@@ -117,47 +93,51 @@ export default function PluginStoreView({ onManage }: { onManage: () => void }) 
         ) : null}
         <ul className="plugin-grid" aria-label="Available plugins">
           {filtered.map((listing) => {
-            const { manifest, issue, installedVersion, updateAvailable } = listing;
-            const verb = updateAvailable ? "Update" : "Install";
+            const { manifest, issue, installedVersion } = listing;
+            const update = hasUpdate(listing);
+            const open = selected === manifest.id;
             return (
               <li key={manifest.id} className="plugin-card" aria-label={manifest.name}>
                 <PluginPhoto manifest={manifest} />
                 <div className="plugin-card-head">
                   <PluginLogo manifest={manifest} />
-                  <strong className="plugin-name" title={`${manifest.name} ${manifest.version} by ${manifest.author}`}>
-                    {manifest.name}
-                  </strong>
+                  <div className="plugin-card-text">
+                    <div className="plugin-card-title">
+                      <strong className="plugin-name">{manifest.name}</strong>
+                      {offered(listing).beta ? <span className="badge badge-warn">Beta</span> : null}
+                    </div>
+                    <p className="plugin-desc">{manifest.description}</p>
+                  </div>
                   <button
-                    className="btn"
+                    className={"btn" + (installedVersion && !update ? "" : " btn-primary")}
                     type="button"
-                    disabled={Boolean(issue) || loading || installing || (Boolean(installedVersion) && !updateAvailable)}
-                    aria-expanded={selected === manifest.id}
-                    onClick={() => setSelected((previous) => (previous === manifest.id ? null : manifest.id))}
+                    disabled={Boolean(issue) || loading}
+                    aria-expanded={installedVersion && !update ? undefined : open}
+                    onClick={() => (installedVersion && !update ? onOpen(manifest.id) : setSelected(open ? null : manifest.id))}
                   >
-                    {installedVersion && !updateAvailable ? "Installed" : verb}
+                    {installedVersion ? (update ? "Update" : "Open") : "Install"}
                   </button>
                 </div>
-                {manifest.description ? <p className="plugin-desc">{manifest.description}</p> : null}
+                <p className="plugin-meta">
+                  {manifest.author || "Unknown author"} · {(installedVersion ?? offered(listing).version).replace("-beta.", " beta ")}
+                  {installedVersion ? " · Installed" : ""}
+                  {installedVersion && listing.versions.length > 1 ? (
+                    <button type="button" className="link-btn" aria-expanded={open} onClick={() => setSelected(open ? null : manifest.id)}>
+                      Versions
+                    </button>
+                  ) : null}
+                </p>
                 {issue ? (
                   <p className="plugin-issues" role="alert">
                     {issue}
                   </p>
                 ) : null}
-                {selected === manifest.id ? (
-                  <div className="confirm-bar" role="group" aria-label={`Review ${manifest.name} permissions`}>
-                    <p className="confirm-text">
-                      {canDo(manifest.permissions) || "Needs no special access."}
-                      {manifest.permissions.includes("network") ? " What you type in search may be sent online." : ""}
-                    </p>
-                    <div className="confirm-actions">
-                      <button className="btn btn-ghost" type="button" disabled={installing} onClick={() => setSelected(null)}>
-                        Cancel
-                      </button>
-                      <button className="btn" type="button" disabled={installing} onClick={() => void install(listing)}>
-                        {installing ? "Installing…" : `Allow and ${verb.toLowerCase()}`}
-                      </button>
-                    </div>
-                  </div>
+                {open ? (
+                  <StoreInstall
+                    listing={listing}
+                    onChange={(next) => setListings((previous) => previous.map((entry) => (entry.manifest.id === manifest.id ? next : entry)))}
+                    onClose={() => setSelected(null)}
+                  />
                 ) : null}
               </li>
             );

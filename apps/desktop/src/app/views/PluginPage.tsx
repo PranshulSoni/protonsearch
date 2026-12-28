@@ -2,13 +2,50 @@
 // island, then its settings.
 
 import { useState, type ReactNode } from "react";
-import type { CardEdit, PluginInfo } from "../../bridge/types";
+import { api } from "../../bridge/api";
+import type { CardEdit, PluginInfo, PluginStoreListing } from "../../bridge/types";
 import { moveCard } from "../islandLogic";
 import { Icon, RouteHeading } from "../ui";
 import { CardEditor } from "./CardEditor";
 import { PrefRow } from "./PrefRow";
 import { CardShortcut, ConfigFields, NATIVE_PLUGIN_SETTINGS } from "./PluginSettings";
 import { canDo, ConfirmBar, PluginLogo, PluginPhoto } from "./pluginLook";
+import { PublishPlugin } from "./PublishPlugin";
+import { hasUpdate, StoreInstall } from "./StoreInstall";
+
+/** An installed Store plugin's version, and the others to choose from. */
+function PluginVersion({ plugin }: { plugin: PluginInfo }) {
+  const { id, version } = plugin.manifest;
+  const [listing, setListing] = useState<PluginStoreListing | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const check = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const found = (await api.pluginStoreList()).find((entry) => entry.manifest.id === id);
+      setListing(found ?? null);
+      setMessage(!found ? "It's no longer in the Store." : hasUpdate(found) ? "There's a newer version." : "You have the newest version.");
+    } catch (reason) {
+      setMessage(String(reason));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="prefs-group">
+      <h2 className="prefs-group-title">Version</h2>
+      <div className="prefs-rows">
+        <PrefRow title={version.replace("-beta.", " beta ")} description={message ?? "From the Plugin Store"}>
+          <button type="button" className="btn" disabled={busy} onClick={() => void check()}>
+            {busy ? "Checking…" : "Versions and updates"}
+          </button>
+        </PrefRow>
+      </div>
+      {listing ? <StoreInstall listing={listing} onChange={setListing} onClose={() => setListing(null)} /> : null}
+    </section>
+  );
+}
 
 export default function PluginPage({
   plugin,
@@ -56,7 +93,7 @@ export default function PluginPage({
             <div className="plugin-hero-head">
               <PluginLogo manifest={manifest} />
               <RouteHeading>{manifest.name}</RouteHeading>
-              {manifest.stage === "beta" ? <span className="badge badge-warn">Beta</span> : null}
+              {manifest.stage === "beta" || manifest.version.includes("-beta") ? <span className="badge badge-warn">Beta</span> : null}
               {toggle}
             </div>
             {manifest.description ? <p className="plugin-hero-desc">{manifest.description}</p> : null}
@@ -107,6 +144,8 @@ export default function PluginPage({
           ) : null}
           {native ? native() : null}
           {manifest.config.length ? <ConfigFields plugin={plugin} onSave={onConfig} /> : null}
+
+          {plugin.fromStore ? <PluginVersion plugin={plugin} /> : !plugin.builtin ? <PublishPlugin plugin={plugin} /> : null}
 
           {!plugin.builtin ? (
             <section className="prefs-group">

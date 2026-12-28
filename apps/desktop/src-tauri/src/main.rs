@@ -2202,8 +2202,28 @@ async fn plugin_store_install(
     approval: String,
 ) -> Result<Vec<plugins::PluginInfo>, String> {
     let data_dir = state.data_dir.clone();
-    let result = run_blocking(move || plugin_store::install(&data_dir, &id, &approval)).await?;
+    let window = app.clone();
+    let result = run_blocking(move || {
+        plugin_store::install(&data_dir, &id, &approval, &|step, percent| {
+            let _ = window.emit("store:progress", serde_json::json!({"id": id, "step": step, "percent": percent}));
+        })
+    })
+    .await?;
     plugins_changed(&app, result)
+}
+
+/// Whether the user wants beta versions of a plugin.
+#[tauri::command]
+fn plugin_store_beta(state: tauri::State<'_, AppState>, id: String, on: bool) -> Result<(), String> {
+    plugins::set_beta(&state.data_dir, &id, on)
+}
+
+/// Checks a plugin the user made and puts its package in Downloads, ready to send for review.
+#[tauri::command(async)]
+fn plugin_publish(state: tauri::State<'_, AppState>, id: String, form: plugin_store::Submission) -> Result<plugin_store::Prepared, String> {
+    let home = std::env::var_os("USERPROFILE").map(PathBuf::from).ok_or("Windows didn't say where your folders are.")?;
+    let downloads = home.join("Downloads");
+    plugin_store::prepare(&state.data_dir, if downloads.is_dir() { &downloads } else { &home }, &id, &form)
 }
 
 #[tauri::command(async)]
@@ -3061,6 +3081,8 @@ dispatch_window_action(app, show_primary_launcher);
             plugin_install,
             plugin_store_list,
             plugin_store_install,
+            plugin_store_beta,
+            plugin_publish,
             plugin_uninstall,
             plugin_create,
             plugin_fetch,

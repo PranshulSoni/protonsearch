@@ -90,6 +90,8 @@ pub struct Manifest {
 pub struct PluginInfo {
     pub manifest: Manifest,
     pub builtin: bool,
+    /// Installed from the Store, so it is someone's published plugin.
+    pub from_store: bool,
     pub enabled: bool,
     /// Ready to run: compatible, valid and its dependencies are present and enabled.
     pub runnable: bool,
@@ -107,6 +109,12 @@ struct State {
     /// Plugins written by an AI agent, which agents may update without switching them off.
     #[serde(default)]
     agent_made: Vec<String>,
+    /// Plugins installed from the Store.
+    #[serde(default)]
+    store: Vec<String>,
+    /// Plugins the user wants beta versions of.
+    #[serde(default)]
+    beta: Vec<String>,
 }
 
 /// Built-in plugins: (manifest, files).
@@ -159,13 +167,23 @@ fn valid_id(id: &str) -> bool {
         && !id.starts_with('-')
 }
 
-/// "1.2.3" to (1, 2, 3); missing parts are 0.
-pub fn version(text: &str) -> Option<(u32, u32, u32)> {
-    let mut parts = text.trim().split('.').map(|p| p.parse::<u32>().ok());
+/// "1.2.3" to (1, 2, 3, MAX), and "1.2.3-beta.4" to (1, 2, 3, 4), so a beta comes before its
+/// release. Missing parts are 0.
+pub fn version(text: &str) -> Option<(u32, u32, u32, u32)> {
+    let (text, beta) = match text.trim().split_once("-beta") {
+        Some((text, "")) => (text, 0),
+        Some((text, number)) => (text, number.strip_prefix('.')?.parse().ok()?),
+        None => (text.trim(), u32::MAX),
+    };
+    let mut parts = text.split('.').map(|p| p.parse::<u32>().ok());
     let major = parts.next()??;
     let minor = parts.next().unwrap_or(Some(0))?;
     let patch = parts.next().unwrap_or(Some(0))?;
-    Some((major, minor, patch))
+    Some((major, minor, patch, beta))
+}
+
+pub fn is_beta(text: &str) -> bool {
+    version(text).is_some_and(|(.., beta)| beta != u32::MAX)
 }
 
 /// A file a manifest may point at: a plain name in the plugin folder.
@@ -418,7 +436,7 @@ pub fn list(data_dir: &Path) -> Vec<PluginInfo> {
                     }
                 }
             }
-            PluginInfo { enabled: enabled(&manifest.id), runnable: issues.is_empty(), issues, builtin, config, manifest }
+            PluginInfo { enabled: enabled(&manifest.id), runnable: issues.is_empty(), issues, builtin, from_store: state.store.contains(&manifest.id), config, manifest }
         })
         .collect()
 }
@@ -505,6 +523,7 @@ pub fn save_from_agent(data_dir: &Path, manifest: &Manifest, files: &BTreeMap<St
     let _lock = MUTATION.lock().map_err(|e| e.to_string())?;
     let mut state = load_state(data_dir);
     state.agent_made.push(id.to_owned());
+    state.store.retain(|other| other != id);
     save_state(data_dir, &state)?;
     find(list(data_dir)).ok_or("The plugin wasn't saved.".into())
 }
@@ -665,7 +684,37 @@ pub fn install_files(data_dir: &Path, manifest: &Manifest, files: &BTreeMap<Stri
     if result.is_err() && switch_off {
         set_enabled(data_dir, id, true)?;
     }
+    if result.is_ok() {
+        let _lock = MUTATION.lock().map_err(|e| e.to_string())?;
+        let mut state = load_state(data_dir);
+        state.store.retain(|other| other != id);
+        if from_store {
+            state.store.push(id.to_owned());
+            // An agent updating it later is a change to someone else's plugin: that needs a review.
+            state.agent_made.retain(|other| other != id);
+        }
+        save_state(data_dir, &state)?;
+        return Ok(list(data_dir));
+    }
     result
+}
+
+/// Whether the user wants beta versions of a plugin.
+pub fn wants_beta(data_dir: &Path) -> Vec<String> {
+    load_state(data_dir).beta
+}
+
+pub fn set_beta(data_dir: &Path, id: &str, on: bool) -> Result<(), String> {
+    let _lock = MUTATION.lock().map_err(|e| e.to_string())?;
+    if !valid_id(id) {
+        return Err("Unknown plugin.".into());
+    }
+    let mut state = load_state(data_dir);
+    state.beta.retain(|other| other != id);
+    if on {
+        state.beta.push(id.to_owned());
+    }
+    save_state(data_dir, &state)
 }
 
 fn write_files(
@@ -711,11 +760,12 @@ fn write_files(
             return Err("A built-in plugin already uses that id.".into());
         }
         let (previous, next) = (version(&old.manifest.version), version(&manifest.version));
-        if previous > next || (from_store && previous == next) {
-            return Err(format!(
-                "Version {} is already installed or newer.",
-                old.manifest.version
-            ));
+        // From the Store the user may go back to an older version.
+        if previous == next && from_store {
+            return Err(format!("Version {} is already installed.", old.manifest.version));
+        }
+        if previous > next && !from_store {
+            return Err(format!("Version {} is installed, which is newer.", old.manifest.version));
         }
     }
     if staging.exists() {
@@ -773,7 +823,9 @@ pub fn uninstall(data_dir: &Path, id: &str) -> Result<Vec<PluginInfo>, String> {
     let mut state = load_state(data_dir);
     state.disabled.retain(|d| d != id);
     state.config.remove(id);
-    state.agent_made.retain(|made| made != id);
+    for ids in [&mut state.agent_made, &mut state.store, &mut state.beta] {
+        ids.retain(|other| other != id);
+    }
     save_state(data_dir, &state)?;
     Ok(list(data_dir))
 }

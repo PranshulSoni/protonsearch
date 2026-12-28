@@ -23,6 +23,17 @@ const params = new URLSearchParams(typeof location !== "undefined" ? location.se
 let mockAiApps = [["claude", "Claude"], ["codex", "Codex"], ["cursor", "Cursor"], ["copilot", "VS Code (Copilot)"], ["antigravity", "Antigravity"], ["opencode", "OpenCode"]].map(
   ([id, name]) => ({ id, name, connected: id === "cursor", next: `Restart ${name}, then ask for a card.` }),
 );
+const mockVersion = (version: string, notes = "") => ({
+  version, beta: version.includes("-beta"), notes, permissions: ["network"], approval: version, newer: false, issue: null,
+});
+let mockStore: import("./types").PluginStoreListing[] = [
+  { id: "moon-phase", name: "Moon Phase", description: "See tonight's moon and the next full one.", author: "Mira", category: "Information",
+    versions: [mockVersion("1.2.0-beta.1", "Moonrise and moonset times."), mockVersion("1.1.0", "A bigger moon."), mockVersion("1.0.0")] },
+  { id: "color-converter", name: "Color Converter", description: "Type a colour to see it in other formats.", author: "Swoop", category: "Developer", versions: [mockVersion("1.0.0")] },
+].map(({ category, versions, ...manifest }) => ({
+  manifest: { ...manifest, version: "1.1.0", apiVersion: 1, permissions: [], config: [], dependencies: {} },
+  category, versions, installedVersion: null, beta: false, issue: null,
+}));
 const MOCK_ONBOARDING = params.get("onboard") === "1";
 const MOCK_STATE = params.get("state") ?? "ready";
 const MOCK_SLOW_MS = params.get("slow") === "1" ? 1200 : 0;
@@ -646,10 +657,23 @@ export const mockBridge = {
     return '{ "mcpServers": { "swoop": { "command": "Swoop.exe", "args": ["--mcp"] } } }';
   },
   async pluginStoreList(): Promise<import("./types").PluginStoreListing[]> {
-    throw new Error("The online Plugin Store is available in the desktop app.");
+    return mockStore;
   },
-  async pluginStoreInstall(_id: string, _approval: string): Promise<import("./types").PluginInfo[]> {
-    throw new Error("Installing plugins needs the desktop app.");
+  async pluginStoreInstall(id: string, approval: string): Promise<import("./types").PluginInfo[]> {
+    for (const [step, percent] of [["download", 10], ["download", 60], ["download", 100], ["check", 100], ["install", 100]]) {
+      window.dispatchEvent(new CustomEvent("store:progress", { detail: { id, step, percent } }));
+      await new Promise((done) => setTimeout(done, 350));
+    }
+    mockStore = mockStore.map((listing) =>
+      listing.manifest.id === id
+        ? { ...listing, installedVersion: listing.versions.find((v) => v.approval === approval)?.version ?? null }
+        : listing,
+    );
+    return mockPlugins();
+  },
+  async pluginStoreBeta() {},
+  async pluginPublish(id: string, form: import("./types").PluginSubmission) {
+    return { file: `C:\\Users\\Alex\\Downloads\\${id}-${form.version}.psplugin.json`, url: "https://github.com/" };
   },
   async pluginUninstall(_id: string): Promise<import("./types").PluginInfo[]> {
     throw new Error("Built-in plugins can be turned off but not removed.");

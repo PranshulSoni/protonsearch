@@ -343,6 +343,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+  margin-bottom: var(--space-5);
 }
 
 .plugin-store-toolbar select {
@@ -546,6 +547,118 @@
 
 .connect-other {
   margin-top: 10px;
+}
+
+/* What an install is doing, one line per step. */
+.steps {
+  display: grid;
+  gap: 8px;
+  margin: var(--space-2) 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--ps-text-small);
+}
+
+.step {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  align-items: center;
+  gap: 6px 10px;
+  transition: color 160ms ease;
+}
+
+.step.is-waiting {
+  color: var(--ps-ink-3);
+}
+
+.step.is-failed {
+  color: var(--ps-danger);
+}
+
+.step-mark {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border: 2px solid var(--ps-line-strong);
+  border-radius: 50%;
+  color: #fff;
+}
+
+.step.is-busy .step-mark {
+  border-top-color: var(--ps-accent);
+  animation: step-spin 800ms linear infinite;
+}
+
+.step.is-done .step-mark {
+  border-color: transparent;
+  background: var(--ps-positive);
+}
+
+.step.is-failed .step-mark {
+  border-color: transparent;
+  background: var(--ps-danger);
+}
+
+.step progress {
+  grid-column: 2;
+  width: 100%;
+  height: 6px;
+  accent-color: var(--ps-accent);
+}
+
+@keyframes step-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step.is-busy .step-mark {
+    animation: none;
+  }
+}
+
+.store-install-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-bottom: var(--space-2);
+  font-size: var(--ps-text-meta);
+}
+
+.store-install-beta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.plugin-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  margin: 6px 0 0 47px;
+  color: var(--ps-ink-3);
+  font-size: var(--ps-text-meta);
+}
+
+.link-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ps-accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
+.publish .plugin-photo {
+  max-width: 340px;
 }
 
 .card-colour {

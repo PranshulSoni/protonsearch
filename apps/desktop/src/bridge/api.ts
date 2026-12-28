@@ -37,6 +37,7 @@ import type {
   PluginInfo,
   PluginResponse,
   PluginStoreListing,
+  PluginSubmission,
   UpdateCheckResult,
 } from "./types";
 
@@ -139,7 +140,11 @@ type Bridge = {
   /** Swoop's MCP server as other AI apps write it down. */
   aiSetup(): Promise<string>;
   pluginStoreList(): Promise<PluginStoreListing[]>;
+  /** Its steps arrive as store:progress events. */
   pluginStoreInstall(id: string, approval: string): Promise<PluginInfo[]>;
+  pluginStoreBeta(id: string, on: boolean): Promise<void>;
+  /** Saves the package to Downloads and returns the GitHub page to attach it to. */
+  pluginPublish(id: string, form: PluginSubmission): Promise<{ file: string; url: string }>;
   pluginUninstall(id: string): Promise<PluginInfo[]>;
   /** Newest stable release from GitHub, when newer than this build. */
   updateCheck(): Promise<UpdateCheckResult>;
@@ -221,6 +226,8 @@ const tauriBridge: Bridge = {
   aiSetup: () => invoke<string>("ai_setup"),
   pluginStoreList: () => invoke<PluginStoreListing[]>("plugin_store_list"),
   pluginStoreInstall: (id, approval) => invoke<PluginInfo[]>("plugin_store_install", { id, approval }),
+  pluginStoreBeta: (id, on) => invoke<void>("plugin_store_beta", { id, on }),
+  pluginPublish: (id, form) => invoke<{ file: string; url: string }>("plugin_publish", { id, form }),
   pluginUninstall: (id) => invoke<PluginInfo[]>("plugin_uninstall", { id }),
   updateCheck: () => invoke<UpdateCheckResult>("update_check"),
   updateInstall: (version) => invoke<void>("update_install", { version }),
