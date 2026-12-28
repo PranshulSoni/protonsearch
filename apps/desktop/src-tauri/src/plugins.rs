@@ -17,6 +17,8 @@ pub const API_VERSION: u32 = 1;
 /// "pai": P.AI may use the plugin's results and run its commands.
 const PERMISSIONS: &[&str] = &["network", "local-network", "clipboard", "pai"];
 const MAX_FILE_BYTES: u64 = 512 * 1024;
+const MAX_FILES: usize = 50;
+const MAX_TOTAL_BYTES: usize = 4 * 1024 * 1024;
 static MUTATION: Mutex<()> = Mutex::new(());
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -50,6 +52,16 @@ pub struct Manifest {
     /// Island card page: the plugin gets its own island card (id plugin:<id>).
     #[serde(default)]
     pub card: Option<String>,
+    /// The plugin's own program, e.g. ["python", "app.py"]: any command, with full access to
+    /// the PC (see plugin_program.rs). Names from `files` become full paths.
+    #[serde(default)]
+    pub run: Vec<String>,
+    /// Keep the program running while Swoop runs, not only while the island is open.
+    #[serde(default)]
+    pub background: bool,
+    /// The other files the plugin needs, besides main and card.
+    #[serde(default)]
+    pub files: Vec<String>,
     /// Built-in island card this plugin is (calendar, notes, weather). Its on/off state is
     /// the island card's switch; it has no main or card file.
     #[serde(default)]
@@ -149,6 +161,15 @@ fn valid_file(name: &str, ext: &str) -> bool {
     name.ends_with(ext) && name.len() <= 60 && !name.contains(['/', '\\', ':']) && !name.starts_with('.')
 }
 
+/// Any other file of a plugin: a plain name, no folders.
+fn valid_extra(name: &str) -> bool {
+    name.len() <= 60
+        && name.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
+        && name.ends_with(|c: char| c.is_ascii_alphanumeric())
+        && name.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c))
+        && !name.eq_ignore_ascii_case("manifest.json")
+}
+
 fn problems(manifest: &Manifest) -> Vec<String> {
     let mut issues = Vec::new();
     if !valid_id(&manifest.id) {
@@ -167,6 +188,17 @@ fn problems(manifest: &Manifest) -> Vec<String> {
     }
     if manifest.main.as_deref().is_some_and(|m| !valid_file(m, ".js")) || manifest.card.as_deref().is_some_and(|c| !valid_file(c, ".html")) {
         issues.push("main must be a .js file and card a .html file in the plugin folder.".into());
+    }
+    if manifest.files.len() > MAX_FILES || !manifest.files.iter().all(|f| valid_extra(f)) {
+        issues.push(format!("files must be up to {MAX_FILES} plain names (letters, digits, dots, dashes), without folders."));
+    }
+    if !manifest.run.is_empty() {
+        if manifest.run.len() > 20 || manifest.run.iter().any(|part| part.trim().is_empty() || part.len() > 500 || part.contains(char::is_control)) {
+            issues.push("run must be a command as a list, such as [\"python\", \"app.py\"].".into());
+        }
+        if manifest.card.is_none() {
+            issues.push("A plugin with run needs a card to show.".into());
+        }
     }
     if [&manifest.icon, &manifest.photo].into_iter().flatten().any(|art| !art.starts_with("data:image/")) {
         issues.push("icon and photo must be data:image/... URIs.".into());
@@ -216,6 +248,9 @@ pub fn list(data_dir: &Path) -> Vec<PluginInfo> {
                             permissions: Vec::new(),
                             main: None,
                             card: None,
+                            run: Vec::new(),
+                            background: false,
+                            files: Vec::new(),
                             native_card: None,
                             stage: None,
                             icon: None,
@@ -304,7 +339,7 @@ pub fn package(data_dir: &Path, id: &str) -> Result<(Manifest, BTreeMap<String, 
         required_files(&plugin.manifest)
             .map(|file| {
                 let body = std::fs::read_to_string(plugins_dir(data_dir).join(id).join(file)).map_err(|e| format!("{file}: {e}"))?;
-                Ok((file.to_owned(), body))
+                Ok((file.to_owned(), body.trim_start_matches(BOM).to_owned()))
             })
             .collect::<Result<_, String>>()?
     };
@@ -331,12 +366,14 @@ pub fn save_from_agent(data_dir: &Path, manifest: &Manifest, files: &BTreeMap<St
     let was_off = old.as_ref().is_some_and(|p| !p.enabled);
     let stays_on = !was_off
         && load_state(data_dir).agent_made.iter().any(|made| made == id)
-        && old.is_some_and(|p| manifest.permissions.iter().all(|new| p.manifest.permissions.contains(new)));
+        && old.is_some_and(|p| {
+            manifest.permissions.iter().all(|new| p.manifest.permissions.contains(new)) && (manifest.run.is_empty() || !p.manifest.run.is_empty())
+        });
     // Off before the new code lands, so the app never runs it unreviewed.
     if !stays_on {
         set_enabled(data_dir, id, false)?;
     }
-    if let Err(error) = install_files(data_dir, manifest, files, false) {
+    if let Err(error) = write_files(data_dir, manifest, files, false) {
         if !stays_on && !was_off {
             set_enabled(data_dir, id, true)?;
         }
@@ -347,6 +384,16 @@ pub fn save_from_agent(data_dir: &Path, manifest: &Manifest, files: &BTreeMap<St
     state.agent_made.push(id.to_owned());
     save_state(data_dir, &state)?;
     find(list(data_dir)).ok_or("The plugin wasn't saved.".into())
+}
+
+/// Where a plugin's program keeps its own files; it survives updates.
+pub fn program_data(data_dir: &Path, id: &str) -> PathBuf {
+    data_dir.join("plugin-data").join(id)
+}
+
+/// The full path of one of an installed plugin's files.
+pub fn file_path(data_dir: &Path, id: &str, file: &str) -> PathBuf {
+    plugins_dir(data_dir).join(id).join(file)
 }
 
 /// When the plugins folder last changed: another process (`Swoop.exe --mcp`) adds plugins too.
@@ -445,15 +492,35 @@ pub fn validate_install(manifest: &Manifest) -> Result<(), String> {
     Ok(())
 }
 
-fn required_files(manifest: &Manifest) -> impl Iterator<Item = &str> {
+pub fn required_files(manifest: &Manifest) -> impl Iterator<Item = &str> {
     manifest
         .main
         .as_deref()
         .into_iter()
         .chain(manifest.card.as_deref())
+        .chain(manifest.files.iter().map(String::as_str))
 }
 
-pub fn install_files(
+/// Windows PowerShell reads a script as UTF-8 only when it starts with this.
+const BOM: char = '\u{feff}';
+
+/// Installs a plugin the user chose (a folder or the Store). One that runs its own program
+/// starts switched off, updates included: turning it on is the user's approval.
+pub fn install_files(data_dir: &Path, manifest: &Manifest, files: &BTreeMap<String, String>, from_store: bool) -> Result<Vec<PluginInfo>, String> {
+    let id = manifest.id.as_str();
+    let switch_off = !manifest.run.is_empty() && !load_state(data_dir).disabled.iter().any(|d| d == id);
+    if switch_off {
+        validate_install(manifest)?;
+        set_enabled(data_dir, id, false)?;
+    }
+    let result = write_files(data_dir, manifest, files, from_store);
+    if result.is_err() && switch_off {
+        set_enabled(data_dir, id, true)?;
+    }
+    result
+}
+
+fn write_files(
     data_dir: &Path,
     manifest: &Manifest,
     files: &BTreeMap<String, String>,
@@ -461,8 +528,11 @@ pub fn install_files(
 ) -> Result<Vec<PluginInfo>, String> {
     let _lock = MUTATION.lock().map_err(|e| e.to_string())?;
     validate_install(manifest)?;
-    if required_files(manifest).count() != files.len() {
-        return Err("The package has an unexpected set of files.".into());
+    if let Some(extra) = files.keys().find(|name| !required_files(manifest).any(|file| file == *name)) {
+        return Err(format!("{extra} isn't in the manifest: name it as main, card or in files."));
+    }
+    if files.values().map(String::len).sum::<usize>() > MAX_TOTAL_BYTES {
+        return Err("The plugin is larger than 4 MB.".into());
     }
     for file in required_files(manifest) {
         let body = files.get(file).ok_or_else(|| format!("{file} is missing."))?;
@@ -507,7 +577,8 @@ pub fn install_files(
     let result = (|| -> Result<(), String> {
         std::fs::write(staging.join("manifest.json"), &text).map_err(|e| e.to_string())?;
         for (file, body) in files {
-            std::fs::write(staging.join(file), body).map_err(|e| e.to_string())?;
+            let bom = if file.to_ascii_lowercase().ends_with(".ps1") && !body.is_ascii() && !body.starts_with(BOM) { "\u{feff}" } else { "" };
+            std::fs::write(staging.join(file), format!("{bom}{body}")).map_err(|e| e.to_string())?;
         }
         if target.exists() {
             std::fs::rename(&target, &backup).map_err(|e| e.to_string())?;
@@ -549,6 +620,7 @@ pub fn uninstall(data_dir: &Path, id: &str) -> Result<Vec<PluginInfo>, String> {
         return Err("Built-in plugins can be turned off but not removed.".into());
     }
     std::fs::remove_dir_all(plugins_dir(data_dir).join(id)).map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_dir_all(program_data(data_dir, id));
     let mut state = load_state(data_dir);
     state.disabled.retain(|d| d != id);
     state.config.remove(id);
@@ -591,6 +663,40 @@ mod tests {
         let linked = Manifest { icon: Some("https://example.com/a.png".into()), ..make("mine", "") };
         assert!(save_from_agent(&data, &linked, &files("4")).unwrap_err().contains("data:image"));
         assert!(list(&data).iter().any(|p| p.manifest.id == "unit-converter" && p.enabled));
+    }
+
+    #[test]
+    fn a_plugin_with_a_program_always_waits_for_the_user() {
+        let data = temp("program");
+        let make = |run: &str, files: &str| -> Manifest {
+            serde_json::from_str(&format!(
+                r#"{{"id":"cpu","name":"X","version":"1.0.0","apiVersion":1,"card":"card.html","description":"X.","icon":"data:image/svg+xml,x","run":{run},"files":{files}}}"#
+            ))
+            .unwrap()
+        };
+        let with = make(r#"["powershell","app.ps1"]"#, r#"["app.ps1"]"#);
+        let files = BTreeMap::from([("card.html".to_string(), "<p>1</p>".to_string()), ("app.ps1".to_string(), "'21°'".to_string())]);
+        let on = || list(&data).iter().any(|p| p.manifest.id == "cpu" && p.enabled);
+
+        install_files(&data, &with, &files, false).unwrap();
+        assert!(!on(), "from a folder or the Store it starts off");
+        set_enabled(&data, "cpu", true).unwrap();
+        install_files(&data, &with, &files, false).unwrap();
+        assert!(!on(), "an update asks again");
+        assert_eq!(package(&data, "cpu").unwrap().1["app.ps1"], "'21°'");
+
+        let without = make("[]", "[]");
+        let card = BTreeMap::from([("card.html".to_string(), "<p>1</p>".to_string())]);
+        save_from_agent(&data, &without, &card).unwrap();
+        set_enabled(&data, "cpu", true).unwrap();
+        assert!(!save_from_agent(&data, &with, &files).unwrap().enabled, "gaining a program asks");
+        set_enabled(&data, "cpu", true).unwrap();
+        assert!(save_from_agent(&data, &with, &files).unwrap().enabled, "its own agent's update stays on");
+
+        for bad in [r#"["../app.ps1"]"#, r#"["manifest.json"]"#, r#"["a/b.py"]"#, r#"[".hidden"]"#] {
+            assert!(!problems(&make("[]", bad)).is_empty(), "{bad}");
+        }
+        assert!(install_files(&data, &without, &files, false).unwrap_err().contains("app.ps1"));
     }
 
     #[test]

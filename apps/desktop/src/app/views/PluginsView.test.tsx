@@ -62,6 +62,20 @@ describe("Plugins page", () => {
     expect([...container.querySelectorAll(".plugin-card")].map((card) => card.getAttribute("aria-label"))).toEqual(["Google Search"]);
   });
 
+  it("asks before turning on a plugin that runs its own program", async () => {
+    const games = { ...plugin("games", "Games", false, { main: null, card: "card.html", run: ["powershell", "app.ps1"] }), enabled: false };
+    vi.spyOn(api, "pluginsList").mockResolvedValue([games]);
+    const enable = vi.spyOn(api, "pluginSetEnabled").mockResolvedValue([{ ...games, enabled: true }]);
+    container = document.createElement("div");
+    root = createRoot(container);
+    await act(async () => root.render(<PluginsView />));
+    expect(container.textContent).toContain("full access to your PC");
+    await act(async () => container.querySelector<HTMLElement>('[role="switch"]')!.click());
+    expect(enable).not.toHaveBeenCalled();
+    await act(async () => container.querySelector<HTMLButtonElement>(".confirm-bar .btn-primary")!.click());
+    expect(enable).toHaveBeenCalledExactlyOnceWith("games", true);
+  });
+
   it("keeps Donna's own settings (name, shortcut, voice) inside her plugin card", async () => {
     vi.spyOn(api, "pluginsList").mockResolvedValue([plugin("donna", "Donna", true, { main: null, nativeCard: "proton", stage: "beta" })]);
     vi.spyOn(api, "ttsStatus").mockResolvedValue({ configured: false, region: null });

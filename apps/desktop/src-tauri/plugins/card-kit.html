@@ -51,6 +51,8 @@
   (() => {
     const waiting = new Map();
     let seq = 0;
+    let shown;
+    let onShow;
     const tell = (op, args) => parent.postMessage({ swoop: 0, op, args }, "*");
     const ask = (op, args) => new Promise((resolve, reject) => {
       waiting.set(++seq, { resolve, reject });
@@ -65,6 +67,10 @@
     addEventListener("message", (event) => {
       if (event.source !== parent) return;
       if (event.data.look) return look(event.data.look);
+      if ("show" in event.data) {
+        shown = event.data.show;
+        return onShow?.(shown);
+      }
       const entry = waiting.get(event.data.swoop);
       waiting.delete(event.data.swoop);
       if (event.data.error !== undefined) entry?.reject(new Error(event.data.error));
@@ -72,6 +78,8 @@
     });
     window.swoop = Object.freeze({
       call: (name, args) => ask("call", { name, args }),
+      // What the plugin's program shows, starting with the latest.
+      onShow: (fn) => { onShow = fn; if (shown !== undefined) fn(shown); },
       storage: Object.freeze({ get: (key) => ask("storage.get", { key }), set: (key, value) => ask("storage.set", { key, value }) }),
       open: (url) => ask("open", { url }),
       copy: (text) => ask("copy", { text }),

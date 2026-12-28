@@ -47,6 +47,7 @@ export default function PluginsView() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
+  const [approving, setApproving] = useState<string | null>(null);
   const [settingsFor, setSettingsFor] = useState<string | null>(null);
   const onIslandSaved = useCallback((ok: boolean) => setError(ok ? null : "Couldn't save that change."), []);
   const { island, saveIsland } = useIslandSettings(onIslandSaved);
@@ -134,13 +135,19 @@ export default function PluginsView() {
                   checked={enabled}
                   label={`Turn ${manifest.name} on`}
                   disabled={!plugin.runnable && !enabled}
-                  onChange={(next) =>
-                    manifest.nativeCard ? setNative(manifest.nativeCard, next) : void run(() => api.pluginSetEnabled(manifest.id, next))
-                  }
+                  onChange={(next) => {
+                    if (manifest.nativeCard) setNative(manifest.nativeCard, next);
+                    else if (next && manifest.run?.length) setApproving(manifest.id);
+                    else void run(() => api.pluginSetEnabled(manifest.id, next));
+                  }}
                 />
               </div>
               {manifest.description ? <p className="plugin-desc">{manifest.description}</p> : null}
-              {!plugin.builtin && manifest.permissions.length ? <p className="plugin-desc">{canDo(manifest.permissions)}</p> : null}
+              {manifest.run?.length ? (
+                <p className="plugin-desc">
+                  Runs its own program with full access to your PC{manifest.background ? ", even while the island is closed" : ""}.
+                </p>
+              ) : !plugin.builtin && manifest.permissions.length ? <p className="plugin-desc">{canDo(manifest.permissions)}</p> : null}
               {plugin.issues.length ? (
                 <ul className="plugin-issues" role="alert">
                   {plugin.issues.map((issue) => (
@@ -151,6 +158,26 @@ export default function PluginsView() {
               {settingsOpen && nativeSettings ? nativeSettings() : null}
               {settingsOpen && !nativeSettings ? (
                 <ConfigRow plugin={plugin} onSave={(values) => void run(() => api.pluginSetConfig(manifest.id, values), "Saved.")} />
+              ) : null}
+              {approving === manifest.id && !enabled ? (
+                <div className="confirm-bar" role="group" aria-label="Confirm full access">
+                  <p className="confirm-text">Give {manifest.name} full access to your PC? Only if you trust who made it.</p>
+                  <div className="confirm-actions">
+                    <button type="button" className="btn btn-ghost" autoFocus onClick={() => setApproving(null)}>
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => {
+                        setApproving(null);
+                        void run(() => api.pluginSetEnabled(manifest.id, true));
+                      }}
+                    >
+                      Turn on
+                    </button>
+                  </div>
+                </div>
               ) : null}
               {removing === manifest.id ? (
                 <div className="confirm-bar" role="group" aria-label="Confirm removal">

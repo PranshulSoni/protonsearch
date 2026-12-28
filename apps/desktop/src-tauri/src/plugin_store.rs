@@ -61,6 +61,9 @@ impl Release {
         if self.manifest.version != version {
             return Err("Store versions must use major.minor.patch.".into());
         }
+        if !self.manifest.run.is_empty() {
+            return Err("Plugins with their own program can't come from the Store yet.".into());
+        }
         let id = &self.manifest.id;
         Ok(format!("{STORE_BASE}/packages/{id}-{version}.psplugin.json"))
     }

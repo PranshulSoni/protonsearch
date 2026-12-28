@@ -93,11 +93,14 @@ export default function IslandView() {
   const settings = bootstrap.settings?.launcher?.island ?? null;
   // Every enabled plugin with a card gets its own island card after the built-in ones.
   const [cardPlugins, setCardPlugins] = useState<PluginInfo[]>([]);
+  // Part of each card's key: a changed plugin gets a fresh card.
+  const pluginLoads = useRef(0);
   useEffect(() => {
     const load = () =>
       api.pluginsList().then(
         (list) => {
           const withCards = list.filter((p) => p.enabled && p.runnable && p.manifest.card);
+          pluginLoads.current += 1;
           pluginCardNames.clear();
           withCards.forEach((p) => pluginCardNames.set("plugin:" + p.manifest.id, p.manifest.name));
           setCardPlugins(withCards);
@@ -839,7 +842,7 @@ export default function IslandView() {
         );
       default:
         if (cardId.startsWith("plugin:")) {
-          return <MemoPluginCard plugin={cardPlugins.find((p) => "plugin:" + p.manifest.id === cardId)} />;
+          return <MemoPluginCard key={`${cardId}:${pluginLoads.current}`} plugin={cardPlugins.find((p) => "plugin:" + p.manifest.id === cardId)} />;
         }
         return (
           <UnsupportedCard

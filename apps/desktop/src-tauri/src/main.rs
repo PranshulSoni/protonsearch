@@ -9,6 +9,7 @@
 mod mcp;
 mod updater;
 mod plugin_net;
+mod plugin_program;
 mod plugin_rules;
 mod plugin_store;
 mod plugins;
@@ -146,6 +147,8 @@ struct AppState {
     agent_tasks: Arc<ps_agent::AgentTaskService>,
     /// Native Windows real-time computer-use harness (OpenSky built-in plugin).
     opensky: Arc<ps_opensky::OpenSkyService>,
+    /// Programs that plugins run (plugin_program.rs).
+    programs: Arc<plugin_program::Programs>,
 }
 
 /// How much to shrink the UI so it fits a small screen: 1.0 on a work area of at least
@@ -1945,6 +1948,10 @@ fn plugin_card_response(app: &AppHandle, path: &str) -> tauri::http::Response<Ve
 fn plugins_changed(app: &AppHandle, result: Result<Vec<plugins::PluginInfo>, String>) -> Result<Vec<plugins::PluginInfo>, String> {
     if result.is_ok() {
         let _ = app.emit("plugins:changed", ());
+        if let Some(state) = app.try_state::<AppState>() {
+            let programs = state.programs.clone();
+            std::thread::spawn(move || programs.sync());
+        }
     }
     result
 }
@@ -1982,6 +1989,20 @@ fn plugin_create(
     plugins_changed(&app, result)
 }
 
+/// A plugin's card opened: starts its program and returns what it last showed.
+#[tauri::command]
+async fn plugin_program_open(state: tauri::State<'_, AppState>, id: String, restart: bool) -> Result<Option<serde_json::Value>, String> {
+    let programs = state.programs.clone();
+    run_blocking(move || if restart { programs.restart(&id) } else { programs.open(&id) }).await?
+}
+
+/// `swoop.call` for a plugin with its own program.
+#[tauri::command]
+async fn plugin_program_call(state: tauri::State<'_, AppState>, id: String, name: String, args: serde_json::Value) -> Result<serde_json::Value, String> {
+    let programs = state.programs.clone();
+    run_blocking(move || programs.call(&id, &name, args)).await?
+}
+
 /// `swoop.fetch` for a running plugin; its permissions are checked in plugin_net.
 #[tauri::command]
 async fn plugin_fetch(state: tauri::State<'_, AppState>, id: String, request: plugin_net::Request) -> Result<plugin_net::Response, String> {
@@ -2014,8 +2035,9 @@ async fn plugin_store_install(
     plugins_changed(&app, result)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn plugin_uninstall(app: AppHandle, state: tauri::State<'_, AppState>, id: String) -> Result<Vec<plugins::PluginInfo>, String> {
+    state.programs.stop(&id);
     plugins_changed(&app, plugins::uninstall(&state.data_dir, &id))
 }
 
@@ -2738,7 +2760,15 @@ dispatch_window_action(app, show_primary_launcher);
             for leftover in ["usage.json", "google-calendar.json"] {
                 let _ = std::fs::remove_file(data_dir.join(leftover));
             }
+            let program_app = app.handle().clone();
+            let programs = plugin_program::Programs::new(
+                data_dir.clone(),
+                Box::new(move |id, event, data| {
+                    let _ = program_app.emit("plugin:program", serde_json::json!({ "id": id, "event": event, "data": data }));
+                }),
+            );
             app.manage(AppState {
+                programs,
                 engine: engine.clone(),
                 data_dir,
                 pi_agent: Mutex::new(Vec::new()),
@@ -2780,14 +2810,20 @@ dispatch_window_action(app, show_primary_launcher);
             // Plugins created through `Swoop.exe --mcp` load without a restart.
             let plugin_app = app.handle().clone();
             std::thread::spawn(move || {
-                let data_dir = plugin_app.state::<AppState>().data_dir.clone();
+                let (data_dir, programs) = {
+                    let state = plugin_app.state::<AppState>();
+                    (state.data_dir.clone(), state.programs.clone())
+                };
                 let mut seen = plugins::folder_stamp(&data_dir);
+                programs.sync();
                 loop {
                     std::thread::sleep(std::time::Duration::from_secs(2));
+                    programs.sweep(plugin_app.get_webview_window("island").is_some_and(|win| win.is_visible().unwrap_or(false)));
                     let now = plugins::folder_stamp(&data_dir);
                     if now != seen {
                         seen = now;
                         let _ = plugin_app.emit("plugins:changed", ());
+                        programs.sync();
                     }
                 }
             });
@@ -2852,6 +2888,8 @@ dispatch_window_action(app, show_primary_launcher);
             plugin_uninstall,
             plugin_create,
             plugin_fetch,
+            plugin_program_open,
+            plugin_program_call,
             plugin_mcp_command,
             index_command,
             set_launcher_geometry,
@@ -2938,6 +2976,7 @@ dispatch_window_action(app, show_primary_launcher);
         .run(|app_handle, event| {
             if matches!(event, tauri::RunEvent::Exit) {
                 if let Some(state) = app_handle.try_state::<AppState>() {
+                    state.programs.close();
                     state.opensky.stop();
                     state.opensky.clear_overlay();
                     if let Ok(mut slot) = state.pi_agent.lock() {

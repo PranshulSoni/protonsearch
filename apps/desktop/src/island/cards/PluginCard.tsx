@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import kit from "../../../src-tauri/plugins/card-kit.html?raw";
 import { PluginLogo } from "../../app/views/pluginLook";
+import { onPai } from "../../app/paiActions";
 import { api, isTauriRuntime } from "../../bridge/api";
 import type { PluginInfo } from "../../bridge/types";
 import { pluginHost } from "../../lib/plugins";
@@ -47,6 +48,41 @@ export function PluginCard({ plugin }: { plugin: PluginInfo | undefined }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const id = plugin?.manifest.id;
   const file = plugin?.manifest.card;
+  const runs = Boolean(plugin?.manifest.run?.length);
+  const [stopped, setStopped] = useState<string | null>(null);
+  const shows = useRef(0);
+
+  // The plugin's own program runs while its card is on screen; what it shows goes to the card.
+  const openProgram = useCallback(
+    async (restart = false) => {
+      if (!id || !runs) return;
+      const seen = shows.current;
+      try {
+        const show = await api.pluginProgramOpen(id, restart);
+        setStopped(null);
+        // Anything it showed meanwhile is newer.
+        if (show != null && seen === shows.current) frameRef.current?.contentWindow?.postMessage({ show }, "*");
+      } catch (reason) {
+        setStopped(reason instanceof Error ? reason.message : String(reason));
+      }
+    },
+    [id, runs],
+  );
+  useEffect(() => {
+    if (!runs) return;
+    const offProgram = onPai<{ id: string; event: string; data: unknown }>("plugin:program", ({ id: from, event, data }) => {
+      if (from !== id) return;
+      if (event === "stopped") return setStopped(String(data));
+      shows.current += 1;
+      frameRef.current?.contentWindow?.postMessage({ show: data }, "*");
+    });
+    // It stops a while after the island closes, and this card stays mounted.
+    const offShown = onPai("island:shown", () => void openProgram());
+    return () => {
+      offProgram();
+      offShown();
+    };
+  }, [id, runs, openProgram]);
 
   // The browser preview has no pscard:// scheme: show the same page inline instead.
   useEffect(() => {
@@ -98,13 +134,21 @@ export function PluginCard({ plugin }: { plugin: PluginInfo | undefined }) {
         </span>
         <h2 className="truncate text-[15px] font-semibold text-fg">{plugin.manifest.name}</h2>
       </header>
-      {look ? (
+      {stopped !== null ? (
+        <div className="flex flex-col items-center gap-3 pb-2">
+          <CardEmpty title="This plugin stopped" hint={stopped} />
+          <button type="button" className="rounded-lg bg-raised px-3 py-1.5 text-[13px] text-fg hover:bg-hover" onClick={() => void openProgram(true)}>
+            Try again
+          </button>
+        </div>
+      ) : look ? (
         <iframe
           ref={frameRef}
           title={plugin.manifest.name}
           sandbox="allow-scripts"
           name={JSON.stringify(look)}
           height={height}
+          onLoad={() => void openProgram()}
           style={{ colorScheme: look.theme }}
           className="w-full flex-none border-0 bg-transparent"
           {...(isTauriRuntime() ? { src: `http://pscard.localhost/${id}/${file}` } : { srcDoc: srcdoc ?? "" })}

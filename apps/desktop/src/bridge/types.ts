@@ -334,6 +334,9 @@ export interface PluginManifest {
   permissions: string[];
   main?: string | null;
   card?: string | null;
+  /** The plugin's own program (see src-tauri/src/plugin_program.rs). */
+  run?: string[];
+  background?: boolean;
   /** Built-in island card this plugin is (calendar, notes, weather). */
   nativeCard?: string | null;
   /** "release" or "beta", shown as a tag. */

@@ -276,7 +276,7 @@ export async function pluginHost(plugin: PluginInfo, op: string, args: Record<st
       return undefined;
     }
     case "call":
-      return callPlugin(id, String(args.name), args.args);
+      return plugin.manifest.run?.length ? api.pluginProgramCall(id, String(args.name), args.args) : callPlugin(id, String(args.name), args.args);
     case "open": {
       clicked();
       if (!/^https?:\/\//i.test(String(args.url))) throw new Error("Only http and https links can be opened.");

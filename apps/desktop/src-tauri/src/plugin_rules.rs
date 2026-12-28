@@ -26,8 +26,8 @@ const CARD: &[(&str, &str)] = &[
 
 /// (a call or object a card can't use, what to use instead)
 const CARD_CALLS: &[(&str, &str)] = &[
-    ("fetch(", "A card can't use the network. Fetch in main.js and get the result with swoop.call()."),
-    ("xmlhttprequest", "A card can't use the network. Fetch in main.js and get the result with swoop.call()."),
+    ("fetch(", "A card can't use the network. Fetch in main.js or the program and get the result with swoop.call()."),
+    ("xmlhttprequest", "A card can't use the network. Fetch in main.js or the program and get the result with swoop.call()."),
     ("websocket", "WebSockets aren't available. Poll from main.js with fetch."),
     ("localstorage", "localStorage isn't available. Use swoop.storage."),
     ("sessionstorage", "sessionStorage isn't available. Use swoop.storage."),
@@ -80,7 +80,7 @@ pub fn problems(manifest: &Manifest, files: &BTreeMap<String, String>) -> Vec<&'
     if small_text(&card) {
         found.push("Text must be at least 11px.");
     }
-    if card.contains("swoop.call") && !main.contains("swoop.oncall") {
+    if card.contains("swoop.call") && manifest.run.is_empty() && !main.contains("swoop.oncall") {
         found.push("The card uses swoop.call, so main.js must answer with swoop.onCall.");
     }
     found.extend(MAIN_CALLS.iter().filter(|(bad, _)| uses(&main, bad)).map(|(_, why)| *why));

@@ -607,6 +607,12 @@ export const mockBridge = {
   async pluginFetch(): Promise<import("./types").PluginResponse> {
     throw new Error("Plugins reach the internet only in the desktop app.");
   },
+  async pluginProgramOpen(): Promise<unknown> {
+    throw new Error("Plugins run programs only in the desktop app.");
+  },
+  async pluginProgramCall(): Promise<unknown> {
+    throw new Error("Plugins run programs only in the desktop app.");
+  },
   async pluginMcpCommand() {
     return 'claude mcp add --scope user swoop -- "Swoop.exe" --mcp';
   },
