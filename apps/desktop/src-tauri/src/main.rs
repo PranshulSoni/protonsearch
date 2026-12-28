@@ -618,16 +618,18 @@ fn window_icon() -> tauri::Result<tauri::image::Image<'static>> {
 }
 
 /// WebView2 switches for every window (WebView2 requires the same set on all of them).
-/// Memory: the WebView2 GPU process alone held 300-700 MB while the island was open
-/// (graphics device, shader caches and per-effect buffers), measured card by card.
-/// The island and main window are small and static, so drawing them on the CPU costs
-/// ~15 MB instead, keeps 120 fps card switches, transparency and the WebGL glass
-/// (software WebGL). Capping Chromium's GPU memory budget instead made no difference.
+/// Drawn by the GPU: on the CPU (--disable-gpu) it took ~200 MB less while open, but card
+/// switches used more than a whole core and dropped frames on a 2880 px, 120 Hz screen.
+/// GPU compositing with CPU raster (--disable-gpu-rasterization) was the slowest of the three.
 fn cdp_browser_args() -> Option<String> {
     // Tauri's defaults, which passing any switches replaces.
-    let mut args = String::from(
-        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-gpu --disable-gpu-compositing",
-    );
+    let mut args = String::from("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection");
+    // Debug builds only: compare rendering switches without a rebuild.
+    if cfg!(debug_assertions) {
+        if let Ok(other) = std::env::var("SWOOP_BROWSER_ARGS") {
+            args = other;
+        }
+    }
     // Debug builds only: a release binary must never expose a CDP socket.
     if cfg!(debug_assertions) {
         if let Some(port) = std::env::var("SWOOP_CDP_PORT")

@@ -7,6 +7,7 @@
 - New Agents, Media and Quick Settings cards. Quick Settings adds dark mode, microphone, stay awake, screenshot, project, lock, sleep and battery.
 - New Plugins page. Drag cards to reorder them there, or hold the island's dots and drag in the island.
 - Move the mouse to the top centre of the screen to open the island. It closes when the mouse leaves. Turn it off in Appearance.
+- Smoother: the graphics card draws the app, cards keep their layout while the island changes size, and quick swipes are no longer ignored.
 - Lighter: views load when opened, and the OCR runtime is downloaded with the first OCR pack instead of shipped in the app.
 
 ## 2.0.1

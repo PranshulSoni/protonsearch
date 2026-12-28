@@ -257,6 +257,10 @@ html[data-window="island"] #root {
   height: calc(100% - var(--island-dots-h));
   flex: 0 0 calc(100% - var(--island-dots-h));
   max-height: calc(100% - var(--island-dots-h));
+  /* Laid out once at the final width while the surface springs around it: reflowing on every
+     frame cost time, and a plugin card's frame (another process) held up each one. */
+  align-self: center;
+  width: calc(var(--island-w) - 2px);
 }
 
 .island-inner {
@@ -826,7 +830,7 @@ html[data-window="island"] #root {
 .island-surface--glass:not(.island-surface--light) {
   --ps-fg-2: rgba(255, 255, 255, 0.8);
   --ps-fg-3: rgba(255, 255, 255, 0.64);
-  --island-dot-idle: rgba(255, 255, 255, 0.42);
+  --island-dot-idle: #8e8e93;
 }
 
 /* The black island stays black under a light app theme: matched text needs the dark accent. */

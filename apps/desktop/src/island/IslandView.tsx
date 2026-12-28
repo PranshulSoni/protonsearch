@@ -89,8 +89,10 @@ const CARD_IN_S = 0.22;
 // Scroll delta that switches a card, and the silence that ends a scroll gesture.
 const WHEEL_STEP = 48;
 const WHEEL_GESTURE_GAP_MS = 160;
-/** After a swipe switches cards, its inertia is ignored this long. */
-const WHEEL_COOLDOWN_MS = 600;
+/** After a swipe switches cards, it can't switch again this soon. */
+const WHEEL_COOLDOWN_MS = 220;
+// Shortest time between two card switches; the last one asked for in between still happens.
+const SWITCH_GAP_MS = 120;
 
 function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -196,7 +198,7 @@ export default function IslandView() {
   const switchTimerRef = useRef<number | null>(null);
   const pendingSwitchRef = useRef<[IslandCardId, IslandVariant] | null>(null);
   const switchCardRef = useRef<(card: IslandCardId, nextVariant?: IslandVariant) => void>(() => undefined);
-  const wheelRef = useRef({ accum: 0, at: 0, spent: false, spentAt: 0, peak: 0, floor: 0 });
+  const wheelRef = useRef({ accum: 0, at: 0, spent: false, spentAt: 0, level: 0, peak: 0, floor: 0 });
   const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
   const typedAtRef = useRef(0);
   const hideRef = useRef<() => void>(() => undefined);
@@ -491,7 +493,7 @@ export default function IslandView() {
         return;
       }
       const now = Date.now();
-      if (now - lastSwitchRef.current < 350) {
+      if (now - lastSwitchRef.current < SWITCH_GAP_MS) {
         pendingSwitchRef.current = [card, nextVariant];
         if (switchTimerRef.current == null) {
           switchTimerRef.current = window.setTimeout(() => {
@@ -499,7 +501,7 @@ export default function IslandView() {
             const pending = pendingSwitchRef.current;
             pendingSwitchRef.current = null;
             if (pending) switchCardRef.current(...pending);
-          }, 350 - (now - lastSwitchRef.current));
+          }, SWITCH_GAP_MS - (now - lastSwitchRef.current));
         }
         return;
       }
@@ -697,29 +699,25 @@ export default function IslandView() {
       const delta = event.deltaX;
       const size = Math.abs(delta);
 
-      // One swipe = one card. Touchpad inertia keeps streaming (with short pauses)
-      // after a switch; nothing counts until it has been quiet past the cooldown.
-      if (wheel.spent && now - wheel.spentAt < WHEEL_COOLDOWN_MS) {
-        wheel.at = now;
-        return;
-      }
-      if (now - wheel.at > WHEEL_GESTURE_GAP_MS) {
-        // Silence ended the previous gesture.
+      // One swipe = one card. Touchpad inertia keeps streaming (with short pauses) after a
+      // switch, fading as it goes: only a clear rise out of that fade is a new swipe.
+      wheel.level += (size - wheel.level) * 0.5; // smoothed, so one odd event is not a rise
+      const paused = now - wheel.at > WHEEL_GESTURE_GAP_MS;
+      const settled = now - wheel.spentAt >= WHEEL_COOLDOWN_MS;
+      if (paused && !settled) wheel.floor = 0; // fingers lifted: the next push counts once settled
+      if (settled && (paused || (wheel.spent && size >= 24 && wheel.level > wheel.floor * 2.5))) {
         wheel.spent = false;
         wheel.accum = 0;
-      } else if (wheel.spent && size >= 24 && size > wheel.floor * 3) {
-        // Past the cooldown the tail is small, so a big jump is a new swipe on top of it.
-        wheel.spent = false;
-        wheel.accum = 0;
+        wheel.level = size;
       }
       wheel.at = now;
       if (wheel.spent) {
         // Track the decay since the last peak so a re-swipe stands out from it.
-        if (size > wheel.peak) {
-          wheel.peak = size;
-          wheel.floor = size;
+        if (wheel.level > wheel.peak) {
+          wheel.peak = wheel.level;
+          wheel.floor = wheel.level;
         } else {
-          wheel.floor = Math.min(wheel.floor, size);
+          wheel.floor = Math.min(wheel.floor, wheel.level);
         }
         return;
       }
@@ -729,8 +727,8 @@ export default function IslandView() {
       wheel.accum = 0;
       wheel.spent = true;
       wheel.spentAt = now;
-      wheel.peak = size;
-      wheel.floor = size;
+      wheel.peak = wheel.level;
+      wheel.floor = wheel.level;
       switchRelative(direction);
     },
     [switchRelative],

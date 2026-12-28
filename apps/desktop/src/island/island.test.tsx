@@ -373,7 +373,7 @@ describe("V9 island surface", () => {
 
     // Another swipe whose inertia is still streaming...
     await act(async () => {
-      // The tail outlasts the 600 ms cooldown, so the next swipe lands on top of it.
+      // The tail outlasts the cooldown, so the next swipe lands on top of it.
       await stream([30, 50, 40, ...inertia, ...Array(40).fill(1)]);
     });
     expect(active()).toBe("Go to Clipboard card");
@@ -383,6 +383,13 @@ describe("V9 island surface", () => {
       await new Promise((resolve) => setTimeout(resolve, 900));
     });
     expect(active()).toBe("Go to Agents card");
+
+    // Three quick swipes, each on top of the last one's inertia, move three cards.
+    const quick = [12, 34, 60, 52, 40, 32, 26, 20, 15, 11, 8, 6, 5, 4, 4, 3, 3, 3];
+    for (let swipe = 0; swipe < 3; swipe++) await act(async () => stream(quick));
+    await settle(400);
+    const dots = [...element.querySelectorAll(".island-dot-button")].map((dot) => dot.getAttribute("aria-label"));
+    expect(active()).toBe(dots[(dots.indexOf("Go to Agents card") + 3) % dots.length]);
   });
 
   it("keeps now-playing live only while the Media card is on screen", async () => {
