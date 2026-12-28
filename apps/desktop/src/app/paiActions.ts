@@ -1,15 +1,16 @@
-// P.AI app control. Pi answers end with `@pai {json}` lines (catalogue in
+// Swoop agent app control. Its answers end with `@pai {json}` lines (catalogue in
 // ps-agent's preamble); this module parses them and runs them. Island actions
 // (search, card, hide) are broadcast to the island window, which owns that state.
 
 import { api, isTauriRuntime } from "../bridge/api";
-import type { IndexCommand } from "../bridge/types";
+import type { CardEdit, IndexCommand } from "../bridge/types";
 import { upsertReminder } from "../lib/todoStore";
 import { addNoteNow } from "../lib/notesStore";
 import { buildAgentRunRequest, createAgentRunId } from "./agentRun";
 import { localIso } from "../island/cards/CalendarCard";
 import { addEvent } from "../lib/calendarStore";
 import { openWithPlugins } from "../lib/plugins";
+import { cardOf, setCardEnabled } from "./islandLogic";
 
 export interface PaiAction {
   do: string;
@@ -45,7 +46,11 @@ export function describePai(action: PaiAction): string {
     case "search":
       return (action.open ? "Open " : "Find ") + "“" + v("query") + "”";
     case "card":
-      return "Show " + (v("card") === "pai" ? "assistant" : v("card")) + " card";
+      return "Show " + v("card").replace(/^plugin:/, "") + " card";
+    case "cards":
+      return "Change which cards show";
+    case "edit_card":
+      return (action.reset === true ? "Reset " : "Edit ") + v("card") + " card";
     case "app":
       return "Open " + v("page") + " page";
     case "volume":
@@ -87,7 +92,7 @@ export function describePai(action: PaiAction): string {
     case "plugin":
       return "Plugin: " + v("command");
     case "create_plugin":
-      return "Add plugin: " + String((action.manifest as { name?: unknown } | undefined)?.name ?? v("folder").split(/[\\/]/).filter(Boolean).pop() ?? "");
+      return "Add " + String((action.manifest as { name?: unknown } | undefined)?.name ?? v("folder").split(/[\\/]/).filter(Boolean).pop() ?? "");
     default:
       return action.do;
   }
@@ -97,7 +102,7 @@ export const PAI_ISLAND_EVENT = "pai:island";
 export const PAI_NAVIGATE_EVENT = "pai:navigate";
 export const PAI_LAUNCHER_EVENT = "pai:launcher";
 
-/** App settings P.AI may change. A value must keep the stored type; enum values are checked by the engine. */
+/** App settings the agent may change. A value must keep the stored type; enum values are checked by the engine. */
 const SETTING_KEYS = [
   "theme", "density", "motion", "launchAtLogin", "webSearchEnabled", "webSearchEngine", "ocrEngine",
   "privacy.activityHistory", "privacy.clipboardHistory", "privacy.browserHistory", "privacy.gitIndexing",
@@ -128,7 +133,7 @@ async function broadcast(name: string, payload: unknown): Promise<void> {
   }
 }
 
-/** Listens to a P.AI broadcast; returns the unsubscribe function. */
+/** Listens to a Swoop broadcast; returns the unsubscribe function. */
 export function onPai<T>(name: string, handler: (payload: T) => void): () => void {
   if (isTauriRuntime()) {
     let off: (() => void) | null = null;
@@ -251,15 +256,35 @@ export async function runPaiAction(action: PaiAction): Promise<void> {
     case "setting":
       return changeSetting(String(action.key ?? ""), action.value);
     case "plugin": {
-      // A plugin command P.AI saw in "Results from the user's plugins" (pai permission only).
+      // A plugin command the agent saw in "Results from the user's plugins" (pai permission only).
       const id = String(action.command ?? "");
       if (id.startsWith("plugin-run:")) await openWithPlugins({ type: "run_workflow", id });
       return;
     }
-    case "create_plugin":
-      // Saved switched off; the Plugins page is where the user reviews it and turns it on.
-      await api.pluginCreate({ folder: action.folder, manifest: action.manifest, files: action.files });
-      return runPaiAction({ do: "app", page: "plugins" });
+    case "cards": {
+      const plugins = await api.pluginsList();
+      const find = (name: unknown) => plugins.find(({ manifest }) => manifest.id === name || manifest.nativeCard === name);
+      const list = (value: unknown) => (Array.isArray(value) ? value.map(find).filter((p) => p !== undefined) : []);
+      const { launcher } = await api.getSettings();
+      let { cards, order = [] } = launcher.island;
+      for (const on of [true, false]) {
+        for (const { manifest, enabled } of list(on ? action.show : action.hide)) {
+          if (manifest.nativeCard) cards = setCardEnabled(cards, manifest.nativeCard, on);
+          // Access to the PC or the internet is the user's to give, on the Plugins page.
+          else if (enabled !== on && !(on && (manifest.run?.length || manifest.permissions.length))) await api.pluginSetEnabled(manifest.id, on);
+        }
+      }
+      const first = list(action.order).map(({ manifest }) => cardOf(manifest)).filter((id) => id !== null);
+      const all = [...order, ...cards.map((card) => card.id as string)];
+      if (first.length) order = [...new Set([...first, ...all])];
+      await api.updateSettings({ launcher: { ...launcher, island: { ...launcher.island, cards, order } } });
+      return;
+    }
+    case "edit_card": {
+      const { card, name, accent, css, hide, reset } = action as Partial<CardEdit> & { card?: string; reset?: boolean };
+      await api.cardEdit(String(card), { name, accent, css, hide, reset });
+      return;
+    }
     case "launcher": {
       await api.showLauncher();
       const query = String(action.query ?? "").trim();
@@ -272,13 +297,14 @@ export async function runPaiAction(action: PaiAction): Promise<void> {
 }
 
 /**
- * An agent run reads files and web pages, which can hold injected instructions, so only
+ * Files and web pages can hold injected instructions, so once an agent has read any, only
  * these harmless actions run on their own; the rest wait for a click on their chip.
  */
-const AUTO_SAFE = ["search", "card", "hide", "app", "launcher", "note", "event", "todo", "reminder", "volume", "mute", "brightness", "media"];
+const AUTO_SAFE = ["edit_card", "cards", "search", "card", "hide", "app", "launcher", "note", "event", "todo", "reminder", "volume", "mute", "brightness", "media"];
 
-export function autoRunnable(actions: PaiAction[]): PaiAction[] {
-  return actions.filter((action) => AUTO_SAFE.includes(action.do));
+/** A new card (create_plugin) always waits for its own button (AgentChat's AddCard). */
+export function autoRunnable(actions: PaiAction[], readOutside = true): PaiAction[] {
+  return actions.filter((action) => action.do !== "create_plugin" && (!readOutside || AUTO_SAFE.includes(action.do)));
 }
 
 /** Runs actions in order; one failure does not stop the rest. */

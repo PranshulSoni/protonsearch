@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 /// Plugin API the app implements. A manifest asking for another version is incompatible.
 pub const API_VERSION: u32 = 1;
 /// "network": public internet. "local-network": this PC and its network.
-/// "pai": P.AI may use the plugin's results and run its commands.
+/// "pai": Swoop's agent may use the plugin's results and run its commands.
 const PERMISSIONS: &[&str] = &["network", "local-network", "clipboard", "pai"];
 const MAX_FILE_BYTES: u64 = 512 * 1024;
 const MAX_FILES: usize = 50;
@@ -66,6 +66,10 @@ pub struct Manifest {
     /// the island card's switch; it has no main or card file.
     #[serde(default)]
     pub native_card: Option<String>,
+    /// Built-in island card this plugin's card stands in for ("weather"): while the plugin is
+    /// on, it takes that card's place.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replaces: Option<String>,
     /// "release" or "beta", shown as a tag on the plugin's card.
     #[serde(default)]
     pub stage: Option<String>,
@@ -127,7 +131,7 @@ const BUILTIN: &[(&str, &[(&str, &str)])] = &[
     (include_str!("../plugins/calendar/manifest.json"), &[]),
     (include_str!("../plugins/notes/manifest.json"), &[]),
     (include_str!("../plugins/weather/manifest.json"), &[]),
-    (include_str!("../plugins/donna/manifest.json"), &[]),
+    (include_str!("../plugins/swoop/manifest.json"), &[]),
     (include_str!("../plugins/opensky/manifest.json"), &[]),
 ];
 
@@ -178,6 +182,111 @@ fn valid_extra(name: &str) -> bool {
         && !name.eq_ignore_ascii_case("manifest.json")
 }
 
+/// The island card id of a built-in card, from that id or its plugin's ("quick-settings").
+fn native_card(name: &str) -> Option<String> {
+    BUILTIN
+        .iter()
+        .filter_map(|(text, _)| serde_json::from_str::<Manifest>(text).ok())
+        .find(|m| m.native_card.as_deref() == Some(name) || (m.id == name && m.native_card.is_some()))
+        .and_then(|m| m.native_card)
+}
+
+/// What the user or an agent changed about one of Swoop's own cards. Empty fields are as designed.
+#[derive(Serialize, Deserialize, Default, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CardEdit {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// "#rrggbb"
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub accent: String,
+    /// Styles that only apply inside the card.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub css: String,
+    /// Parts of the card (its data-part names) that aren't shown.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub hide: Vec<String>,
+}
+
+/// The fields to change; the others stay.
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CardPatch {
+    name: Option<String>,
+    accent: Option<String>,
+    css: Option<String>,
+    hide: Option<Vec<String>>,
+    /// Back to Swoop's design, before the other fields apply.
+    reset: bool,
+}
+
+/// In the plugins folder, so the running app notices a change made through `--mcp`.
+fn edits_file(data_dir: &Path) -> PathBuf {
+    plugins_dir(data_dir).join("card-edits.json")
+}
+
+pub fn card_edits(data_dir: &Path) -> BTreeMap<String, CardEdit> {
+    std::fs::read_to_string(edits_file(data_dir)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
+}
+
+/// Styles can't close the block that keeps them inside their card, or load anything.
+fn css_problem(css: &str) -> Option<&'static str> {
+    if css.len() > 20_000 {
+        return Some("css must be under 20,000 characters.");
+    }
+    let mut depth = 0i32;
+    for c in css.chars() {
+        depth += i32::from(c == '{') - i32::from(c == '}');
+        if depth < 0 {
+            break;
+        }
+    }
+    if depth != 0 {
+        return Some("css has a { or } without its pair.");
+    }
+    let lower = css.to_lowercase();
+    ["@import", "url(", "expression(", "</"].iter().any(|bad| lower.contains(bad)).then_some("css can't load files: no @import or url().")
+}
+
+pub fn edit_card(data_dir: &Path, card: &str, patch: CardPatch) -> Result<BTreeMap<String, CardEdit>, String> {
+    let _lock = MUTATION.lock().map_err(|e| e.to_string())?;
+    let card = native_card(card).ok_or(format!("Swoop has no card called \"{card}\"."))?;
+    let mut edits = card_edits(data_dir);
+    let mut edit = if patch.reset { CardEdit::default() } else { edits.remove(&card).unwrap_or_default() };
+    if let Some(name) = patch.name {
+        edit.name = name.trim().chars().filter(|c| !c.is_control()).take(24).collect();
+    }
+    if let Some(accent) = patch.accent {
+        let hex = accent.trim().to_lowercase();
+        if !hex.is_empty() && !(hex.len() == 7 && hex.starts_with('#') && hex[1..].chars().all(|c| c.is_ascii_hexdigit())) {
+            return Err("accent must be a colour like #ff6b7f.".into());
+        }
+        edit.accent = hex;
+    }
+    if let Some(css) = patch.css {
+        if let Some(problem) = css_problem(&css) {
+            return Err(problem.into());
+        }
+        edit.css = css.trim().to_owned();
+    }
+    if let Some(hide) = patch.hide {
+        if hide.len() > 30 || !hide.iter().all(|part| part.len() <= 30 && !part.is_empty() && part.chars().all(|c| c.is_ascii_lowercase() || c == '-')) {
+            return Err("hide must list parts of the card, such as [\"hours\"].".into());
+        }
+        edit.hide = hide;
+    }
+    if edit == CardEdit::default() {
+        edits.remove(&card);
+    } else {
+        edits.insert(card, edit);
+    }
+    std::fs::create_dir_all(plugins_dir(data_dir)).map_err(|e| e.to_string())?;
+    let part = plugins_dir(data_dir).join("card-edits.json.part");
+    std::fs::write(&part, serde_json::to_vec_pretty(&edits).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    std::fs::rename(part, edits_file(data_dir)).map_err(|e| e.to_string())?;
+    Ok(edits)
+}
+
 fn problems(manifest: &Manifest) -> Vec<String> {
     let mut issues = Vec::new();
     if !valid_id(&manifest.id) {
@@ -210,6 +319,11 @@ fn problems(manifest: &Manifest) -> Vec<String> {
     }
     if [&manifest.icon, &manifest.photo].into_iter().flatten().any(|art| !art.starts_with("data:image/")) {
         issues.push("icon and photo must be data:image/... URIs.".into());
+    }
+    if let Some(card) = &manifest.replaces {
+        if native_card(card).is_none_or(|id| id == "search") || manifest.card.is_none() {
+            issues.push("replaces must name one of Swoop's own cards (not search), and the plugin needs a card.".into());
+        }
     }
     if manifest.main.is_none() && manifest.card.is_none() && manifest.native_card.is_none() {
         issues.push("The plugin provides neither main nor card.".into());
@@ -260,6 +374,7 @@ pub fn list(data_dir: &Path) -> Vec<PluginInfo> {
                             background: false,
                             files: Vec::new(),
                             native_card: None,
+                            replaces: None,
                             stage: None,
                             icon: None,
                             photo: None,
@@ -731,11 +846,11 @@ mod tests {
         for id in ["google-search", "google-lens", "unit-converter"] {
             assert_eq!(on(id), Some(false), "{id}");
         }
-        let donna = all.iter().find(|p| p.manifest.id == "donna").expect("Donna is a built-in plugin");
-        assert_eq!((donna.manifest.stage.as_deref(), donna.manifest.native_card.as_deref()), (Some("beta"), Some("proton")));
+        let swoop = all.iter().find(|p| p.manifest.id == "swoop").expect("the Swoop agent is a built-in plugin");
+        assert_eq!((swoop.manifest.stage.as_deref(), swoop.manifest.native_card.as_deref()), (Some("release"), Some("proton")));
         let opensky = all.iter().find(|p| p.manifest.id == "opensky").expect("OpenSky is a built-in plugin");
         assert_eq!((opensky.manifest.stage.as_deref(), opensky.manifest.native_card.as_deref()), (Some("beta"), Some("opensky")));
-        assert!(all.iter().filter(|p| p.builtin && !matches!(p.manifest.id.as_str(), "donna" | "opensky")).all(|p| p.manifest.stage.as_deref() == Some("release")));
+        assert!(all.iter().filter(|p| p.builtin && p.manifest.id != "opensky").all(|p| p.manifest.stage.as_deref() == Some("release")));
         // An install that already has choices is never changed.
         set_enabled(&data, "google-search", true).unwrap();
         seed_fresh_install(&data);
@@ -807,6 +922,30 @@ mod tests {
         let all = uninstall(&data, "hello").unwrap();
         assert!(all.iter().all(|p| p.manifest.id != "hello"));
         assert!(!all.iter().find(|p| p.manifest.id == "needs-hello").unwrap().runnable);
+    }
+
+    #[test]
+    fn swoops_own_cards_can_be_edited_and_put_back() {
+        let data = temp("edits");
+        let patch = |json: &str| serde_json::from_str::<CardPatch>(json).unwrap();
+        let before = folder_stamp(&data);
+        edit_card(&data, "quick-settings", patch(r##"{"name":" Controls ","accent":"#FF0000"}"##)).unwrap();
+        let edits = edit_card(&data, "controls", patch(r#"{"css":".a { color: red }","hide":["output"]}"#)).unwrap();
+        assert_ne!(before, folder_stamp(&data), "the running app notices");
+        let edit = &edits["controls"];
+        assert_eq!((edit.name.as_str(), edit.accent.as_str(), edit.hide.len()), ("Controls", "#ff0000", 1));
+        assert_eq!(card_edits(&data), edits);
+        for bad in [r#"{"css":"} .b {"}"#, r#"{"css":".a {"}"#, r#"{"css":"@import 'x'"}"#, r#"{"accent":"red"}"#, r#"{"hide":["\"]"]}"#] {
+            assert!(edit_card(&data, "controls", patch(bad)).is_err(), "{bad}");
+        }
+        assert!(edit_card(&data, "unit-converter", patch("{}")).is_err());
+        assert!(edit_card(&data, "controls", patch(r#"{"reset":true}"#)).unwrap().is_empty());
+
+        let manifest = |replaces: &str| -> Manifest {
+            serde_json::from_str(&format!(r#"{{"id":"sky","name":"Sky","version":"1.0.0","apiVersion":1,"card":"card.html","replaces":"{replaces}"}}"#)).unwrap()
+        };
+        assert!(problems(&manifest("weather")).is_empty());
+        assert!(!problems(&manifest("search")).is_empty() && !problems(&manifest("nope")).is_empty());
     }
 
     #[test]

@@ -51,6 +51,9 @@ async function flush(times = 8) {
 
 async function renderApp() {
   const { default: App } = await import("../App");
+  // App loads each view on demand; have them ready.
+  await import("./OnboardingView");
+  await import("../app/DesktopApp");
   await act(async () => root.render(<App view="main" />));
   await flush(10);
 }
@@ -157,7 +160,7 @@ describe("onboarding smoke", () => {
     expect(container.querySelector(".onboard-excluded")?.textContent).toContain("Skip");
     await click(primary());
 
-    // Sources, then the pre-installed plugins (Donna is tagged Beta), then the shortcut.
+    // Sources, then the pre-installed plugins, then the shortcut.
     expect(title()).toBe("What else should search include?");
     await click(primary());
     expect(title()).toBe("Pre-installed plugins");
@@ -165,11 +168,10 @@ describe("onboarding smoke", () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
     });
     const pluginRows = () => [...container.querySelectorAll(".onboard-plugin")].map((row) => row.textContent ?? "");
-    expect(pluginRows().some((text) => text.startsWith("Donna") && text.includes("Beta"))).toBe(true);
     expect(pluginRows().some((text) => text.startsWith("OpenSky") && text.includes("Beta"))).toBe(true);
     expect(
       pluginRows()
-        .filter((text) => !text.startsWith("Donna") && !text.startsWith("OpenSky"))
+        .filter((text) => !text.startsWith("OpenSky"))
         .some((text) => text.includes("Beta")),
     ).toBe(false);
     await click(primary());

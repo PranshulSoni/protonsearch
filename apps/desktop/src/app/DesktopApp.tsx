@@ -78,7 +78,7 @@ export default function DesktopApp() {
     mainRef.current?.scrollTo?.(0, 0);
   };
 
-  // P.AI can open any page of the app.
+  // Swoop's agent can open any page of the app.
   useEffect(() => onPai<Page>(PAI_NAVIGATE_EVENT, navigate), []);
 
   const onNavKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {

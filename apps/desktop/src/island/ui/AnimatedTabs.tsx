@@ -20,6 +20,7 @@ export function AnimatedTabs<T extends string>({
   label,
   className,
   itemClassName,
+  part,
 }: {
   tabs: ReadonlyArray<AnimatedTab<T>>;
   value: T;
@@ -27,11 +28,13 @@ export function AnimatedTabs<T extends string>({
   label: string;
   className?: string;
   itemClassName?: string;
+  /** The card part this is (lib/cardEdits.ts). */
+  part?: string;
 }) {
   const pillId = useId();
   const reduce = useReducedMotion();
   return (
-    <div role="radiogroup" aria-label={label} className={cn("ps-tab-bar flex shrink-0", className)}>
+    <div role="radiogroup" data-part={part} aria-label={label} className={cn("ps-tab-bar flex shrink-0", className)}>
       {tabs.map((tab) => {
         const active = tab.id === value;
         return (

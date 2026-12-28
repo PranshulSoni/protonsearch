@@ -24,19 +24,30 @@ describe("create_plugin action", () => {
   const code = 'swoop.onSearch((q) => [{ title: `Hi "${q}"`, copy: "a\\nb" }]);\n';
   const plugin = { do: "create_plugin", manifest: { id: "hi", name: "Hi", main: "main.js" }, files: { "main.js": code } };
 
-  it("carries code through one line, waits for a click, then saves the plugin", async () => {
+  it("carries code through one line, and waits for a click", async () => {
     const { actions } = parsePai(`Done.\n@pai ${JSON.stringify(plugin)}`);
     expect(actions).toEqual([plugin]);
-    expect(describePai(actions[0])).toBe("Add plugin: Hi");
-    expect(autoRunnable(actions)).toEqual([]);
-    const create = vi.spyOn(api, "pluginCreate").mockResolvedValue([]);
-    await runPaiAction(actions[0]);
-    expect(create).toHaveBeenCalledWith({ manifest: plugin.manifest, files: plugin.files });
-    expect(describePai({ do: "create_plugin", folder: "C:\\work\\my-pc" })).toBe("Add plugin: my-pc");
+    expect(describePai(actions[0])).toBe("Add Hi");
+    expect(autoRunnable(actions, false)).toEqual([]);
+    expect(describePai({ do: "create_plugin", folder: "C:\\work\\my-pc" })).toBe("Add my-pc");
   });
 
   it("says so when the code arrives cut off", () => {
     expect(parsePai('Done.\n@pai {"do":"create_plugin","files":{"main.js":"swo…').speech).toContain("arrived broken");
+  });
+});
+
+describe("autoRunnable", () => {
+  it("runs everything after a plain request, and only harmless actions once files or pages were read", () => {
+    const actions = [{ do: "wifi", on: false }, { do: "edit_card", card: "media", accent: "#30d158" }];
+    expect(autoRunnable(actions, false)).toEqual(actions);
+    expect(autoRunnable(actions)).toEqual([actions[1]]);
+  });
+
+  it("sends only the changed fields of a card edit", async () => {
+    const edit = vi.spyOn(api, "cardEdit").mockResolvedValue({});
+    await runPaiAction({ do: "edit_card", card: "media", accent: "#30d158" });
+    expect(edit).toHaveBeenCalledWith("media", { accent: "#30d158" });
   });
 });
 

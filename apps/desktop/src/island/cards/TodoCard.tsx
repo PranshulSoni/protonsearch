@@ -1,4 +1,3 @@
-import { currentAssistantName } from "../islandDims";
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { CalendarClock, Check, ChevronLeft, Flag, Pin, Plus, Repeat as RepeatIcon, Trash2, X } from "lucide-react";
 import { useTodos, type TodoItem } from "../../lib/todoStore";
@@ -147,6 +146,7 @@ export function TodoCard({ onOpenMain: _onOpenMain }: { onOpenMain?: () => void 
       {error ? <CardError>{error}</CardError> : null}
 
       <AnimatedTabs
+        part="filters"
         tabs={FILTER_TABS}
         value={filter}
         onChange={(id) => {
@@ -156,7 +156,7 @@ export function TodoCard({ onOpenMain: _onOpenMain }: { onOpenMain?: () => void 
         label="Filter reminders"
       />
 
-      <form onSubmit={handleSubmit} className={cn(FIELD, "flex shrink-0 flex-col gap-1 p-1.5")}>
+      <form data-part="add" onSubmit={handleSubmit} className={cn(FIELD, "flex shrink-0 flex-col gap-1 p-1.5")}>
         <div className="flex items-center gap-1">
           <input
             ref={draftRef}
@@ -230,10 +230,10 @@ export function TodoCard({ onOpenMain: _onOpenMain }: { onOpenMain?: () => void 
       {visible.length === 0 ? (
         <CardEmpty
           title={todos.length === 0 ? "No reminders yet" : `Nothing in ${FILTER_TABS.find((tab) => tab.id === filter)?.label}`}
-          hint={todos.length === 0 ? `Type above, or ask ${currentAssistantName()} to remind you.` : "Switch tabs above or add a reminder."}
+          hint={todos.length === 0 ? "Type above, or ask Swoop to remind you." : "Switch tabs above or add a reminder."}
         />
       ) : (
-        <ScrollArea className="min-h-0 flex-1">
+        <ScrollArea data-part="list" className="min-h-0 flex-1">
           <div role="group" aria-label="Task list" tabIndex={0} onKeyDown={handleListKeyDown} className={cn(GROUP, "flex flex-col outline-none")}>
             {visible.map((todo, index) => {
               const due = formatDueBadge(todo.dueDate);

@@ -339,6 +339,8 @@ export interface PluginManifest {
   background?: boolean;
   /** Built-in island card this plugin is (calendar, notes, weather). */
   nativeCard?: IslandCardId | null;
+  /** Swoop's own card (its id or its plugin's) this plugin's card stands in for. */
+  replaces?: string | null;
   /** "release" or "beta", shown as a tag. */
   stage?: "release" | "beta" | null;
   /** Logo and 16:9 photo as data:image/... URIs. */
@@ -424,6 +426,8 @@ export interface IslandSettings {
   glass?: boolean;
   liquidGlassLevel?: number;
   hideOnFocusLoss: boolean;
+  /** Opens when the mouse rests against the screen edge above it. */
+  openOnHover?: boolean;
   skipDisabled: boolean;
   returnToSearch: boolean;
 }
@@ -512,6 +516,11 @@ export interface ControlsStatus {
   defaultAudioId: string | null;
   volumePercent: number | null;
   muted: boolean | null;
+  micMuted?: boolean | null;
+  darkMode?: boolean | null;
+  keepAwake?: boolean;
+  batteryPercent?: number | null;
+  charging?: boolean;
   brightnessCapability: ControlCapability;
   brightnessPercent: number | null;
   brightnessMonitors: BrightnessMonitorInfo[];
@@ -530,6 +539,16 @@ export interface ControlsStatus {
   toastCapability: ControlCapability;
   notificationUnread: number;
   notificationItems: AppNotification[];
+}
+
+/** Changes to one of Swoop's own cards (see src-tauri/src/plugins.rs). Missing means as designed. */
+export interface CardEdit {
+  name?: string;
+  /** "#rrggbb" */
+  accent?: string;
+  css?: string;
+  /** Parts that aren't shown (lib/cardEdits.ts lists them). */
+  hide?: string[];
 }
 
 export interface MonitorInfo {
@@ -579,13 +598,11 @@ export interface Settings {
   schemaVersion: number;
   userName?: string | null;
   hotkey: string;
-  /** Opens the voice assistant directly. */
+  /** Opens the Swoop agent, ready to type. */
   paiHotkey: string;
   /** Opens the island on a new blank note. */
   noteHotkey: string;
   cardHotkeys?: Record<string, string>;
-  /** The voice assistant's name (default Donna). */
-  assistantName: string;
   /** Check GitHub for a new stable version after start. */
   autoUpdateCheck: boolean;
   theme: ThemeMode;
@@ -608,7 +625,6 @@ export interface Settings {
 
 export interface SettingsPatch {
   userName?: string | null;
-  assistantName?: string;
   hotkey?: string;
   autoUpdateCheck?: boolean;
   theme?: ThemeMode;

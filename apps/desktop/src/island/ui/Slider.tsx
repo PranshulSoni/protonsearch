@@ -1,4 +1,41 @@
+import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+
+/** iOS-style tall slider: the whole block fills from the bottom; `children` sits on top of it. */
+export function TallSlider({
+  value,
+  onChange,
+  label,
+  disabled = false,
+  children,
+}: {
+  value: number;
+  onChange: (value: number) => void;
+  label: string;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      title={`${label} ${value}%`}
+      className={cn("relative h-full w-[72px] overflow-hidden rounded-[22px] bg-raised ring-hi has-[input:focus-visible]:ring-2", disabled && "opacity-50")}
+    >
+      <div className="absolute inset-0 bg-fg motion-safe:transition-transform motion-safe:duration-150" style={{ transform: `translateY(${100 - value}%)` }} />
+      <input
+        type="range"
+        aria-label={label}
+        min={0}
+        max={100}
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(Number(event.target.value))}
+        style={{ writingMode: "vertical-lr", direction: "rtl" }}
+        className="absolute inset-0 m-0 size-full cursor-pointer appearance-none bg-transparent opacity-0 disabled:cursor-default [&::-webkit-slider-thumb]:size-0 [&::-webkit-slider-thumb]:appearance-none"
+      />
+      <div className={cn("pointer-events-none absolute inset-x-0 bottom-2.5 grid place-items-center", value > 24 ? "text-surface" : "text-fg")}>{children}</div>
+    </div>
+  );
+}
 
 /**
  * Horizontal slider. A native range input does the keyboard, pointer and

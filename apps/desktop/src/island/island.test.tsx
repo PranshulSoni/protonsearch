@@ -96,8 +96,8 @@ describe("V9 island geometry", () => {
       [{ card: "clipboard", stageWidth: 520, compact: false }, { w: 500, h: 416 }],
       [{ card: "clipboard", stageWidth: 430, compact: false }, { w: 410, h: 416 }],
       [{ card: "clipboard", stageWidth: 335, compact: false }, { w: 315, h: 416 }],
-      [{ card: "agent", stageWidth: 1150, compact: false }, { w: 520, h: 460 }],
-      [{ card: "agent", stageWidth: 335, compact: false }, { w: 315, h: 460 }],
+      [{ card: "agent", stageWidth: 1150, compact: false }, { w: 520, h: 380 }],
+      [{ card: "agent", stageWidth: 335, compact: false }, { w: 315, h: 380 }],
       [{ card: "controls", stageWidth: 1150, compact: false }, { w: 515, h: 431 }],
       [{ card: "controls", stageWidth: 335, compact: false }, { w: 315, h: 431 }],
       [{ card: "media", stageWidth: 1150, compact: false }, { w: 490, h: 351 }],
@@ -576,18 +576,19 @@ geometry.mockRestore();
     expect(alert()?.textContent).toContain("Downloading");
   });
 
-  it("keeps Donna's shortcut silent while the Donna plugin is off", async () => {
+  it("keeps the Swoop shortcut silent while the Swoop plugin is off", async () => {
     const element = await renderIsland();
     await waitFor(() => element.querySelectorAll(".island-dot-button").length === 8);
     await act(async () => {
-      window.dispatchEvent(new CustomEvent("pai:island", { detail: { do: "card", card: "pai", mini: true } }));
+      window.dispatchEvent(new CustomEvent("pai:island", { detail: { do: "card", card: "proton", toggle: true } }));
       await new Promise((resolve) => setTimeout(resolve, 200));
     });
-    expect(element.querySelector('[aria-label="Talk to Donna"]')).toBeNull();
+    expect(element.querySelector('[aria-label="Message Swoop"]')).toBeNull();
   });
 
-  it("goes back to the assistant, listening again, when Escape closes the results it asked for", async () => {
-    // Donna is a plugin that starts off; this test turns her island card on.
+  it("goes back to the Swoop chat when Escape closes the results it asked for", async () => {
+    // The preview starts without the Swoop card and an agent; this test turns them on.
+    vi.spyOn(api, "agentStatus").mockResolvedValueOnce({ state: "running", runtime: "pi", model: null, detail: null });
     const base = await api.getSettings();
     const island = base.launcher.island;
     const settingsSpy = vi.spyOn(api, "getSettings").mockResolvedValue({
@@ -601,15 +602,15 @@ geometry.mockRestore();
         window.dispatchEvent(new CustomEvent("pai:island", { detail }));
         await new Promise((resolve) => setTimeout(resolve, 200));
       });
-    const talk = () => element.querySelector('[aria-label="Talk to Donna"]');
-    // The voice shortcut opens the pill.
-    await pai({ do: "card", card: "pai", mini: true });
+    const talk = () => element.querySelector('[aria-label="Message Swoop"]');
+    // The shortcut opens the chat.
+    await pai({ do: "card", card: "proton", toggle: true });
     await waitFor(() => talk() !== null);
     // "Search for my file called resume": the normal search card, with the query.
     await pai({ do: "search", query: "resume" });
     await waitFor(() => talk() === null);
     expect(element.querySelector<HTMLInputElement>("input")?.value).toBe("resume");
-    // Escape once: results close and the assistant is back, ready for the next request.
+    // Escape once: results close and the chat is back.
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
       await new Promise((resolve) => setTimeout(resolve, 300));

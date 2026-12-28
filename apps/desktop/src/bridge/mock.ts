@@ -6,6 +6,7 @@ import type {
   ActivityItem,
   ActivityQuery,
   AppInfo,
+  CardEdit,
   EngineStatus,
   IndexCommand,
   OnboardingInput,
@@ -25,13 +26,14 @@ const MOCK_SLOW_MS = params.get("slow") === "1" ? 1200 : 0;
 const MOCK_MONITORS = params.get("monitors") ?? "single";
 const USER = "C:\\Users\\Pranshul";
 
+let mockCardEdits: Record<string, CardEdit> = {};
+
 let settings: Settings = {
   schemaVersion: 1,
   userName: MOCK_ONBOARDING ? null : "Pranshul",
   hotkey: "Alt+Space",
   paiHotkey: "Alt+Shift+Space",
   noteHotkey: "Alt+Shift+N",
-  assistantName: "Donna",
   autoUpdateCheck: false,
   theme: (params.get("theme") as Settings["theme"]) ?? "system",
   density: "comfortable",
@@ -532,6 +534,11 @@ export const mockBridge = {
       defaultAudioId: "default",
       volumePercent: 62,
       muted: false,
+      micMuted: false,
+      darkMode: true,
+      keepAwake: false,
+      batteryPercent: 82,
+      charging: false,
       brightnessCapability: { supported: true, reason: null },
       brightnessPercent: 80,
       brightnessMonitors: [{ index: 0, name: "Built-in display", current: 80, minimum: 0, maximum: 100, method: "dxva2" }],
@@ -578,8 +585,16 @@ export const mockBridge = {
   async openSettings(): Promise<void> {},
   async openSettingsUri(): Promise<void> {},
   async setDarkMode(): Promise<void> {},
-  async ttsSpeak(): Promise<string> {
-    throw new Error("No natural voice in the browser preview.");
+  async setMicMuted(): Promise<void> {},
+  async setKeepAwake(): Promise<void> {},
+  async quickAction(): Promise<void> {},
+  async cardEdits() {
+    return mockCardEdits;
+  },
+  async cardEdit(card: string, { reset, ...patch }: Partial<CardEdit> & { reset?: boolean }) {
+    mockCardEdits = { ...mockCardEdits, [card]: { ...(reset ? {} : mockCardEdits[card]), ...patch } };
+    window.dispatchEvent(new CustomEvent("plugins:changed"));
+    return mockCardEdits;
   },
   async pluginsList() {
     return mockPlugins();
@@ -634,12 +649,6 @@ export const mockBridge = {
   },
   async updateInstall(_version: string): Promise<void> {
     throw new Error("Updating needs the desktop app.");
-  },
-  async ttsStatus() {
-    return { configured: false, region: null };
-  },
-  async ttsKeySave(region: string, key: string) {
-    return { configured: Boolean(key), region: key ? region : null };
   },
   async setResolution(): Promise<void> {},
   async mediaCommand(): Promise<void> {},

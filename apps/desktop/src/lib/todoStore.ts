@@ -48,14 +48,14 @@ export async function listTodos(): Promise<TodoItem[]> {
   return isTauriRuntime() ? invoke<TodoItem[]>("todos_list") : getStoredTodos();
 }
 
-/** Saves one reminder outside the hook (P.AI, alerts); open views refresh from the change event. */
+/** Saves one reminder outside the hook (Swoop's agent, alerts); open views refresh from the change event. */
 export async function saveTodoNow(item: TodoItem): Promise<void> {
   if (isTauriRuntime()) await invoke("todos_save", { item: payload(item) });
   else saveStoredTodos([...getStoredTodos().filter((todo) => todo.id !== item.id), item]);
 }
 
 /**
- * Adds a reminder, or updates the open one with the same title (so P.AI can add a
+ * Adds a reminder, or updates the open one with the same title (so Swoop's agent can add a
  * time it asked for afterwards). Fields left undefined keep their value.
  */
 export async function upsertReminder(fields: {

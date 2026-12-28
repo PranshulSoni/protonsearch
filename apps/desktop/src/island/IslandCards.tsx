@@ -41,7 +41,7 @@ export function SearchCard({
   onFocus: () => void;
   inputRef: React.RefObject<HTMLInputElement | null>;
   placeholder: string;
-  /** A result P.AI pointed at: selected, scrolled into view and briefly glowing. */
+  /** A result Swoop's agent pointed at: selected, scrolled into view and briefly glowing. */
   flashId?: string | null;
 }) {
   const [activeIndex, setActiveIndex] = useState(0);

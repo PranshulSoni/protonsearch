@@ -16,7 +16,6 @@ import { Icon, SegmentedControl, StateNotice, Switch } from "../app/ui";
 import { AppearanceControls } from "../app/views/AppearanceView";
 import { SourceSwitches } from "../app/views/SourceSwitches";
 import AgentsSection from "../app/views/AgentsSection";
-import { assistantName } from "../app/views/AssistantSettings";
 import { PluginLogo } from "../app/views/pluginLook";
 import { rootDisplayName, samePath } from "../app/roots";
 import {
@@ -136,7 +135,7 @@ function PluginChoices() {
   useEffect(() => {
     api.pluginsList().then((list) => setPlugins(list.filter(choice)), () => setPlugins([]));
   }, []);
-  // Island-card plugins (Notes, Weather, Calendar, Donna) are their island card's switch.
+  // Island-card plugins (Notes, Weather, Calendar, Swoop) are their island card's switch.
   const cards = settings.launcher.island.cards;
   const isOn = (plugin: PluginInfo) =>
     plugin.manifest.nativeCard ? cards.some((card) => card.id === plugin.manifest.nativeCard && card.enabled) : plugin.enabled;
@@ -462,7 +461,7 @@ export default function OnboardingView() {
           <div className="onboard-shortcut">
             <HotkeyCapture value={settings.hotkey} onCommit={applyHotkey} />
             <p className="onboard-note">
-              {displayHotkey(settings.paiHotkey)} talks to {assistantName(settings)} and {displayHotkey(settings.noteHotkey)} starts a quick note.
+              {displayHotkey(settings.paiHotkey)} opens the Swoop agent and {displayHotkey(settings.noteHotkey)} starts a quick note.
               Change them on their plugins' pages.
             </p>
           </div>

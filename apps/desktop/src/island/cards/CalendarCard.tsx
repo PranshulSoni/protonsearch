@@ -67,7 +67,7 @@ export function CalendarCard() {
 
   useEffect(() => {
     load();
-    // Donna or another window added or removed an entry.
+    // The Swoop agent or another window added or removed an entry.
     window.addEventListener(CALENDAR_CHANGED, load);
     window.addEventListener("storage", load);
     window.addEventListener("focus", load);
@@ -117,6 +117,7 @@ export function CalendarCard() {
     <div className={CARD}>
       <CardHeader
         logo="calendar"
+        ownTitle
         title={month.toLocaleDateString(undefined, { month: "long", year: "numeric" })}
         subtitle={busy.has(dayKey(today)) ? `${todays} ${todays === 1 ? "entry" : "entries"} today` : undefined}
         end={
@@ -134,7 +135,7 @@ export function CalendarCard() {
         }
       />
       <div className="grid min-h-0 grid-cols-[repeat(auto-fit,minmax(min(100%,230px),1fr))] gap-3 overflow-y-auto">
-        <div>
+        <div data-part="month">
           <div aria-hidden="true" className="grid grid-cols-7 pb-1 text-center text-[12px] font-semibold text-fg-3">
             {WEEKDAYS.map((name, index) => (
               <span key={index}>{name}</span>
@@ -178,7 +179,7 @@ export function CalendarCard() {
           </div>
         </div>
 
-        <section aria-label="Day's plan" className="flex h-[225px] min-w-0 flex-col rounded-[20px] bg-raised p-1.5">
+        <section data-part="plan" aria-label="Day's plan" className="flex h-[225px] min-w-0 flex-col rounded-[20px] bg-raised p-1.5">
           <h3 className="px-2.5 pt-1.5 pb-1 text-[13px] font-semibold text-fg-2">
             {day.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" })}
           </h3>

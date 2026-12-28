@@ -61,13 +61,13 @@
 .island-card-slot[data-card="git"] { --ps-hi: #ff8266; }
 .island-card-slot[data-card="notes"] { --ps-hi: #ffd426; }
 .island-card-slot[data-card="calendar"] { --ps-hi: #ff6961; }
-.island-card-slot[data-card="proton"] { --ps-hi: #ff7096; }
+.island-card-slot[data-card="proton"] { --ps-hi: #64d2ff; }
 .island-surface--light .island-card-slot[data-card="media"] { --ps-hi: #c4233c; }
 .island-surface--light .island-card-slot[data-card="agent"] { --ps-hi: #955400; }
 .island-surface--light .island-card-slot[data-card="git"] { --ps-hi: #b83a1c; }
 .island-surface--light .island-card-slot[data-card="notes"] { --ps-hi: #7d5e00; }
 .island-surface--light .island-card-slot[data-card="calendar"] { --ps-hi: #c4262b; }
-.island-surface--light .island-card-slot[data-card="proton"] { --ps-hi: #bd2558; }
+.island-surface--light .island-card-slot[data-card="proton"] { --ps-hi: #0b6a94; }
 
 /* Light app theme: IslandView adds .island-surface--light to the surface, and each token below
    re-resolves there. The shadcn roles are re-mapped too, since :root already resolved them. */

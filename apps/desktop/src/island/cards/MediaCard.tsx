@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
-import { Music2, Pause, Play, SkipBack, SkipForward, Speaker } from "lucide-react";
+import { Music2, Pause, Play, SkipBack, SkipForward, Speaker, Volume1, Volume2, VolumeX } from "lucide-react";
 import { api } from "../../bridge/api";
 import type { ControlCapability, ControlsStatus } from "../../bridge/types";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -15,21 +15,7 @@ function formatTime(ms: number | null): string {
   return Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
 }
 
-function Artwork({ src }: { src: string | null }) {
-  return (
-    <div className="size-[88px] shrink-0 overflow-hidden rounded-[18px] bg-raised shadow-[0_10px_28px_rgba(0,0,0,0.35)]">
-      {src ? (
-        <img src={src} alt="" className="size-full object-cover" />
-      ) : (
-        <div className="grid size-full place-items-center text-fg-3">
-          <Music2 size={32} aria-hidden="true" />
-        </div>
-      )}
-    </div>
-  );
-}
-
-const TRANSPORT = cn(ICON_BUTTON, "size-12 text-fg hover:text-fg");
+const TRANSPORT = cn(ICON_BUTTON, "size-11 text-fg hover:text-fg");
 
 export function MediaCard({
   status,
@@ -61,6 +47,8 @@ export function MediaCard({
   const [now, setNow] = useState(() => Date.now());
   // Seconds while the thumb is held; the seek is sent on release.
   const [scrub, setScrub] = useState<number | null>(null);
+  // The level while the volume is dragged; it is sent on release.
+  const [volume, setVolume] = useState<number | null>(null);
   const running = playing && duration != null;
   const position = Math.min(
     anchor.position + (running ? Math.max(0, now - anchor.readAt) : 0),
@@ -140,17 +128,23 @@ export function MediaCard({
     send(api.mediaCommand("seek", target));
   };
 
+  const commitVolume = () => {
+    if (volume == null) return;
+    if (status.muted && volume > 0) void api.setMuted(false).catch(() => undefined);
+    // The dragged level stays until the card has read the new one.
+    void api.setVolume(volume).then(() => refresh(), () => refresh()).catch(() => undefined).finally(() => setVolume(null));
+  };
+  const level = volume ?? (status.muted ? 0 : (status.volumePercent ?? 0));
+  const VolumeIcon = level === 0 ? VolumeX : level < 50 ? Volume1 : Volume2;
+
   return (
-    // The artwork is the card's icon here, and its colours glow behind the player.
     <div className={cn(CARD, "relative isolate")}>
       <h2 className="sr-only">Media</h2>
+      {/* The artwork's colours fill the card behind the player. */}
       {media.artworkDataUrl && !outputsOpen ? (
-        <img
-          src={media.artworkDataUrl}
-          alt=""
-          aria-hidden="true"
-          className="pointer-events-none absolute -z-10 -top-10 -left-10 h-64 w-3/4 opacity-45 blur-3xl saturate-150 [mask-image:radial-gradient(closest-side,black,transparent)]"
-        />
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden [mask-image:linear-gradient(black_55%,transparent)]">
+          <img src={media.artworkDataUrl} alt="" className="size-full scale-150 object-cover opacity-55 blur-[44px] saturate-150" />
+        </div>
       ) : null}
       <AnimatePresence mode="wait" initial={false}>
         {outputsOpen ? (
@@ -169,66 +163,82 @@ export function MediaCard({
           </Pane>
         ) : (
           <Pane key="player">
-            <div className="flex items-center gap-4 pt-1">
-              <Artwork src={media.artworkDataUrl} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-[19px] font-semibold leading-6 tracking-[-0.02em]">{media.title}</p>
-                <p className="truncate text-[15px] leading-5 text-fg-2">{media.artist}</p>
-                {media.album ? <p className="truncate text-[13px] leading-[18px] text-fg-3">{media.album}</p> : null}
+            <div className="flex gap-5">
+              <div data-part="artwork" className="size-[156px] shrink-0 overflow-hidden rounded-[22px] bg-raised shadow-[0_12px_30px_rgba(0,0,0,0.4)]">
+                {media.artworkDataUrl ? (
+                  <img src={media.artworkDataUrl} alt="" className="size-full object-cover" />
+                ) : (
+                  <div className="grid size-full place-items-center text-fg-3">
+                    <Music2 size={52} strokeWidth={1.5} aria-hidden="true" />
+                  </div>
+                )}
               </div>
-              <span aria-hidden="true" className={cn("media-bars", !playing && "media-bars--paused")}>
-                <i />
-                <i />
-                <i />
-                <i />
-              </span>
+              <div className="flex min-w-0 flex-1 flex-col justify-between">
+                <div className="min-w-0">
+                  <p className="truncate text-[20px] font-semibold leading-[26px] tracking-[-0.02em]" title={media.title}>{media.title}</p>
+                  <p className="truncate text-[15px] leading-5 text-fg-2">{media.artist}</p>
+                  {media.album ? <p data-part="album" className="truncate text-[13px] leading-[18px] text-fg-2">{media.album}</p> : null}
+                </div>
+                <div data-part="progress">
+                  <div onPointerUp={commitSeek} onKeyUp={commitSeek}>
+                    <Slider
+                      label="Position"
+                      value={duration == null ? 0 : Math.min(shown, duration) / 1000}
+                      min={0}
+                      max={(duration ?? 0) / 1000}
+                      onChange={setScrub}
+                      disabled={duration == null || !media.canSeek}
+                    />
+                  </div>
+                  <div className="flex justify-between text-[12px] font-medium leading-4 tabular-nums text-fg-2">
+                    <span>{formatTime(shown)}</span>
+                    <span>{duration == null ? "—" : "-" + formatTime(Math.max(0, duration - shown))}</span>
+                  </div>
+                </div>
+                <div data-part="controls" className="flex items-center justify-center gap-4">
+                  <button type="button" aria-label="Previous track" title="Previous track" onClick={() => command("previous")} className={TRANSPORT}>
+                    <SkipBack size={24} fill="currentColor" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={playing ? "Pause" : "Play"}
+                    title={playing ? "Pause" : "Play"}
+                    onClick={togglePlay}
+                    className={cn(TRANSPORT, "size-12 bg-fg text-surface hover:bg-fg hover:text-surface")}
+                  >
+                    {playing ? (
+                      <Pause size={24} strokeWidth={1} fill="currentColor" aria-hidden="true" />
+                    ) : (
+                      <Play size={24} strokeWidth={1.5} fill="currentColor" className="ml-0.5" aria-hidden="true" />
+                    )}
+                  </button>
+                  <button type="button" aria-label="Next track" title="Next track" onClick={() => command("next")} className={TRANSPORT}>
+                    <SkipForward size={24} fill="currentColor" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
             </div>
-            <div className="flex flex-col gap-1 pt-1">
-              <div onPointerUp={commitSeek} onKeyUp={commitSeek}>
-                <Slider
-                  label="Position"
-                  value={duration == null ? 0 : Math.min(shown, duration) / 1000}
-                  min={0}
-                  max={(duration ?? 0) / 1000}
-                  onChange={setScrub}
-                  disabled={duration == null || !media.canSeek}
-                />
-              </div>
-              <div className="flex justify-between text-[12px] font-medium tabular-nums text-fg-3">
-                <span>{formatTime(shown)}</span>
-                <span>{duration == null ? "—" : "-" + formatTime(Math.max(0, duration - shown))}</span>
-              </div>
-            </div>
-            {/* The output button sits at the end of the controls, so the play button stays centred. */}
-            <div className="grid grid-cols-[1fr_auto_1fr] items-center">
-              <span />
-              <div className="flex items-center gap-5">
-                <button type="button" aria-label="Previous track" title="Previous track" onClick={() => command("previous")} className={TRANSPORT}>
-                  <SkipBack size={25} fill="currentColor" aria-hidden="true" />
-                </button>
+            <div className="flex items-center gap-3">
+              <div data-part="volume" className="flex min-w-0 flex-1 items-center gap-1" onPointerUp={commitVolume} onKeyUp={commitVolume}>
                 <button
                   type="button"
-                  aria-label={playing ? "Pause" : "Play"}
-                  title={playing ? "Pause" : "Play"}
-                  onClick={togglePlay}
-                  className={cn(TRANSPORT, "size-14")}
+                  aria-label={status.muted ? "Unmute" : "Mute"}
+                  title={status.muted ? "Unmute" : "Mute"}
+                  disabled={status.muted == null}
+                  onClick={() => send(api.setMuted(!status.muted))}
+                  className={cn(ICON_BUTTON, "text-fg-2")}
                 >
-                  {playing ? (
-                    <Pause size={36} strokeWidth={1} fill="currentColor" aria-hidden="true" />
-                  ) : (
-                    <Play size={36} strokeWidth={1.5} fill="currentColor" className="ml-1" aria-hidden="true" />
-                  )}
+                  <VolumeIcon size={18} aria-hidden="true" />
                 </button>
-                <button type="button" aria-label="Next track" title="Next track" onClick={() => command("next")} className={TRANSPORT}>
-                  <SkipForward size={25} fill="currentColor" aria-hidden="true" />
-                </button>
+                <Slider label="Volume" value={level} onChange={setVolume} disabled={status.volumePercent == null} className="min-w-0 flex-1" />
               </div>
               <button
                 type="button"
+                data-part="output"
                 title="Audio output"
                 disabled={outputs.length === 0}
                 onClick={() => setOutputsOpen(true)}
-                className={cn(PLAIN_BUTTON, "max-w-full min-w-0 shrink justify-self-end px-3 text-[12px] text-fg-2")}
+                className={cn(PLAIN_BUTTON, "max-w-[46%] min-w-0 shrink bg-fg/10 px-3 text-[12px] hover:bg-fg/20")}
               >
                 <Speaker size={14} aria-hidden="true" className="shrink-0" />
                 <span className="truncate">{current?.name ?? "No output"}</span>

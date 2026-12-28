@@ -14,7 +14,7 @@ mod plugin_program;
 mod plugin_rules;
 mod plugin_store;
 mod plugins;
-mod tts;
+mod hover;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -258,7 +258,6 @@ fn dismiss_launcher(app: &AppHandle) {
 }
 fn hide_launcher_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window(LAUNCHER_LABEL) {
-        set_webview_memory_level(&win, true);
         let _ = win.hide();
         let _ = win.emit("launcher:hidden", ());
     }
@@ -358,6 +357,7 @@ fn place_island(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
     surface_x = surface_x.clamp(min_x, max_x);
     // One physical pixel past the edge, so a fractional scale never leaves a hairline gap.
     surface_y = if attached { my - 1.0 } else { surface_y.clamp(min_y, max_y) };
+    hover::placed(hover::Surface { x: surface_x, y: surface_y, width: pw, height: ph, attached, scale: zoom * scale });
     let pad_px = pad * zoom * scale;
     let window_w = (surface_w + pad * 2.0) * zoom;
     let window_h = (surface_h + pad * 2.0) * zoom;
@@ -370,13 +370,37 @@ fn place_island(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
 
 fn hide_island_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window(ISLAND_LABEL) {
-        set_webview_memory_level(&win, true);
-        let _ = win.hide();
+        hide_island_native(&win);
         let _ = win.emit("island:hidden", ());
     }
 }
 
 fn show_island_window(app: &AppHandle) {
+    open_island_window(app, false);
+}
+
+/// Shown past tao, which always activates: its own hide() then sees nothing to do, so the
+/// island is hidden with hide_island_native.
+fn show_without_focus(win: &WebviewWindow) {
+    #[cfg(windows)]
+    if let Ok(hwnd) = win.hwnd() {
+        use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::{ShowWindowAsync, SW_SHOWNOACTIVATE}};
+        let _ = unsafe { ShowWindowAsync(HWND(hwnd.0 as _), SW_SHOWNOACTIVATE) };
+    }
+}
+
+fn hide_island_native(win: &WebviewWindow) {
+    let _ = win.hide();
+    #[cfg(windows)]
+    if let Ok(hwnd) = win.hwnd() {
+        use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::{ShowWindowAsync, SW_HIDE}};
+        let _ = unsafe { ShowWindowAsync(HWND(hwnd.0 as _), SW_HIDE) };
+    }
+}
+
+/// `peek`: the mouse opened it. It takes no focus and closes when the mouse leaves; a click
+/// inside makes it an ordinary open island.
+fn open_island_window(app: &AppHandle, peek: bool) {
     let win = match ensure_island_window(app) {
         Ok(win) => win,
         Err(err) => {
@@ -401,7 +425,13 @@ fn show_island_window(app: &AppHandle) {
         (window_size.1 - ISLAND_SHADOW_PAD * 2.0).max(40.0),
     );
     set_webview_memory_level(&win, false);
-    let _ = win.show();
+    if peek {
+        hover::begin_peek();
+        show_without_focus(&win);
+    } else {
+        hover::end_peek();
+        let _ = win.show();
+    }
     // Mark the Win32-visible instant before focus bookkeeping.
     let invoke = PERF_INVOKE_EPOCH_MS.load(std::sync::atomic::Ordering::SeqCst);
     if perf_hooks_enabled() {
@@ -411,8 +441,10 @@ fn show_island_window(app: &AppHandle) {
             serde_json::json!({ "mode": "island", "invokeEpochMs": invoke }),
         );
     }
-    focus_window(&win);
-    let _ = win.emit("island:shown", ());
+    if !peek {
+        focus_window(&win);
+    }
+    let _ = win.emit("island:shown", serde_json::json!({ "peek": peek }));
 }
 
 fn toggle_island(app: &AppHandle) {
@@ -438,8 +470,7 @@ fn dismiss_island(win: &WebviewWindow) {
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_millis(600));
         if ISLAND_GENERATION.load(std::sync::atomic::Ordering::SeqCst) == generation {
-            set_webview_memory_level(&handle, true);
-            let _ = handle.hide();
+            hide_island_native(&handle);
             let _ = handle.emit("island:hidden", ());
         }
     });
@@ -590,7 +621,7 @@ fn window_icon() -> tauri::Result<tauri::image::Image<'static>> {
 /// Memory: the WebView2 GPU process alone held 300-700 MB while the island was open
 /// (graphics device, shader caches and per-effect buffers), measured card by card.
 /// The island and main window are small and static, so drawing them on the CPU costs
-/// ~15 MB instead, keeps 120 fps card switches, transparency and the WebGL P.AI wave
+/// ~15 MB instead, keeps 120 fps card switches, transparency and the WebGL glass
 /// (software WebGL). Capping Chromium's GPU memory budget instead made no difference.
 fn cdp_browser_args() -> Option<String> {
     // Tauri's defaults, which passing any switches replaces.
@@ -618,12 +649,26 @@ fn webview_data_dir() -> Option<PathBuf> {
         .map(|dir| PathBuf::from(dir).join("webview2"))
 }
 
-/// DISABLED (hang fix): calling WebView2 `SetMemoryUsageTargetLevel` through
-/// wry's `with_webview` around window creation/show can block the UI thread
-/// before the controller is ready, leaving the window "Not Responding" on the
-/// first launch. Keep the call site for a future safe implementation that runs
-/// only after the page loads and off the main thread.
-fn set_webview_memory_level(_win: &WebviewWindow, _low: bool) {}
+/// Asks WebView2 to drop caches and collect garbage while its window is hidden, and undoes
+/// that when it is shown. Never around window creation (that once hung the first launch):
+/// only trim_idle_memory_loop lowers it, long after the page loaded.
+fn set_webview_memory_level(win: &WebviewWindow, low: bool) {
+    static LOWERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if LOWERED.swap(low, Ordering::SeqCst) == low {
+        return;
+    }
+    #[cfg(windows)]
+    let _ = win.with_webview(move |webview| unsafe {
+        use webview2_com::Microsoft::Web::WebView2::Win32::{
+            ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+        };
+        use windows_core::Interface;
+        let level = if low { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW } else { COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL };
+        if let Ok(core) = webview.controller().CoreWebView2().and_then(|core| core.cast::<ICoreWebView2_19>()) {
+            let _ = core.SetMemoryUsageTargetLevel(level);
+        }
+    });
+}
 
 /// Release builds have no console: when a window cannot be created (WebView2
 /// failing to start is the usual cause) say so once, instead of leaving a tray
@@ -675,8 +720,6 @@ fn build_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     }
     let main = builder.build()?;
     let _ = main.set_icon(window_icon()?);
-    set_webview_memory_level(&main, true);
-    schedule_hidden_trim(app, MAIN_LABEL);
     if let Ok(Some(monitor)) = main.current_monitor() {
         let scale = monitor.scale_factor();
         let mw = monitor.size().width as f64 / scale;
@@ -734,7 +777,6 @@ fn build_launcher_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     }
     let launcher = builder.build()?;
     let _ = launcher.set_icon(window_icon()?);
-    set_webview_memory_level(&launcher, true);
     place_launcher(
         app,
         &launcher,
@@ -784,11 +826,13 @@ fn build_island_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     }
     let island = builder.build()?;
     let _ = island.set_icon(window_icon()?);
-    set_webview_memory_level(&island, true);
     place_island(app, &island, ISLAND_DEFAULT_WIDTH, ISLAND_DEFAULT_HEIGHT);
     let app_for_focus = app.clone();
     let island_for_focus = island.clone();
     island.on_window_event(move |event| {
+        if let tauri::WindowEvent::Focused(true) = event {
+            hover::end_peek();
+        }
         if let tauri::WindowEvent::Focused(false) = event {
             let hide = app_for_focus
                 .try_state::<AppState>()
@@ -811,10 +855,6 @@ fn ensure_island_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     build_island_window(app).inspect_err(report_window_failure)
 }
 
-/// Hidden windows warm their WebView but must not keep desktop-sized caches.
-/// Re-apply the LOW target shortly after creation (WebView2 may ignore it
-/// before the CoreWebView2 is fully initialized) so a tray-idle app settles at
-/// the trimmed working set instead of the warm one.
 /// Memory: while no Swoop window is on screen, page this process and its
 /// WebView2 children out of RAM once. Windows pages memory back in on next use, so
 /// an idle tray app holds only what it touches.
@@ -829,6 +869,11 @@ fn trim_idle_memory_loop(app: AppHandle) {
                 trimmed = false;
             } else if !trimmed {
                 trimmed = true;
+                if let Some(island) = app.get_webview_window(ISLAND_LABEL) {
+                    set_webview_memory_level(&island, true);
+                    // Its garbage collection runs before the pages are written out.
+                    std::thread::sleep(std::time::Duration::from_secs(2));
+                }
                 trim_process_tree();
             }
         }
@@ -876,33 +921,16 @@ fn trim_process_tree() {
     }
 }
 
-fn schedule_hidden_trim(app: &AppHandle, label: &'static str) {
-    let app = app.clone();
-    std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(2500));
-        if let Some(win) = app.get_webview_window(label) {
-            if !win.is_visible().unwrap_or(false) {
-                set_webview_memory_level(&win, true);
-            }
-        }
-    });
-}
-
 /// Memory: prewarm ONLY the user's primary floating launcher. The desktop app
 /// and the alternative launcher are created lazily on first use, so an idle
 /// tray session keeps one WebView alive instead of three.
 fn create_windows(app: &AppHandle) -> tauri::Result<()> {
     let settings = app.state::<AppState>().engine.settings();
-    let label = if settings.launcher.primary_mode == LauncherMode::DynamicIsland
-        && settings.launcher.island.enabled
-    {
-        let _ = ensure_island_window(app)?;
-        ISLAND_LABEL
+    if settings.launcher.primary_mode == LauncherMode::DynamicIsland && settings.launcher.island.enabled {
+        ensure_island_window(app)?;
     } else {
-        let _ = ensure_launcher_window(app)?;
-        LAUNCHER_LABEL
-    };
-    schedule_hidden_trim(app, label);
+        ensure_launcher_window(app)?;
+    }
     Ok(())
 }
 
@@ -1307,7 +1335,7 @@ fn started_by_startup_task() -> bool {
     false
 }
 
-/// Registers the P.AI, quick-note and per-card shortcuts next to the launcher one. A shortcut on the
+/// Registers the Swoop agent, quick-note and per-card shortcuts next to the launcher one. A shortcut on the
 /// launcher's chord, or one another app owns, is skipped.
 fn register_extra_hotkeys(app: &AppHandle, launcher_hotkey: &str, settings: &Settings) {
     let cards = settings.card_hotkeys.values().map(String::as_str);
@@ -1318,8 +1346,8 @@ fn register_extra_hotkeys(app: &AppHandle, launcher_hotkey: &str, settings: &Set
     }
 }
 
-fn open_pai_voice(app: &AppHandle) {
-    open_island_card(app, serde_json::json!({ "do": "card", "card": "pai", "mini": true }));
+fn open_agent(app: &AppHandle) {
+    open_island_card(app, serde_json::json!({ "do": "card", "card": "proton", "toggle": true }));
 }
 
 /// Quick note: the island opens on a new blank note.
@@ -1529,8 +1557,9 @@ async fn agent_start(
     app: AppHandle,
     request: AgentRunRequest,
     parent_id: Option<String>,
+    context: Option<String>,
 ) -> Result<(), String> {
-    run_blocking(move || agent_start_blocking(&app, &app.state::<AppState>(), request, parent_id)).await?
+    run_blocking(move || agent_start_blocking(&app, &app.state::<AppState>(), request, parent_id, context)).await?
 }
 
 /// Pi runs without a session, so a follow-up carries the earlier turns of its thread.
@@ -1587,6 +1616,8 @@ fn agent_start_blocking(
     state: &AppState,
     request: AgentRunRequest,
     parent_id: Option<String>,
+    // What the app adds to the prompt (the date, notes...); it isn't part of the conversation.
+    context: Option<String>,
 ) -> Result<(), String> {
     let settings = state.engine.settings();
     if ps_agent::pi::install::is_installing() { return Err("Wait for Pi installation to finish.".into()); }
@@ -1627,6 +1658,10 @@ fn agent_start_blocking(
     run_request.run_id = task.id.clone();
     if let Some(root) = parent_id.as_deref() {
         run_request.prompt = thread_prompt(&state.agent_tasks.tasks(200), root, &task.id, &request.prompt);
+    }
+    if let Some(context) = context {
+        run_request.prompt.push_str("\n\n");
+        run_request.prompt.push_str(&context);
     }
     {
         let handle = app.clone();
@@ -1801,6 +1836,7 @@ fn build_controls_status(data_dir: &std::path::Path) -> ps_ipc::ControlsStatus {
     let default_output = ps_windows::default_audio_output().ok();
     let audio = ps_windows::audio_state().ok();
     let media = ps_windows::media_session();
+    let battery = ps_windows::battery();
     let notification_items = notification_feed(&data_dir.join("index.db"), 20);
     let notification_unread = notification_items.iter().filter(|item| !item.read).count() as u64;
     let brightness_monitors = native
@@ -1844,6 +1880,11 @@ fn build_controls_status(data_dir: &std::path::Path) -> ps_ipc::ControlsStatus {
         default_audio_id: default_output.map(|device| device.id),
         volume_percent: audio.map(|state| (state.volume * 100.0).round().clamp(0.0, 100.0) as u8),
         muted: audio.map(|state| state.muted),
+        mic_muted: ps_windows::get_mic_mute().ok(),
+        dark_mode: dark_mode(),
+        keep_awake: keeping_awake(),
+        battery_percent: battery.map(|(percent, _)| percent),
+        charging: battery.is_some_and(|(_, charging)| charging),
         brightness_capability: map_capability(&caps.brightness),
         brightness_percent,
         brightness_monitors,
@@ -1894,6 +1935,67 @@ fn build_controls_status(data_dir: &std::path::Path) -> ps_ipc::ControlsStatus {
 }
 
 #[tauri::command]
+async fn control_set_mic_muted(muted: bool) -> Result<(), String> {
+    run_native(move || ps_windows::set_mic_mute(muted).map_err(|error| format!("{error:#}"))).await?
+}
+
+/// Holds the thread that keeps the PC awake: Windows ties the request to a thread.
+static KEEP_AWAKE: Mutex<Option<std::sync::mpsc::Sender<()>>> = Mutex::new(None);
+
+fn keeping_awake() -> bool {
+    KEEP_AWAKE.lock().is_ok_and(|held| held.is_some())
+}
+
+/// Keeps the screen and the PC on until it is turned off or Swoop quits.
+#[tauri::command]
+fn control_set_keep_awake(on: bool) -> Result<(), String> {
+    let mut held = KEEP_AWAKE.lock().map_err(|e| e.to_string())?;
+    *held = None;
+    #[cfg(windows)]
+    if on {
+        let (hold, released) = std::sync::mpsc::channel::<()>();
+        std::thread::spawn(move || unsafe {
+            use windows::Win32::System::Power::{SetThreadExecutionState, ES_CONTINUOUS, ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED};
+            SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED);
+            let _ = released.recv();
+            SetThreadExecutionState(ES_CONTINUOUS);
+        });
+        *held = Some(hold);
+    }
+    Ok(())
+}
+
+/// One-press actions on the Quick Settings card. The user pressed the button, so none asks again.
+#[tauri::command]
+async fn control_quick_action(action: String) -> Result<(), String> {
+    run_blocking(move || {
+        // The island closes first, so it isn't in the screenshot.
+        let start = |program: &str, arg: Option<&str>| {
+            std::process::Command::new(program).args(arg).spawn().map(|_| ()).map_err(|_| "Windows couldn't do that.".to_string())
+        };
+        match action.as_str() {
+            "screenshot" => {
+                std::thread::sleep(std::time::Duration::from_millis(450));
+                start("explorer.exe", Some("ms-screenclip:"))
+            }
+            "project" => start("DisplaySwitch.exe", None),
+            "lock" => ps_windows::lock_workstation().map_err(|e| format!("{e:#}")),
+            "sleep" => ps_windows::sleep_pc().map_err(|e| format!("{e:#}")),
+            _ => Err("Unknown action.".into()),
+        }
+    })
+    .await?
+}
+
+fn dark_mode() -> Option<bool> {
+    winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER)
+        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")
+        .and_then(|key| key.get_value::<u32, _>("AppsUseLightTheme"))
+        .ok()
+        .map(|light| light == 0)
+}
+
+#[tauri::command]
 async fn control_set_wifi(enabled: bool) -> Result<(), String> {
     // Off the native-controls lock (as control_set_audio_output): radio changes are already
     // serialised by the WinRT radio worker, so a toggle must not wait for the status probe.
@@ -1913,13 +2015,6 @@ async fn control_connect_wifi(ssid: String) -> Result<(), String> {
         Err(error) => Err(format!("{error:#}")),
     })
     .await?
-}
-
-/// Natural P.AI voice: MP3 (base64) from Azure Speech (see tts.rs).
-#[tauri::command]
-async fn tts_speak(state: tauri::State<'_, AppState>, text: String, voice: String) -> Result<String, String> {
-    let data_dir = state.data_dir.clone();
-    run_blocking(move || tts::synthesize(&data_dir, &text, &voice)).await?
 }
 
 #[tauri::command]
@@ -2049,6 +2144,24 @@ async fn plugin_fetch(state: tauri::State<'_, AppState>, id: String, request: pl
     run_blocking(move || plugin_net::fetch(&data_dir, &id, request)).await?
 }
 
+#[tauri::command]
+fn card_edits(state: tauri::State<'_, AppState>) -> std::collections::BTreeMap<String, plugins::CardEdit> {
+    plugins::card_edits(&state.data_dir)
+}
+
+/// Changes one of Swoop's own cards (see plugins::CardEdit); open windows show it at once.
+#[tauri::command]
+fn card_edit(
+    app: AppHandle,
+    state: tauri::State<'_, AppState>,
+    card: String,
+    patch: plugins::CardPatch,
+) -> Result<std::collections::BTreeMap<String, plugins::CardEdit>, String> {
+    let edits = plugins::edit_card(&state.data_dir, &card, patch)?;
+    let _ = app.emit("plugins:changed", ());
+    Ok(edits)
+}
+
 /// The command that connects Claude Code to this Swoop's MCP server.
 #[tauri::command]
 fn plugin_mcp_command() -> Result<String, String> {
@@ -2139,17 +2252,7 @@ fn auto_update_check(app: AppHandle, engine: Arc<Engine>, data_dir: PathBuf) {
     });
 }
 
-#[tauri::command]
-fn tts_status(state: tauri::State<'_, AppState>) -> tts::VoiceStatus {
-    tts::status(&state.data_dir)
-}
-
-#[tauri::command]
-fn tts_key_save(state: tauri::State<'_, AppState>, region: String, key: String) -> Result<tts::VoiceStatus, String> {
-    tts::save(&state.data_dir, &region, &key)
-}
-
-/// Opens any Windows Settings page by its ms-settings name (P.AI), e.g. "display", "colors".
+/// Opens any Windows Settings page by its ms-settings name (Swoop's agent), e.g. "display", "colors".
 #[tauri::command]
 fn system_open_settings_uri(page: String) -> Result<(), String> {
     let page = page.trim().trim_start_matches("ms-settings:").to_ascii_lowercase();
@@ -2715,7 +2818,7 @@ dispatch_window_action(app, show_primary_launcher);
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, shortcut, event| {
                     if event.state() == ShortcutState::Pressed {
-                        // The launcher's chord (or a startup fallback) wins; then P.AI, then quick note.
+                        // The launcher's chord (or a startup fallback) wins; then Swoop's agent, then quick note.
                         let settings = app.state::<AppState>().engine.settings();
                         let pressed = shortcut.id();
                         let is = |accel: &str| {
@@ -2724,7 +2827,7 @@ dispatch_window_action(app, show_primary_launcher);
                         let action: fn(&AppHandle) = if is(&settings.hotkey) {
                             toggle_primary_launcher
                         } else if is(&settings.pai_hotkey) {
-                            open_pai_voice
+                            open_agent
                         } else if is(&settings.note_hotkey) {
                             open_quick_note
                         } else if let Some((card, _)) = settings.card_hotkeys.iter().find(|(_, keys)| is(keys)) {
@@ -2800,9 +2903,9 @@ dispatch_window_action(app, show_primary_launcher);
                 let _ = opensky_app.emit("opensky:event", &event);
             }));
             auto_update_check(app.handle().clone(), engine.clone(), data_dir.clone());
-            // Usage stats and the Google Calendar connection were removed in 2.0: delete
-            // what earlier builds left in the data folder (counts, the Google sign-in token).
-            for leftover in ["usage.json", "google-calendar.json"] {
+            // Removed features: delete what earlier builds left in the data folder (usage counts,
+            // the Google sign-in token, the speech key).
+            for leftover in ["usage.json", "google-calendar.json", "agent/voice.json"] {
                 let _ = std::fs::remove_file(data_dir.join(leftover));
             }
             let program_app = app.handle().clone();
@@ -2879,7 +2982,10 @@ dispatch_window_action(app, show_primary_launcher);
             if first_run {
                 plugins::seed_fresh_install(&app.state::<AppState>().data_dir);
             }
-            sync_launch_at_login(engine.settings().launch_at_login);
+            // A copy with its own data folder (portable, tests) leaves the sign-in entry alone.
+            if std::env::var_os("SWOOP_DATA_DIR").is_none() {
+                sync_launch_at_login(engine.settings().launch_at_login);
+            }
             // Started by Windows at sign-in: get the windows ready but show nothing.
             let autostart = std::env::args().any(|arg| arg == AUTOSTART_ARG) || started_by_startup_task();
             std::thread::spawn(move || {
@@ -2897,6 +3003,8 @@ dispatch_window_action(app, show_primary_launcher);
             });
             #[cfg(windows)]
             trim_idle_memory_loop(app.handle().clone());
+            #[cfg(windows)]
+            hover::watch(app.handle().clone());
             step("setup: complete");
 
             // Start scanners after windows exist so the launcher is usable while
@@ -2938,6 +3046,11 @@ dispatch_window_action(app, show_primary_launcher);
             plugin_install_language,
             plugin_log_error,
             plugin_mcp_command,
+            card_edits,
+            card_edit,
+            control_set_mic_muted,
+            control_set_keep_awake,
+            control_quick_action,
             index_command,
             set_launcher_geometry,
             list_monitors,
@@ -2988,9 +3101,6 @@ dispatch_window_action(app, show_primary_launcher);
             control_set_bluetooth,
             control_connect_wifi,
             control_open_settings,
-            tts_speak,
-            tts_status,
-            tts_key_save,
             system_open_settings_uri,
             system_set_dark_mode,
             system_set_resolution,
@@ -3063,7 +3173,7 @@ mod window_creation_regression_tests {
     #[test]
     fn default_settings_pass_validation_with_every_card() {
         // Regression: a hard-coded "8 cards" check rejected every settings save once
-        // Weather and P.AI made it 10.
+        // Weather and Swoop's agent made it 10.
         assert_eq!(validate_settings(&Settings::default()), Ok(()));
     }
 

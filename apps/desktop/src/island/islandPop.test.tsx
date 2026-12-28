@@ -5,7 +5,7 @@ import IslandView from "./IslandView";
 import { api } from "../bridge/api";
 
 // Native window events, captured so the test can play the shell's part.
-const { handlers } = vi.hoisted(() => ({ handlers: new Map<string, () => void>() }));
+const { handlers } = vi.hoisted(() => ({ handlers: new Map<string, (event?: unknown) => void>() }));
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(async (name: string, handler: () => void) => {
     handlers.set(name, handler);
@@ -68,7 +68,7 @@ it("waits tucked while hidden, pops in on summon and tucks back on dismiss", asy
   // Prewarmed, never shown: nothing drawn, so the first summon cannot flash.
   expect(state()).toBe("island-surface--hidden");
 
-  await act(async () => handlers.get("island:shown")!());
+  await act(async () => handlers.get("island:shown")!({ payload: {} }));
   expect(state()).toBe("island-surface--opening");
   await wait(760);
   expect(state()).toBe("");
@@ -81,9 +81,9 @@ it("waits tucked while hidden, pops in on summon and tucks back on dismiss", asy
   expect(hide).toHaveBeenCalledTimes(1);
 
   // Re-summoned mid-dismiss: the pending hide is cancelled and it pops back in.
-  await act(async () => handlers.get("island:shown")!());
+  await act(async () => handlers.get("island:shown")!({ payload: {} }));
   await act(async () => handlers.get("island:dismiss")!());
-  await act(async () => handlers.get("island:shown")!());
+  await act(async () => handlers.get("island:shown")!({ payload: {} }));
   await wait(760);
   expect(state()).toBe("");
   expect(hide).toHaveBeenCalledTimes(1);

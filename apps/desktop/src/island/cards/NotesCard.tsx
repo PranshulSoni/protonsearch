@@ -1,4 +1,3 @@
-import { currentAssistantName } from "../islandDims";
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, Pin, SquarePen, Trash2 } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -73,9 +72,9 @@ export function NotesCard({ newNote = 0 }: { newNote?: number }) {
       {error ? <CardError>{error}</CardError> : null}
 
       {notes.length === 0 ? (
-        <CardEmpty title="No notes yet" hint={`Press New note, or ask ${currentAssistantName()} to note something.`} />
+        <CardEmpty title="No notes yet" hint="Press New note, or ask Swoop to note something." />
       ) : (
-        <ScrollArea className="min-h-0 flex-1">
+        <ScrollArea data-part="list" className="min-h-0 flex-1">
           <div role="list" aria-label="Notes" className={cn(GROUP, "flex flex-col")}>
             {notes.map((note, index) => {
               const { title, body } = splitNote(note.body);

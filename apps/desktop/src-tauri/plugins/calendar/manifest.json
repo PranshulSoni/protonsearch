@@ -2,7 +2,7 @@
   "id": "calendar",
   "name": "Calendar",
   "version": "1.0.0",
-  "description": "Pin notes to dates.",
+  "description": "See your month, and pin notes to a day.",
   "author": "Swoop",
   "apiVersion": 1,
   "nativeCard": "calendar",

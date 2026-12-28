@@ -332,7 +332,7 @@ export function openWithPlugins(action: ActionSpec): Promise<OpenOutcome> {
   return api.openResult(action);
 }
 
-/** For P.AI: results from plugins with the "pai" permission, as text lines. */
+/** For Swoop's agent: results from plugins with the "pai" permission, as text lines. */
 export async function pluginContextForPai(prompt: string): Promise<string> {
   if (!loading) void loadPlugins();
   await loading;

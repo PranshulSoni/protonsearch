@@ -1,6 +1,6 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "../App";
 import { api } from "../bridge/api";
 
@@ -21,6 +21,12 @@ function stubMatchMedia(query: string) {
     dispatchEvent: vi.fn(() => false),
   };
 }
+
+// App loads each window's view on demand; have them ready.
+beforeAll(async () => {
+  await import("../app/DesktopApp");
+  await import("../onboarding/OnboardingView");
+});
 
 beforeEach(() => {
   Object.defineProperty(window, "matchMedia", {
@@ -79,13 +85,13 @@ describe("desktop app shell smoke", () => {
     }
   });
 
-  it("gives every plugin its own page, back to the list, and a page for the assistant's old names", async () => {
+  it("gives every plugin its own page, back to the list, and a page for the old page names", async () => {
     await act(async () => {
       root.render(<App view="main" />);
     });
     await flush(8);
     const names = [...container.querySelectorAll(".plugin-card")].map((card) => card.getAttribute("aria-label")!);
-    expect(names).toEqual(expect.arrayContaining(["Search", "Media", "Clipboard", "Agents", "Quick Settings", "Browser", "Git", "Reminders", "Donna"]));
+    expect(names).toEqual(expect.arrayContaining(["Search", "Media", "Clipboard", "Agents", "Quick Settings", "Browser", "Git", "Reminders", "Swoop"]));
     for (const name of names) {
       await click(`.plugin-card[aria-label="${name}"] .plugin-open`);
       expect(container.querySelector("#main h1")?.textContent).toBe(name);

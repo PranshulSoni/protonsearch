@@ -167,9 +167,9 @@
 /* One plugin: its island card on its own backdrop, name and switch below. */
 .plugin-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(224px, 15.4vw, 400px)), 1fr));
-  gap: clamp(22px, 2.4vw, 40px) clamp(14px, 1.7vw, 30px);
-  margin: clamp(22px, 2.2vw, 36px) 0 0;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(240px, 19vw, 420px)), 1fr));
+  gap: clamp(20px, 2vw, 34px) clamp(14px, 1.4vw, 26px);
+  margin: 0;
   padding: 0;
   list-style: none;
 }
@@ -178,28 +178,58 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 6px;
   min-width: 0;
+}
+
+.plugin-card img {
+  pointer-events: none;
+}
+
+/* Being dragged: lifted, and out of the way of what's under it. */
+.plugin-card.is-dragging {
+  cursor: grabbing;
+}
+
+.plugin-card.is-dragging .plugin-photo {
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.3);
+}
+
+/* Off, or inside Search: one line, no picture. */
+.plugin-rows {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.plugin-card--row {
+  justify-content: center;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--ps-surface);
+}
+
+.plugin-card--row .plugin-open::after {
+  border-radius: 18px;
 }
 
 .plugin-photo {
   --tint: #7d8793;
   container-type: inline-size;
   position: relative;
-  aspect-ratio: 10 / 7.5;
-  margin-bottom: 8px;
+  aspect-ratio: 16 / 9;
+  margin-bottom: 12px;
   overflow: hidden;
-  border-radius: clamp(16px, 1.4vw, 26px);
+  border-radius: clamp(16px, 1.3vw, 24px);
   background: radial-gradient(130% 110% at 50% -10%, color-mix(in oklch, var(--tint) 45%, #fff), var(--tint) 78%);
-  transition:
-    filter 300ms var(--ps-ease-out),
-    opacity 300ms var(--ps-ease-out);
 }
 
-/* The real card, whole, hanging from the top edge as it does on screen. */
+/* The real card, hanging from the top edge as it does on screen; a tall one runs off the bottom. */
 .plugin-photo-card {
   display: block;
-  width: 84%;
+  width: 86%;
   height: auto;
   margin: 0 auto;
   filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.28));
@@ -224,7 +254,7 @@
   justify-items: center;
   gap: 3cqw;
   width: 76%;
-  height: 72%;
+  height: 80%;
   color: #fff;
   font-size: max(12px, 5cqw);
   font-weight: 650;
@@ -251,21 +281,40 @@
   transform: scale(1.035);
 }
 
-/* Off: the whole card, without its colour until you point at it. */
+/* Off: the picture on its page loses its colour. */
 .is-off .plugin-photo {
   filter: grayscale(1);
   opacity: 0.55;
 }
 
-.is-off.plugin-card:hover .plugin-photo {
-  filter: none;
-  opacity: 1;
-}
-
 .plugin-card-head {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 11px;
+}
+
+.plugin-card-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.plugin-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.plugin-card-text .plugin-name {
+  flex: 0 1 auto;
+}
+
+.plugin-card-text .plugin-desc {
+  display: -webkit-box;
+  margin: 1px 0 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.4;
 }
 
 .plugin-logo {
@@ -397,62 +446,41 @@
   z-index: 1;
 }
 
-.plugin-group-title {
-  margin-top: clamp(36px, 4vw, 64px);
+.plugin-group + .plugin-group {
+  margin-top: clamp(40px, 4vw, 64px);
 }
 
-/* The island's order: every logo in one row that shrinks before it scrolls. */
-.island-order {
+.plugin-group-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2) var(--space-4);
+  gap: 4px 14px;
+  margin-bottom: 14px;
 }
 
-.island-order-notch {
-  display: flex;
-  gap: clamp(5px, 0.7vw, 10px);
-  max-width: 100%;
+.plugin-group-head > .plugin-group-title {
   margin: 0;
-  overflow-x: auto;
-  padding: 9px 11px;
-  border-radius: 20px;
-  background: var(--ps-surface);
-  list-style: none;
-  scrollbar-width: none;
 }
 
-.island-order-notch li {
-  position: relative;
-  flex: 0 1 clamp(32px, 2.6vw, 42px);
-  min-width: 26px;
+.plugin-group > .plugin-group-title {
+  margin-bottom: 14px;
 }
 
-.island-order-notch button {
-  display: block;
-  padding: 0;
-  border: 0;
-  border-radius: 25%;
-  background: none;
-  cursor: grab;
-}
-
-.island-order-notch button:active {
-  cursor: grabbing;
-}
-
-.island-order-notch img {
-  display: block;
-  width: 100%;
-  height: auto;
-  border-radius: 25%;
-  pointer-events: none;
-}
-
-.island-order-hint {
+.plugin-group-hint {
+  flex: 1;
   margin: 0;
   color: var(--ps-ink-2);
   font-size: var(--ps-text-meta);
+}
+
+.card-colour {
+  width: 52px;
+  height: 34px;
+  padding: 3px;
+  border: 1px solid var(--ps-line);
+  border-radius: 10px;
+  background: var(--ps-surface);
+  cursor: pointer;
 }
 
 /* A plugin's own page: the plugin on the left, its settings on the right, stacked when narrow. */

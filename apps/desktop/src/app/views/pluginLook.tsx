@@ -14,7 +14,7 @@ const logo = (m: PluginManifest) => image(m.icon) ?? art(`${m.id}.svg`) ?? art("
 /** The backdrop behind each built-in plugin's card; others get a colour from their id. */
 const TINT: Record<string, string> = {
   search: "#2f6fed", media: "#f0603a", clipboard: "#a07a52", agents: "#e8a020", "quick-settings": "#66748a", browser: "#129c8c",
-  git: "#e2512f", reminders: "#2ea65a", weather: "#3b9bea", notes: "#efb414", calendar: "#ee4453", donna: "#dc4070", opensky: "#1377c9",
+  git: "#e2512f", reminders: "#2ea65a", weather: "#3b9bea", notes: "#efb414", calendar: "#ee4453", swoop: "#2f9fe0", opensky: "#1377c9",
   "unit-converter": "#17966b", "google-search": "#4f86f0", "google-lens": "#34a07f", "color-converter": "#8a5cf0",
 };
 
@@ -81,7 +81,7 @@ export function ConfirmBar({
   );
 }
 
-const CAN: Record<string, string> = { network: "use the internet", "local-network": "reach devices on your network and apps on this PC", clipboard: "copy text", pai: "share its results with Donna" };
+const CAN: Record<string, string> = { network: "use the internet", "local-network": "reach devices on your network and apps on this PC", clipboard: "copy text", pai: "share its results with the Swoop agent" };
 
 /** "Can use the internet and copy text." Empty when it asks for nothing. */
 export function canDo(permissions: string[]): string {

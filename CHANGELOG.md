@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Donna and her voice are gone. The Swoop card is a typed agent that can use the whole app, make new cards and edit existing ones.
+- Edit any built-in card from its page in Plugins, or ask Swoop to. Every edit can be reset.
+- New Agents, Media and Quick Settings cards. Quick Settings adds dark mode, microphone, stay awake, screenshot, project, lock, sleep and battery.
+- New Plugins page. Drag cards to reorder them there, or hold the island's dots and drag in the island.
+- Move the mouse to the top centre of the screen to open the island. It closes when the mouse leaves. Turn it off in Appearance.
+- Lighter: views load when opened, and the OCR runtime is downloaded with the first OCR pack instead of shipped in the app.
+
 ## 2.0.1
 
 - New S logo across the app, tray, icons and installer; the installer has its own branded sidebar and header.

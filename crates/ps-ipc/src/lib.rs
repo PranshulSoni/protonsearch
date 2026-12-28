@@ -789,7 +789,7 @@ impl IslandCardId {
             IslandCardId::Notes => "Notes",
             IslandCardId::Calendar => "Calendar",
             IslandCardId::Plugins => "Plugins",
-            IslandCardId::Proton => "Donna",
+            IslandCardId::Proton => "Swoop",
             IslandCardId::OpenSky => "OpenSky",
         }
     }
@@ -885,10 +885,10 @@ pub fn default_island_cards() -> Vec<IslandCardConfig> {
         IslandCardId::Calendar,
     ]
     .into_iter()
-    // Plugin cards that start off in a fresh install: Donna (beta), OpenSky (beta), and Calendar.
+    // Plugin cards that start off in a fresh install: OpenSky (beta) and Calendar.
     .map(|id| IslandCardConfig {
         id,
-        enabled: !matches!(id, IslandCardId::Proton | IslandCardId::OpenSky | IslandCardId::Calendar),
+        enabled: !matches!(id, IslandCardId::OpenSky | IslandCardId::Calendar),
     })
     .collect()
 }
@@ -923,6 +923,9 @@ pub struct IslandSettings {
     pub skip_disabled: bool,
     #[serde(default = "default_true")]
     pub return_to_search: bool,
+    /// Resting the mouse on the island's place at the top of the screen opens it.
+    #[serde(default = "default_true")]
+    pub open_on_hover: bool,
 }
 
 impl Default for IslandSettings {
@@ -939,6 +942,7 @@ impl Default for IslandSettings {
             hide_on_focus_loss: true,
             skip_disabled: true,
             return_to_search: true,
+            open_on_hover: true,
         }
     }
 }
@@ -1216,6 +1220,19 @@ pub struct ControlsStatus {
     pub volume_percent: Option<u8>,
     #[serde(default)]
     pub muted: Option<bool>,
+    /// None when no microphone is connected.
+    #[serde(default)]
+    pub mic_muted: Option<bool>,
+    #[serde(default)]
+    pub dark_mode: Option<bool>,
+    /// The screen and PC are being kept awake.
+    #[serde(default)]
+    pub keep_awake: bool,
+    /// None on a PC without a battery.
+    #[serde(default)]
+    pub battery_percent: Option<u8>,
+    #[serde(default)]
+    pub charging: bool,
     pub brightness_capability: ControlCapability,
     #[serde(default)]
     pub brightness_percent: Option<u8>,
@@ -1272,7 +1289,7 @@ pub struct Settings {
     #[serde(default)]
     pub user_name: Option<String>,
     pub hotkey: String,
-    /// Opens P.AI directly (its plugin's page).
+    /// Opens the Swoop agent, ready to type.
     #[serde(default = "default_pai_hotkey")]
     pub pai_hotkey: String,
     /// Opens the island on a new blank note.
@@ -1281,9 +1298,6 @@ pub struct Settings {
     /// Shortcuts that open the island on one card: card id ("media", "plugin:<id>") to keys.
     #[serde(default)]
     pub card_hotkeys: BTreeMap<String, String>,
-    /// The voice assistant's name (default Donna).
-    #[serde(default = "default_assistant_name")]
-    pub assistant_name: String,
     /// Check GitHub for a new stable version after start (Settings > Updates). Off by default.
     #[serde(default)]
     pub auto_update_check: bool,
@@ -1330,29 +1344,6 @@ pub fn default_note_hotkey() -> String {
     "Alt+Shift+N".to_string()
 }
 
-pub fn default_assistant_name() -> String {
-    "Donna".to_string()
-}
-
-/// A name the assistant can be called by: one or two words of letters, 2 to 20
-/// characters, e.g. Donna, Friday, Saturday. Returns the tidied name or why not.
-pub fn normalize_assistant_name(name: &str) -> Result<String, String> {
-    let words: Vec<&str> = name.split_whitespace().collect();
-    let joined = words.join(" ");
-    let letters = joined.chars().filter(|c| *c != ' ').count();
-    if words.is_empty() || words.len() > 2 || !(2..=20).contains(&letters) || !joined.chars().all(|c| c.is_alphabetic() || c == ' ') {
-        return Err("Use one or two words of letters, 2 to 20 characters (for example Donna or Friday).".to_string());
-    }
-    Ok(words
-        .iter()
-        .map(|w| {
-            let mut c = w.chars();
-            c.next().map(|f| f.to_uppercase().chain(c.flat_map(|x| x.to_lowercase())).collect()).unwrap_or_default()
-        })
-        .collect::<Vec<String>>()
-        .join(" "))
-}
-
 impl Default for Settings {
     fn default() -> Self {
         Self {
@@ -1362,7 +1353,6 @@ impl Default for Settings {
             pai_hotkey: default_pai_hotkey(),
             note_hotkey: default_note_hotkey(),
             card_hotkeys: BTreeMap::new(),
-            assistant_name: default_assistant_name(),
             auto_update_check: false,
             theme: ThemeMode::System,
             density: Density::Comfortable,
@@ -1399,8 +1389,6 @@ pub struct SettingsPatch {
     pub note_hotkey: Option<String>,
     #[serde(default)]
     pub card_hotkeys: Option<BTreeMap<String, String>>,
-    #[serde(default)]
-    pub assistant_name: Option<String>,
     #[serde(default)]
     pub auto_update_check: Option<bool>,
     #[serde(default)]
@@ -1453,12 +1441,6 @@ impl Settings {
         }
         if let Some(v) = &patch.card_hotkeys {
             self.card_hotkeys = v.clone();
-        }
-        if let Some(v) = &patch.assistant_name {
-            // Callers validate first (engine.update_settings); a bad name here keeps the old one.
-            if let Ok(name) = normalize_assistant_name(v) {
-                self.assistant_name = name;
-            }
         }
         if let Some(v) = patch.auto_update_check {
             self.auto_update_check = v;
@@ -1703,22 +1685,6 @@ pub struct AgentApprovalResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn assistant_names_are_checked_and_tidied() {
-        assert_eq!(normalize_assistant_name("  friday ").unwrap(), "Friday");
-        assert_eq!(normalize_assistant_name("mary  jane").unwrap(), "Mary Jane");
-        for bad in ["", "x", "R2D2", "hey you there", "Donna!", "abcdefghijklmnopqrstu"] {
-            assert!(normalize_assistant_name(bad).is_err(), "{bad}");
-        }
-        let mut value = serde_json::to_value(Settings::default()).unwrap();
-        value.as_object_mut().unwrap().retain(|key, _| key != "assistantName");
-        let old: Settings = serde_json::from_value(value).unwrap();
-        assert_eq!(old.assistant_name, "Donna");
-        let mut settings = Settings::default();
-        settings.apply(&SettingsPatch { assistant_name: Some("R2D2".into()), ..Default::default() });
-        assert_eq!(settings.assistant_name, "Donna");
-    }
 
     #[test]
     fn retired_plugins_card_is_dropped_on_load() {

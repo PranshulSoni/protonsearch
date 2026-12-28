@@ -21,12 +21,12 @@ async function invoke<T>(command: string, args?: Record<string, unknown>): Promi
   return tauriInvoke<T>(command, args);
 }
 
-/** Notes outside the hook (P.AI). */
+/** Notes outside the hook (Swoop's agent). */
 export async function listNotes(): Promise<NoteItem[]> {
   return isTauriRuntime() ? invoke<NoteItem[]>("notes_list") : sortNotes(readPreview());
 }
 
-/** Adds a note outside the hook (P.AI); open Notes cards refresh from notes:changed. */
+/** Adds a note outside the hook (Swoop's agent); open Notes cards refresh from notes:changed. */
 export async function addNoteNow(body: string): Promise<void> {
   const now = Date.now();
   const item: NoteItem = { id: crypto.randomUUID(), body: body.trim(), pinned: false, createdAt: now, updatedAt: now };
@@ -51,7 +51,7 @@ export function useNotes() {
   useEffect(() => {
     void reload();
     if (!isTauriRuntime()) return;
-    // Other windows (or P.AI) changing notes refresh this list.
+    // Other windows (or Swoop's agent) changing notes refresh this list.
     let off: (() => void) | undefined;
     let disposed = false;
     void import("@tauri-apps/api/event").then(({ listen }) =>

@@ -203,7 +203,7 @@ export function GitCard({
   } else {
     body = (
       <>
-        <div className="flex gap-2">
+        <div data-part="filters" className="flex gap-2">
           <Picker icon={FolderGit2} label="Project" value={repo.title} onClick={() => setView("projects")} className="flex-1" />
           <Picker
             icon={GitBranch}
@@ -218,7 +218,7 @@ export function GitCard({
         ) : rows.length === 0 ? (
           <p className="px-1 pb-3 text-[13px] text-fg-3">No commits on this branch.</p>
         ) : (
-          <ScrollArea className="min-h-0 flex-1">
+          <ScrollArea data-part="list" className="min-h-0 flex-1">
             <div
               ref={listRef}
               role="group"

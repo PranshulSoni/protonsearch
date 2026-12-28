@@ -1,12 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import {
+  BatteryCharging,
+  BatteryFull,
+  BatteryLow,
+  BatteryMedium,
   Bluetooth,
   BluetoothOff,
   ChevronRight,
+  Coffee,
+  Contrast,
+  Crop,
   Leaf,
+  Lock,
+  Mic,
+  MicOff,
+  MonitorUp,
   Moon,
   Plane,
+  Power,
   Speaker,
   Sun,
   Volume2,
@@ -19,14 +31,15 @@ import { api } from "../../bridge/api";
 import type { ControlCapability, ControlsStatus } from "../../bridge/types";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
-import { Slider } from "../ui/Slider";
-import { CARD, CardError, CardHeader, GROUP, ICON_BUTTON, PLAIN_BUTTON, ROW, ROW_DETAIL, ROW_TITLE, RowIcon } from "./CardChrome";
+import { runPaiAction } from "../../app/paiActions";
+import { TallSlider } from "../ui/Slider";
+import { CARD, CardError, CardHeader, GLASS_BUTTON, GROUP, PLAIN_BUTTON, ROW, ROW_DETAIL, ROW_TITLE, RowIcon } from "./CardChrome";
 import { AudioOutputList, CardFrame, DrillHeader, Pane, activeOutput } from "./controlsShared";
 
 type View = "main" | "wifi" | "bluetooth" | "output";
-type ControlKey = "wifi" | "bluetooth" | "mute" | "volume" | "brightness" | "output";
+type ControlKey = "wifi" | "bluetooth" | "mute" | "volume" | "brightness" | "output" | "dark" | "mic" | "awake";
 /** Values shown ahead of the engine until the status refresh after the action lands. */
-type Optimistic = { wifi?: boolean; bluetooth?: boolean; muted?: boolean; output?: string };
+type Optimistic = { wifi?: boolean; bluetooth?: boolean; muted?: boolean; output?: string; dark?: boolean; micMuted?: boolean; awake?: boolean };
 
 function without(current: Optimistic, shown: Optimistic): Optimistic {
   const next: Optimistic = { ...current };
@@ -50,7 +63,10 @@ function SettingsLink({ label, page }: { label: string; page: string }) {
   );
 }
 
-function ToggleTile({
+const ROUND = "grid size-10 shrink-0 place-items-center rounded-full transition-colors duration-200";
+
+/** Wi-Fi or Bluetooth: the round switch, what it's connected to, and the list behind it. */
+function ConnectionRow({
   label,
   drillLabel,
   on,
@@ -72,7 +88,7 @@ function ToggleTile({
   onDrill: () => void;
 }) {
   return (
-    <div className="flex min-w-0 items-center rounded-[20px] bg-raised p-1.5 pr-1">
+    <div className="flex min-w-0 items-center">
       <button
         type="button"
         role="switch"
@@ -81,48 +97,69 @@ function ToggleTile({
         title={title}
         disabled={disabled}
         onClick={onToggle}
-        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[14px] p-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-hi disabled:opacity-50"
+        className={cn(ROUND, "outline-none focus-visible:ring-2 focus-visible:ring-hi disabled:opacity-50", on ? "bg-[#0a7aff] text-white" : "bg-active text-fg-2")}
       >
-        <span
-          className={cn(
-            "grid size-10 shrink-0 place-items-center rounded-full transition-colors duration-200",
-            on ? "bg-[#0a7aff] text-white" : "bg-active text-fg-2",
-          )}
-        >
-          <Icon size={19} aria-hidden="true" />
-        </span>
-        <span className="flex min-w-0 flex-col">
+        <Icon size={19} aria-hidden="true" />
+      </button>
+      <button type="button" aria-label={drillLabel} onClick={onDrill} className={cn(ROW, "gap-2 px-2.5 py-1 hover:bg-hover")}>
+        <span className="min-w-0 flex-1">
           <span className={ROW_TITLE}>{label}</span>
           <span className={ROW_DETAIL}>{detail}</span>
         </span>
-      </button>
-      <button type="button" aria-label={drillLabel} onClick={onDrill} className={ICON_BUTTON}>
-        <ChevronRight size={17} aria-hidden="true" />
+        <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-fg-3" />
       </button>
     </div>
   );
 }
 
-function LinkTile({
+/** A square button: a switch when `on` is given (it fills with `color`), an action otherwise. */
+function Tile({
   label,
   icon: Icon,
-  capability,
-  page,
+  title,
+  on,
+  color,
+  disabled,
+  onClick,
 }: {
   label: string;
   icon: LucideIcon;
-  capability: ControlCapability;
-  page: string;
+  title?: string;
+  on?: boolean;
+  color?: string;
+  disabled?: boolean;
+  onClick: () => void;
 }) {
   return (
     <button
       type="button"
-      title={capability.reason || `Open ${label.toLowerCase()} settings`}
-      onClick={() => openSettings(page)}
-      className="flex min-w-0 items-center justify-center gap-2 rounded-[20px] bg-raised px-2 py-3 text-[13px] font-medium text-fg outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-hi"
+      role={on === undefined ? undefined : "switch"}
+      aria-checked={on}
+      title={title}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex min-w-0 flex-col items-center gap-1.5 rounded-[18px] bg-raised px-1 pt-2.5 pb-2 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-hi disabled:opacity-40"
     >
-      <Icon size={17} aria-hidden="true" className="shrink-0 text-fg-2" />
-      <span className="truncate">{label}</span>
+      <span className={cn(ROUND, on ? "text-white" : "bg-active text-fg")} style={on ? { background: color } : undefined}>
+        <Icon size={19} aria-hidden="true" />
+      </span>
+      <span className="w-full truncate text-center text-[12px] leading-4 text-fg-2">{label}</span>
+    </button>
+  );
+}
+
+function Battery({ percent, charging }: { percent: number; charging: boolean }) {
+  const Icon = charging ? BatteryCharging : percent <= 20 ? BatteryLow : percent < 80 ? BatteryMedium : BatteryFull;
+  return (
+    <button
+      type="button"
+      onClick={() => openSettings("energy_saver")}
+      aria-label={`Battery ${percent}%${charging ? ", charging" : ""}`}
+      title="Battery settings"
+      className={cn(GLASS_BUTTON, "tabular-nums")}
+    >
+      {percent}%
+      <Icon size={18} aria-hidden="true" className={charging ? "text-ok" : percent <= 20 ? "text-danger" : undefined} />
     </button>
   );
 }
@@ -181,6 +218,9 @@ export function ControlsCard({
   const wifiOn = (optimistic.wifi ?? status.wifiEnabled) === true;
   const btOn = (optimistic.bluetooth ?? status.bluetoothEnabled) === true;
   const muted = (optimistic.muted ?? status.muted) === true;
+  const dark = (optimistic.dark ?? status.darkMode) === true;
+  const micMuted = (optimistic.micMuted ?? status.micMuted) === true;
+  const awake = (optimistic.awake ?? status.keepAwake) === true;
   const outputId = optimistic.output ?? status.defaultAudioId;
   const outputs =
     optimistic.output === undefined
@@ -333,76 +373,95 @@ export function ControlsCard({
     </Pane>
   );
 
+  const quick = (action: "screenshot" | "project" | "lock" | "sleep") => {
+    // The island gets out of the way first.
+    void runPaiAction({ do: "hide" });
+    void api.quickAction(action).catch(() => undefined);
+  };
+  const link = (label: string, icon: LucideIcon, capability: ControlCapability, page: string) => (
+    <Tile label={label} icon={icon} title={capability.reason || `Open ${label.toLowerCase()} settings`} onClick={() => openSettings(page)} />
+  );
+
   const mainPane = (
     <Pane key="main">
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-2">
-          <div className="grid grid-cols-2 gap-2">
-            <ToggleTile
-              label="Wi-Fi"
-              drillLabel="Wi-Fi networks"
-              on={wifiOn}
-              icon={wifiOn ? Wifi : WifiOff}
-              detail={
-                !status.wifi.supported
-                  ? "Can't change"
-                  : status.wifiEnabled == null
-                    ? "Unavailable"
-                    : !wifiOn
-                      ? "Off"
-                      : (connectedNetwork ?? "On")
-              }
-              title={status.wifi.supported ? "Turn Wi-Fi on or off" : status.wifi.reason || "Wi-Fi can't be changed here."}
-              disabled={!status.wifi.supported || status.wifiEnabled == null || busy.has("wifi")}
-              onToggle={() => run("wifi", "Wi-Fi", () => api.setWifi(!wifiOn), "wifi", { wifi: !wifiOn })}
-              onDrill={() => setView("wifi")}
-            />
-            <ToggleTile
-              label="Bluetooth"
-              drillLabel="Bluetooth devices"
-              on={btOn}
-              icon={btOn ? Bluetooth : BluetoothOff}
-              detail={
-                !status.bluetooth.supported
-                  ? "Can't change"
-                  : status.bluetoothEnabled == null
-                    ? "Unavailable"
-                    : !btOn
-                      ? "Off"
-                      : connectedDevices > 0
-                        ? `${connectedDevices} connected`
-                        : "On"
-              }
-              title={
-                status.bluetooth.supported ? "Turn Bluetooth on or off" : status.bluetooth.reason || "Bluetooth can't be changed here."
-              }
-              disabled={!status.bluetooth.supported || status.bluetoothEnabled == null || busy.has("bluetooth")}
-              onToggle={() => run("bluetooth", "Bluetooth", () => api.setBluetooth(!btOn), "bluetooth", { bluetooth: !btOn })}
-              onDrill={() => setView("bluetooth")}
-            />
-          </div>
+          <div className="flex h-[156px] gap-2">
+            <div data-part="connections" className="flex min-w-0 flex-1 flex-col justify-between rounded-[22px] bg-raised p-2">
+              <ConnectionRow
+                label="Wi-Fi"
+                drillLabel="Wi-Fi networks"
+                on={wifiOn}
+                icon={wifiOn ? Wifi : WifiOff}
+                detail={
+                  !status.wifi.supported
+                    ? "Can't change"
+                    : status.wifiEnabled == null
+                      ? "Unavailable"
+                      : !wifiOn
+                        ? "Off"
+                        : (connectedNetwork ?? "On")
+                }
+                title={status.wifi.supported ? "Turn Wi-Fi on or off" : status.wifi.reason || "Wi-Fi can't be changed here."}
+                disabled={!status.wifi.supported || status.wifiEnabled == null || busy.has("wifi")}
+                onToggle={() => run("wifi", "Wi-Fi", () => api.setWifi(!wifiOn), "wifi", { wifi: !wifiOn })}
+                onDrill={() => setView("wifi")}
+              />
+              <ConnectionRow
+                label="Bluetooth"
+                drillLabel="Bluetooth devices"
+                on={btOn}
+                icon={btOn ? Bluetooth : BluetoothOff}
+                detail={
+                  !status.bluetooth.supported
+                    ? "Can't change"
+                    : status.bluetoothEnabled == null
+                      ? "Unavailable"
+                      : !btOn
+                        ? "Off"
+                        : connectedDevices > 0
+                          ? `${connectedDevices} connected`
+                          : "On"
+                }
+                title={
+                  status.bluetooth.supported ? "Turn Bluetooth on or off" : status.bluetooth.reason || "Bluetooth can't be changed here."
+                }
+                disabled={!status.bluetooth.supported || status.bluetoothEnabled == null || busy.has("bluetooth")}
+                onToggle={() => run("bluetooth", "Bluetooth", () => api.setBluetooth(!btOn), "bluetooth", { bluetooth: !btOn })}
+                onDrill={() => setView("bluetooth")}
+              />
+              <div data-part="output" className="flex min-w-0 items-center">
+                <span className={cn(ROUND, "bg-active text-fg-2")}>
+                  <Speaker size={18} aria-hidden="true" />
+                </span>
+                <button type="button" disabled={outputs.length === 0} onClick={() => setView("output")} className={cn(ROW, "gap-2 px-2.5 py-1 hover:bg-hover disabled:opacity-50")}>
+                  <span className="min-w-0 flex-1">
+                    <span className={ROW_TITLE}>Sound</span>
+                    <span className={ROW_DETAIL}>{current?.name ?? "No audio output"}</span>
+                  </span>
+                  <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-fg-3" />
+                </button>
+              </div>
+            </div>
 
-          <div className="grid grid-cols-3 gap-2">
-            <LinkTile label="Airplane" icon={Plane} capability={status.airplaneMode} page="airplane_mode" />
-            <LinkTile label="Night light" icon={Moon} capability={status.nightLight} page="night_light" />
-            <LinkTile label="Energy saver" icon={Leaf} capability={status.energySaver} page="energy_saver" />
-          </div>
-
-          <div className="flex flex-col gap-1.5 rounded-[20px] bg-raised px-2 py-2.5">
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                aria-label={muted ? "Unmute" : "Mute"}
-                title={muted ? "Unmute" : "Mute"}
-                disabled={status.muted == null || busy.has("mute")}
-                onClick={() => run("mute", "mute", () => api.setMuted(!muted), "display", { muted: !muted })}
-                className={ICON_BUTTON}
-              >
-                {muted ? <VolumeX size={18} aria-hidden="true" /> : <Volume2 size={18} aria-hidden="true" />}
-              </button>
-              <div className="min-w-0 flex-1" onPointerUp={commitVolume} onKeyUp={commitVolume}>
+            <div data-part="sliders" className="flex gap-2">
+              {status.brightnessCapability.supported ? (
+                <div onPointerUp={commitBrightness} onKeyUp={commitBrightness}>
+                  <TallSlider
+                    label="Brightness"
+                    value={brightness}
+                    onChange={setBrightness}
+                    disabled={status.brightnessPercent == null || busy.has("brightness")}
+                  >
+                    <span className="grid size-8 place-items-center">
+                      <Sun size={21} aria-hidden="true" />
+                    </span>
+                  </TallSlider>
+                </div>
+              ) : null}
+              <div onPointerUp={commitVolume} onKeyUp={commitVolume}>
                 {/* Muted reads as 0; unmuting returns to the kept volume. Dragging unmutes. */}
-                <Slider
+                <TallSlider
                   label="Volume"
                   value={muted ? 0 : volume}
                   onChange={(next) => {
@@ -410,46 +469,60 @@ export function ControlsCard({
                     if (muted && next > 0) run("mute", "mute", () => api.setMuted(false), "display", { muted: false });
                   }}
                   disabled={status.volumePercent == null || busy.has("volume")}
-                />
+                >
+                  <button
+                    type="button"
+                    aria-label={muted ? "Unmute" : "Mute"}
+                    title={muted ? "Unmute" : "Mute"}
+                    disabled={status.muted == null || busy.has("mute")}
+                    onClick={() => run("mute", "mute", () => api.setMuted(!muted), "display", { muted: !muted })}
+                    className="pointer-events-auto grid size-8 place-items-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-hi"
+                  >
+                    {muted ? <VolumeX size={21} aria-hidden="true" /> : <Volume2 size={21} aria-hidden="true" />}
+                  </button>
+                </TallSlider>
               </div>
-              <span className="w-11 shrink-0 pr-1.5 text-right text-[12px] font-medium tabular-nums text-fg-2">
-                {status.volumePercent == null ? "—" : `${muted ? 0 : volume}%`}
-              </span>
             </div>
-
-            {status.brightnessCapability.supported ? (
-              <div className="flex items-center gap-2">
-                <span className="grid size-8 shrink-0 place-items-center text-fg-3">
-                  <Sun size={18} aria-hidden="true" />
-                </span>
-                <div className="min-w-0 flex-1" onPointerUp={commitBrightness} onKeyUp={commitBrightness}>
-                  <Slider
-                    label="Brightness"
-                    value={brightness}
-                    onChange={setBrightness}
-                    disabled={status.brightnessPercent == null || busy.has("brightness")}
-                  />
-                </div>
-                <span className="w-11 shrink-0 pr-1.5 text-right text-[12px] font-medium tabular-nums text-fg-2">
-                  {status.brightnessPercent == null ? "—" : `${brightness}%`}
-                </span>
-              </div>
-            ) : null}
           </div>
 
-          <button
-            type="button"
-            disabled={outputs.length === 0}
-            onClick={() => setView("output")}
-            className="flex items-center gap-2 rounded-[20px] bg-raised py-2 pr-3 pl-2 text-left text-[14px] outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-hi disabled:opacity-50"
-          >
-            <span className="grid size-8 shrink-0 place-items-center text-fg-3">
-              <Speaker size={18} aria-hidden="true" />
-            </span>
-            <span className="font-medium">Output</span>
-            <span className="min-w-0 flex-1 truncate text-right text-[13px] text-fg-2">{current?.name ?? "No audio output"}</span>
-            <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-fg-3" />
-          </button>
+          <div data-part="toggles" className="grid grid-cols-5 gap-2">
+            <Tile
+              label="Dark mode"
+              icon={Contrast}
+              on={dark}
+              color="#5e5ce6"
+              disabled={status.darkMode == null || busy.has("dark")}
+              onClick={() => run("dark", "dark mode", () => api.setDarkMode(!dark), "display", { dark: !dark })}
+            />
+            <Tile
+              label={micMuted ? "Mic off" : "Mic on"}
+              icon={micMuted ? MicOff : Mic}
+              title={micMuted ? "Turn the microphone on" : "Mute the microphone"}
+              on={micMuted}
+              color="#e0383e"
+              disabled={status.micMuted == null || busy.has("mic")}
+              onClick={() => run("mic", "the microphone", () => api.setMicMuted(!micMuted), "sound", { micMuted: !micMuted })}
+            />
+            <Tile
+              label="Stay awake"
+              icon={Coffee}
+              title="Keeps the screen on until you turn this off"
+              on={awake}
+              color="#c77700"
+              disabled={busy.has("awake")}
+              onClick={() => run("awake", "that", () => api.setKeepAwake(!awake), "display", { awake: !awake })}
+            />
+            {link("Night light", Moon, status.nightLight, "night_light")}
+            {link("Airplane", Plane, status.airplaneMode, "airplane_mode")}
+          </div>
+
+          <div data-part="actions" className="grid grid-cols-5 gap-2">
+            <Tile label="Screenshot" icon={Crop} onClick={() => quick("screenshot")} />
+            <Tile label="Project" icon={MonitorUp} title="Choose what a second screen shows" onClick={() => quick("project")} />
+            {link("Energy saver", Leaf, status.energySaver, "energy_saver")}
+            <Tile label="Lock" icon={Lock} onClick={() => quick("lock")} />
+            <Tile label="Sleep" icon={Power} onClick={() => quick("sleep")} />
+          </div>
 
           {failure ? (
             <div role="alert" className="flex items-center justify-between gap-3 rounded-[20px] bg-raised py-1.5 pr-1.5 pl-3.5">
@@ -457,7 +530,6 @@ export function ControlsCard({
               <SettingsLink label="Open Windows settings" page={failure.page} />
             </div>
           ) : null}
-
         </div>
       </ScrollArea>
     </Pane>
@@ -465,7 +537,13 @@ export function ControlsCard({
 
   return (
     <div className={CARD}>
-      {view === "main" ? <CardHeader logo="quick-settings" title="Quick Settings" /> : null}
+      {view === "main" ? (
+        <CardHeader
+          logo="quick-settings"
+          title="Quick Settings"
+          end={status.batteryPercent == null ? null : <Battery percent={status.batteryPercent} charging={status.charging === true} />}
+        />
+      ) : null}
       <AnimatePresence mode="wait" initial={false}>
         {view === "wifi" ? networksPane : view === "bluetooth" ? devicesPane : view === "output" ? outputPane : mainPane}
       </AnimatePresence>

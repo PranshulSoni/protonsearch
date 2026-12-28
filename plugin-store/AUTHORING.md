@@ -40,7 +40,8 @@ A plugin can't send notifications or work while Swoop is closed. If the request 
 - `main` (a `.js` name) and `card` (a `.html` name): include at least one.
 - The package's `files` holds the text of exactly the files the manifest names, each at most 512 KiB. Or skip the package: put `manifest.json` (only the manifest) and those files in a folder and give `create_plugin` its full path as `folder`.
 - `run`, `files` and `background` in the manifest: see "run" below.
-- `permissions`: only what is needed. `network` allows `fetch` to the internet in main.js, and `https:` pictures and sound in the card; `local-network` allows `fetch` to this PC and its network (Home Assistant, Ollama, a printer); `clipboard` allows copying text; `pai` lets the assistant Donna see its results and run its commands.
+- `replaces` (optional): the id of one of Swoop's own cards. While the plugin is on, its card takes that card's place. See "Editing Swoop's own cards".
+- `permissions`: only what is needed. `network` allows `fetch` to the internet in main.js, and `https:` pictures and sound in the card; `local-network` allows `fetch` to this PC and its network (Home Assistant, Ollama, a printer); `clipboard` allows copying text; `pai` lets the Swoop agent see its results and run its commands.
 - `config`: settings shown on the plugin's card in Swoop. `type` is `text`, `number` or `boolean`. Ask for API keys here; never put one in the code.
 - `icon`: the logo, a square SVG with a 48x48 viewBox and a full-size rounded background, as `data:image/svg+xml,` plus the URL-encoded SVG. Always include one.
 - `photo`: the picture at the top of the plugin's card, 16:9 (340x190), as a `data:image/...` URI. An SVG that shows the plugin in use works well. Leave it out and Swoop draws the island card's shape with your logo and name. The whole manifest must stay under 512 KiB.
@@ -289,6 +290,35 @@ Colours: `var(--fg)`, `var(--fg-2)`, `var(--fg-3)` for text, `var(--raised)`, `v
 11. **Fit first.** Aim for under 350 px. Long lists scroll inside `list`.
 
 Swoop checks many of these when the plugin is saved. A refused plugin comes back with every reason: fix them all and send the whole plugin again.
+
+## Editing Swoop's own cards
+
+Small changes (a name, a colour, hiding a part, another size or layout) don't need a plugin: use `edit_card`. It applies at once and `reset` undoes everything. To rebuild a card completely, make a plugin with `card` and `"replaces": "weather"`.
+
+| Card | Parts you can hide, and style with `[data-part="..."]` |
+|---|---|
+| `media` | `artwork`, `album`, `progress`, `controls`, `volume`, `output` |
+| `weather` | `hours`, `details` |
+| `quick-settings` | `connections`, `sliders`, `toggles`, `actions`, `output` |
+| `calendar` | `month`, `plan` |
+| `reminders` | `add`, `filters`, `list` |
+| `notes` | `list` |
+| `clipboard` | `filters`, `list` |
+| `browser` | `search`, `filters`, `list` |
+| `git` | `filters`, `list` |
+| `agents` | `add`, `working`, `recent` |
+| `swoop` | `suggestions`, `chat`, `add` |
+| `search`, `opensky` | none; name, colour and CSS still work |
+
+Every card also has `header`. Hide only what the user asked to hide.
+
+```json
+{ "card": "weather", "accent": "#ff9500", "hide": ["details"], "css": "[data-part=hours] { padding-top: 14px }" }
+```
+
+- `accent` is `#rrggbb`; Swoop picks the text colour on it.
+- `css` only applies inside the card, and wins over Swoop's own styles. `:scope` is the card itself. Use the colours `var(--ps-fg)`, `var(--ps-fg-2)`, `var(--ps-fg-3)`, `var(--ps-raised)`, `var(--ps-hover)` and `var(--ps-hi)` (the accent), so light and dark keep working. No `@import`, `url()` or `@keyframes`.
+- `hide` and `css` replace what was there before; other fields stay. Cards are 465-520 px wide and at most 460 px high.
 
 ## Before you hand it over
 

@@ -2,15 +2,18 @@
 // island, then its settings.
 
 import { useState, type ReactNode } from "react";
-import type { PluginInfo } from "../../bridge/types";
+import type { CardEdit, PluginInfo } from "../../bridge/types";
 import { moveCard } from "../islandLogic";
 import { Icon, RouteHeading } from "../ui";
+import { CardEditor } from "./CardEditor";
 import { PrefRow } from "./PrefRow";
 import { CardShortcut, ConfigFields, NATIVE_PLUGIN_SETTINGS } from "./PluginSettings";
 import { canDo, ConfirmBar, PluginLogo, PluginPhoto } from "./pluginLook";
 
 export default function PluginPage({
   plugin,
+  defaultName,
+  edit,
   on,
   toggle,
   place,
@@ -20,6 +23,9 @@ export default function PluginPage({
   children,
 }: {
   plugin: PluginInfo;
+  /** Its name before the user renamed the card. */
+  defaultName: string;
+  edit: CardEdit;
   on: boolean;
   toggle: ReactNode;
   /** The cards in the island, in order; this plugin's card, or null when it only adds to Search. */
@@ -96,6 +102,9 @@ export default function PluginPage({
             </section>
           ) : null}
 
+          {card ? (
+            <CardEditor card={card} name={manifest.name} defaultName={defaultName} edit={edit} canEdit={Boolean(manifest.nativeCard)} />
+          ) : null}
           {native ? native() : null}
           {manifest.config.length ? <ConfigFields plugin={plugin} onSave={onConfig} /> : null}
 

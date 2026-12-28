@@ -11,7 +11,7 @@ vi.mock("../useIslandSettings", () => ({
 }));
 vi.mock("../../App", () => ({
   useApp: () => ({
-    settings: { hotkey: "Alt+Space", assistantName: "Donna", paiHotkey: "Alt+Shift+Space", noteHotkey: "Alt+Shift+N" },
+    settings: { hotkey: "Alt+Space", paiHotkey: "Alt+Shift+Space", noteHotkey: "Alt+Shift+N" },
     updateSettings: vi.fn(),
   }),
 }));
@@ -59,17 +59,17 @@ describe("Plugins page", () => {
   it("moves a plugin with the keyboard and saves the order of every card", async () => {
     saveIsland.mockClear();
     vi.spyOn(api, "pluginsList").mockResolvedValue([
-      plugin("donna", "Donna", true, { main: null, nativeCard: "proton" }),
+      plugin("swoop", "Swoop", true, { main: null, nativeCard: "proton" }),
       plugin("git", "Git", true, { main: null, nativeCard: "git" }),
       plugin("clock", "World Clock", false, { card: "card.html" }),
     ]);
     await show();
-    const logos = () => [...container.querySelectorAll<HTMLButtonElement>(".island-order-notch button")];
-    // Git is off, so it isn't on the notch.
-    expect(logos().map((b) => b.title)).toEqual(["Donna", "World Clock"]);
-    await act(async () => logos()[1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", altKey: true, bubbles: true })));
+    const names = () => [...container.querySelectorAll<HTMLButtonElement>(".plugin-grid .plugin-open")];
+    // Git is off, so it isn't among the island's cards.
+    expect(names().map((b) => b.textContent)).toEqual(["Swoop", "World Clock"]);
+    await act(async () => names()[1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", altKey: true, bubbles: true })));
     expect(saveIsland).toHaveBeenCalledExactlyOnceWith({ order: ["plugin:clock", "git", "proton"] });
-    expect(logos().map((b) => b.title)).toEqual(["World Clock", "Donna"]);
+    expect(names().map((b) => b.textContent)).toEqual(["World Clock", "Swoop"]);
   });
 
   it("removes only added plugins, and asks first", async () => {
@@ -102,13 +102,22 @@ describe("Plugins page", () => {
     expect(enable).toHaveBeenCalledExactlyOnceWith("games", true);
   });
 
-  it("keeps Donna's own settings (name, shortcut, voice) on her page", async () => {
-    vi.spyOn(api, "pluginsList").mockResolvedValue([plugin("donna", "Donna", true, { main: null, nativeCard: "proton", stage: "beta" })]);
-    vi.spyOn(api, "ttsStatus").mockResolvedValue({ configured: false, region: null });
-    await show("donna");
-    expect(container.querySelector('input[aria-label="Assistant name"]')).not.toBeNull();
-    expect(container.textContent).toContain("Starts listening.");
-    expect(container.textContent).toContain("How Donna sounds");
+  it("puts a card that stands in for one of Swoop's in its place", async () => {
+    vi.spyOn(api, "pluginsList").mockResolvedValue([
+      plugin("swoop", "Swoop", true, { main: null, nativeCard: "proton" }),
+      plugin("my-chat", "My Chat", false, { card: "card.html", replaces: "swoop" }),
+    ]);
+    await show();
+    expect([...container.querySelectorAll(".plugin-grid .plugin-open")].map((b) => b.textContent)).toEqual(["My Chat"]);
+    expect(container.querySelector('[aria-label="Turned off"]')!.textContent).toContain("My Chat is shown instead.");
+  });
+
+  it("edits one of Swoop's own cards on its page", async () => {
+    vi.spyOn(api, "pluginsList").mockResolvedValue([plugin("media", "Media", true, { main: null, nativeCard: "media" })]);
+    const edit = vi.spyOn(api, "cardEdit").mockResolvedValue({});
+    await show("media");
+    await act(async () => container.querySelector<HTMLElement>('[role="switch"][aria-label="Show Volume"]')!.click());
+    expect(edit).toHaveBeenCalledExactlyOnceWith("media", { hide: ["volume"] });
   });
 
   it("sets and removes a card's own shortcut", async () => {

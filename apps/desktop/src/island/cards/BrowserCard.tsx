@@ -283,7 +283,7 @@ export function BrowserCard({
           ) : null
         }
       />
-      <label className={cn(FIELD, "flex h-10 shrink-0 cursor-text items-center gap-2.5 px-3.5")}>
+      <label data-part="search" className={cn(FIELD, "flex h-10 shrink-0 cursor-text items-center gap-2.5 px-3.5")}>
         <Search
           size={16}
           aria-hidden="true"
@@ -300,12 +300,13 @@ export function BrowserCard({
         />
       </label>
       <AnimatedTabs
+        part="filters"
         tabs={TABS}
         value={tab}
         onChange={setTab}
         label="Browser history filter"
       />
-      <ScrollArea className="min-h-0 flex-1">{body}</ScrollArea>
+      <ScrollArea data-part="list" className="min-h-0 flex-1">{body}</ScrollArea>
     </div>
   );
 }

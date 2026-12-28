@@ -4,18 +4,20 @@ import { openWithPlugins } from "../lib/plugins";
 import { CalendarCard } from "./cards/CalendarCard";
 import type { AvailableUpdate, PluginInfo } from "../bridge/types";
 import { PluginCard } from "./cards/PluginCard";
-import { endPaiSession, ProtonCard } from "./cards/ProtonCard";
+import { currentChat, SwoopCard } from "./cards/SwoopCard";
 import { OpenSkyCard } from "./cards/OpenSkyCard";
 import { ReminderAlert, useReminderAlerts } from "./cards/ReminderAlert";
 import { UpdateAlert } from "./cards/UpdateAlert";
 import type { TodoItem } from "../lib/todoStore";
-import { sortByOrder } from "../app/islandLogic";
+import { mergeOrder, placeOf, replacedCard, sortByOrder } from "../app/islandLogic";
+import { CardEditContext, useCardEdits, useCardEditStyles } from "../lib/cardEdits";
 import { onPai, PAI_ISLAND_EVENT, type PaiAction } from "../app/paiActions";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion, type Transition } from "motion/react";
 import { api, isTauriRuntime } from "../bridge/api";
 import type { IslandCardId, SearchResult, SearchScope } from "../bridge/types";
 import { SearchCard, UnsupportedCard } from "./IslandCards";
+import { ArrangeCards } from "./ArrangeCards";
 import { AgentsCard } from "./cards/AgentsCard";
 import { BrowserCard } from "./cards/BrowserCard";
 import { ClipboardCard } from "./cards/ClipboardCard";
@@ -38,7 +40,6 @@ import {
   islandWindowWidth,
   visibleIslandCards,
   pluginCardNames,
-  setAssistantName,
   type IslandVariant,
 } from "./islandDims";
 import { markTyping, recordFrames } from "../lib/perfProbe";
@@ -60,7 +61,7 @@ const MemoWeatherCard = memo(WeatherCard);
 const MemoNotesCard = memo(NotesCard);
 const MemoCalendarCard = memo(CalendarCard);
 const MemoPluginCard = memo(PluginCard);
-const MemoProtonCard = memo(ProtonCard);
+const MemoSwoopCard = memo(SwoopCard);
 const MemoOpenSkyCard = memo(OpenSkyCard);
 
 /**
@@ -68,6 +69,12 @@ const MemoOpenSkyCard = memo(OpenSkyCard);
  * padding around this surface; geometry reported here is the surface only.
  * Binding: docs/design/ISLAND_V9_SPEC.md.
  */
+
+const NO_EDIT = {};
+/** Names agents and shortcuts use for the built-in cards. */
+const CARD_NAMES: Record<string, string> = {
+  pai: "proton", swoop: "proton", agents: "agent", "quick-settings": "controls", reminders: "bell",
+};
 
 // How long the island takes to come out of the screen edge and to go back in.
 const OPEN_MS = 680;
@@ -102,8 +109,6 @@ export default function IslandView() {
         (list) => {
           const withCards = list.filter((p) => p.enabled && p.runnable && p.manifest.card);
           pluginLoads.current += 1;
-          pluginCardNames.clear();
-          withCards.forEach((p) => pluginCardNames.set("plugin:" + p.manifest.id, p.manifest.name));
           setCardPlugins(withCards);
         },
         () => setCardPlugins([]),
@@ -111,15 +116,31 @@ export default function IslandView() {
     void load();
     return onPai("plugins:changed", () => void load());
   }, []);
-  const cards = useMemo(
-    () =>
-      sortByOrder(
-        [...visibleIslandCards(settings), ...cardPlugins.map((p) => `plugin:${p.manifest.id}` as IslandCardId)],
-        (id) => id,
-        settings?.order,
-      ),
-    [settings, cardPlugins],
-  );
+  const edits = useCardEdits();
+  useCardEditStyles(edits);
+  // Before the labels below are read.
+  useMemo(() => {
+    pluginCardNames.clear();
+    cardPlugins.forEach((p) => pluginCardNames.set("plugin:" + p.manifest.id, p.manifest.name));
+    Object.entries(edits).forEach(([card, { name }]) => name && pluginCardNames.set(card, name));
+  }, [cardPlugins, edits]);
+  const cards = useMemo(() => {
+    const order = settings?.order;
+    const replaced = cardPlugins.map((p) => replacedCard(p.manifest));
+    return sortByOrder(
+      [
+        ...visibleIslandCards(settings).filter((id) => !replaced.includes(id)).map((id) => ({ id, place: id as string | null })),
+        ...cardPlugins.map((p) => ({ id: `plugin:${p.manifest.id}` as IslandCardId, place: placeOf(p.manifest, order) })),
+      ],
+      (card) => card.place,
+      order,
+    ).map((card) => card.id);
+  }, [settings, cardPlugins]);
+  // Asking for a card a plugin stands in for opens the plugin's.
+  const resolveCard = (id: IslandCardId): IslandCardId => {
+    const stand = cardPlugins.find((p) => replacedCard(p.manifest) === id);
+    return stand ? (`plugin:${stand.manifest.id}` as IslandCardId) : id;
+  };
   const cardsRef = useRef(cards);
   cardsRef.current = cards;
   // Until the bootstrap settings arrive, the look cached by the settings page
@@ -127,7 +148,6 @@ export default function IslandView() {
   const [cachedLook] = useState(readIslandLook);
   const look = bootstrap.settings ? lookFrom(bootstrap.settings.launcher.island, bootstrap.settings.theme) : cachedLook;
   const resolvedTheme = useResolvedTheme(look.theme);
-  useEffect(() => setAssistantName(bootstrap.settings?.assistantName ?? ""), [bootstrap.settings?.assistantName]);
   useEffect(() => {
     if (bootstrap.settings) {
       writeIslandLook(lookFrom(bootstrap.settings.launcher.island, bootstrap.settings.theme));
@@ -145,17 +165,17 @@ export default function IslandView() {
   );
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>("all");
-  // P.AI: a search it asked for (highlight or open its top hit), the row to flash, and its card width.
+  // The Swoop agent: a search it asked for (highlight or open its top hit), and the row to flash.
   const [paiPick, setPaiPick] = useState<{ query: string; open: boolean } | null>(null);
   const [flashId, setFlashId] = useState<string | null>(null);
-  const [paiWidth, setPaiWidth] = useState<number | null>(null);
-  // Alt+Shift+Space: a small island with only P.AI's voice mode (no page dots).
-  const [paiMini, setPaiMini] = useState(false);
-  // Bumped each time the voice island opens, so P.AI starts a fresh conversation.
-  const [paiSession, setPaiSession] = useState(0);
-  // Set when the assistant showed search results: Escape returns to it (pill or full).
-  const paiReturnRef = useRef<boolean | null>(null);
+  // Set when the Swoop agent showed search results: Escape returns to its chat.
+  const paiReturnRef = useRef(false);
+  // The card hovering opens: the last one used.
+  const lastCardRef = useRef<IslandCardId>("search");
   const [quickNote, setQuickNote] = useState(0);
+  const [draft, setDraft] = useState("");
+  // Holding the dots: the cards as icons, to drag into a new order.
+  const [arranging, setArranging] = useState(false);
   // Alert state: a due reminder shown as a short, wide pill instead of a card.
   // The island's alert pill: a due reminder or a new Swoop version.
   const [alertItem, setAlertItem] = useState<{ kind: "reminder"; item: TodoItem } | { kind: "update"; update: AvailableUpdate } | null>(null);
@@ -251,21 +271,19 @@ export default function IslandView() {
   // Measured content height per card, kept across switches so a card reopens at its
   // fitted size instead of first growing to the default and then shrinking back.
   const [natural, setNatural] = useState<Partial<Record<IslandCardId, number>>>({});
+  const iconRows = Math.ceil(cards.length / 5);
   const measured = natural[activeCard];
   const fitted =
     activeCard !== "search" && measured != null
-      ? Math.max(paiMini ? 52 : 140, Math.min(MAX_ISLAND_HEIGHT, measured + (paiMini ? 2 : 33))) // 33 = dots footer + borders
+      ? Math.max(140, Math.min(MAX_ISLAND_HEIGHT, measured + 33)) // 33 = dots footer + borders
       : null;
-  const paiSize = paiMini ? 380 : paiWidth;
-  const sized =
-    activeCard === "proton" && paiSize
-      ? { ...dims, width: Math.min(paiSize, dims.width), radius: paiMini ? 26 : dims.radius }
-      : dims;
   const surfaceDims = alertItem
     ? { ...dims, width: Math.min(440, dims.width), height: 72, radius: 36 }
+    : arranging
+      ? { ...dims, width: Math.min(500, islandWindowWidth(stageWidth)), height: 84 + iconRows * 88, radius: 38 }
     : fitted == null
-      ? sized
-      : { ...sized, height: fitted };
+      ? dims
+      : { ...dims, height: fitted };
   useLayoutEffect(() => {
     const slot = surfaceRef.current?.querySelector<HTMLElement>(`.island-card-slot[data-card="${activeCard}"]`);
     if (!slot || activeCard === "search") return;
@@ -340,12 +358,22 @@ export default function IslandView() {
     return () => window.clearTimeout(timer);
   }, [compact, activeCard]);
 
+  // Hidden: back to the empty pill, so no card keeps rendering, animating or asking for data.
+  const park = useCallback(() => {
+    paiReturnRef.current = false;
+    setVisibility("hidden");
+    setArranging(false);
+    setAlertItem(null);
+    setActiveCard("search");
+    setCompact(true);
+    setQuery("");
+    setVariant("default");
+  }, []);
+
   const requestHide = useCallback(() => {
     if (visibility === "closing" || visibility === "hidden") return;
     const finish = () => {
-      paiReturnRef.current = null;
-      endPaiSession();
-      setVisibility("hidden");
+      park();
       void api.hideIsland().catch(() => undefined);
     };
     if (prefersReducedMotion()) {
@@ -361,7 +389,14 @@ export default function IslandView() {
   hideRef.current = requestHide;
   visibilityRef.current = visibility;
 
-  // P.AI island actions arrive from any window (paiActions.ts broadcasts them).
+  // Island actions arrive from any window (paiActions.ts broadcasts them).
+  const cardNamed = (name: unknown): IslandCardId => {
+    const id = String(name);
+    const plugin = cardPlugins.some((p) => p.manifest.id === id) ? `plugin:${id}` : null;
+    return resolveCard((CARD_NAMES[id] ?? plugin ?? id) as IslandCardId);
+  };
+  const cardNamedRef = useRef(cardNamed);
+  cardNamedRef.current = cardNamed;
   const applyPai = (action: PaiAction) => {
     if (action.do === "hide") return hideRef.current();
     if (action.do === "alert") {
@@ -375,16 +410,9 @@ export default function IslandView() {
       return;
     }
     if (action.do === "card") {
-      const card = (action.card === "pai" ? "proton" : action.card) as IslandCardId;
-      if (action.mini === true) {
-        setPaiMini(true);
-        setPaiSession((n) => n + 1);
-        setActiveCard("proton");
-        setCompact(false);
-        return;
-      }
-      setPaiMini(false);
+      const card = cardNamed(action.card);
       if (action.new === true && card === "notes") setQuickNote((n) => n + 1);
+      setDraft(typeof action.draft === "string" ? action.draft : "");
       return switchCardRef.current(card);
     }
     if (action.do !== "search") return;
@@ -393,8 +421,7 @@ export default function IslandView() {
     const scopes: SearchScope[] = ["all", "files", "folders", "apps", "browser", "actions", "ocr"];
     setScope(scopes.includes(action.scope as SearchScope) ? (action.scope as SearchScope) : "all");
     setQuery(text);
-    if (activeCard === "proton") paiReturnRef.current = paiMini;
-    setPaiMini(false);
+    paiReturnRef.current = activeCard === "proton";
     setPaiPick({ query: text, open: action.open === true });
     setActiveCard("search");
     setCompact(false);
@@ -408,28 +435,24 @@ export default function IslandView() {
   });
   const activeCardRef = useRef(activeCard);
   activeCardRef.current = activeCard;
-  const paiMiniRef = useRef(paiMini);
-  paiMiniRef.current = paiMini;
   const applyPaiRef = useRef(applyPai);
   applyPaiRef.current = applyPai;
   useEffect(
     () =>
       onPai<PaiAction>(PAI_ISLAND_EVENT, (action) => {
-        // Donna is a plugin (beta, off by default): while it's off, her shortcut does nothing.
-        if (action.do === "card" && (action.card === "pai" || action.card === "proton") && !cardsRef.current.includes("proton")) return;
         // A card's own shortcut: does nothing while its plugin is off, and closes the card when it is open.
         if (action.toggle === true) {
-          if (!cardsRef.current.includes(action.card as IslandCardId)) return;
-          if (visibilityRef.current !== "hidden" && activeCardRef.current === action.card) return hideRef.current();
+          const card = cardNamedRef.current(action.card);
+          if (!cardsRef.current.includes(card)) return;
+          if (visibilityRef.current !== "hidden" && activeCardRef.current === card) return hideRef.current();
         }
-        if (action.mini === true && visibilityRef.current !== "hidden" && paiMiniRef.current) return hideRef.current();
         if (visibilityRef.current !== "hidden" || action.do === "hide") return applyPaiRef.current(action);
         pendingPaiRef.current = action;
         void api.showIsland().catch(() => undefined);
       }),
     [],
   );
-  // Once its search answers, P.AI's pick is opened or flashed.
+  // Once its search answers, the agent's pick is opened or flashed.
   useEffect(() => {
     if (!paiPick || activeCard !== "search" || searchState.pending || searchState.query !== paiPick.query) return;
     const top = searchState.results[0];
@@ -447,8 +470,8 @@ export default function IslandView() {
   const switchCard = useCallback(
     (card: IslandCardId, nextVariant: IslandVariant = "default") => {
       if (!cards.includes(card)) return;
-      paiReturnRef.current = null;
-      setPaiMini(false);
+      paiReturnRef.current = false;
+      lastCardRef.current = card;
       setAlertItem(null);
       const nextCompact = card === "search" && !query.trim();
       if (card === activeCard && nextVariant === variant) {
@@ -510,18 +533,16 @@ export default function IslandView() {
   );
 
   const backToCard = useCallback(() => {
+    if (arranging) return setArranging(false);
     if (switchTimerRef.current != null) window.clearTimeout(switchTimerRef.current);
     switchTimerRef.current = null;
     pendingSwitchRef.current = null;
-    // Results the assistant opened: Escape goes back to it, same conversation, listening.
-    if (activeCard === "search" && paiReturnRef.current !== null) {
-      const mini = paiReturnRef.current;
-      paiReturnRef.current = null;
+    // Results the Swoop agent opened: Escape goes back to its chat.
+    if (activeCard === "search" && paiReturnRef.current) {
+      paiReturnRef.current = false;
       setQuery("");
       setScope("all");
       setVariant("default");
-      setPaiMini(mini);
-      setPaiSession((n) => n + 1);
       setActiveCard("proton");
       setCompact(false);
       return;
@@ -552,7 +573,7 @@ export default function IslandView() {
     }
     armSettle(dims.height, 0);
     requestHide();
-  }, [activeCard, armSettle, compact, dims.height, requestHide, searchLabels, searchState.results.length, stageWidth, variant]);
+  }, [activeCard, arranging, armSettle, compact, dims.height, requestHide, searchLabels, searchState.results.length, stageWidth, variant]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -583,23 +604,25 @@ export default function IslandView() {
         if (disposed) return;
         // Listen exactly once: re-subscribing on every render previously caused
         // duplicate island:shown handlers and duplicate island-open perf marks.
-        const offShown = await listen("island:shown", () => {
-          paiReturnRef.current = null;
+        const offShown = await listen<{ peek?: boolean }>("island:shown", ({ payload }) => {
+          paiReturnRef.current = false;
           setClipboardRevision((r) => r + 1);
           if (switchTimerRef.current != null) window.clearTimeout(switchTimerRef.current);
           switchTimerRef.current = null;
           pendingSwitchRef.current = null;
-          const target = islandCardDims({ card: "search", stageWidth, compact: true, searchMatches: 0 });
+          // The mouse opened it: straight to the card used last.
+          const last = lastCardRef.current;
+          const first = payload?.peek && cardsRef.current.includes(last) ? last : "search";
+          const target = islandCardDims({ card: first, stageWidth, compact: first === "search", searchMatches: 0 });
           armSettle(target.height, 0);
           recordFrames("island-open", 450);
           if (closeTimerRef.current != null) window.clearTimeout(closeTimerRef.current);
           if (openTimerRef.current != null) window.clearTimeout(openTimerRef.current);
-          setActiveCard("search");
-          setCompact(true);
+          setActiveCard(first);
+          setCompact(first === "search");
           setQuery("");
           setScope("all");
           setVariant("default");
-          setPaiMini(false);
           setAlertItem(null);
           setVisibility("opening");
           openTimerRef.current = window.setTimeout(
@@ -610,7 +633,7 @@ export default function IslandView() {
           inputRef.current?.focus();
           // Showing can resize the native window behind our back; resend the next size.
           lastGeometryKeyRef.current = "";
-          // A P.AI action that summoned the island applies after this reset.
+          // An action that summoned the island applies after this reset.
           const pending = pendingPaiRef.current;
           pendingPaiRef.current = null;
           if (pending) applyPaiRef.current(pending);
@@ -626,7 +649,7 @@ export default function IslandView() {
         addListener(offDismiss);
         // Park the surface in its pre-pop state whenever the window is hidden, so
         // the next summon pops in instead of flashing the previous, fully drawn frame.
-        const offHidden = await listen("island:hidden", () => setVisibility("hidden"));
+        const offHidden = await listen("island:hidden", park);
         addListener(offHidden);
         // The window is prewarmed hidden. If it was summoned before these listeners
         // existed it is already on screen and must stay visible.
@@ -641,7 +664,7 @@ export default function IslandView() {
       disposed = true;
       unlisteners.forEach((unlisten) => unlisten());
     };
-  }, [armSettle, stageWidth]);
+  }, [armSettle, park, stageWidth]);
 
   useEffect(() => {
     return () => {
@@ -756,6 +779,23 @@ export default function IslandView() {
     bootstrap.refresh();
   }, [bootstrap]);
 
+  const saveOrder = (visible: string[]) => {
+    const launcher = bootstrap.settings?.launcher;
+    if (!launcher) return;
+    const { order = [], cards: native } = launcher.island;
+    const all = [...new Set([...order, ...native.map((card) => card.id as string), ...cards])];
+    void api
+      .updateSettings({ launcher: { ...launcher, island: { ...launcher.island, order: mergeOrder(all, visible) } } })
+      .then(bootstrap.refresh, () => undefined);
+  };
+
+  // The chat in the Swoop card is not listed among the agents.
+  const chat = activeCard === "agent" ? currentChat() : null;
+  const agentThreads = useMemo(
+    () => bootstrap.agentTasks.filter((task) => (task.parentId ?? task.id) !== chat),
+    [bootstrap.agentTasks, chat],
+  );
+
   const renderCard = (cardId: IslandCardId) => {
     switch (cardId) {
       case "search":
@@ -795,7 +835,7 @@ export default function IslandView() {
         return (
           <MemoAgentsCard
             status={bootstrap.agentStatus}
-            tasks={bootstrap.agentTasks}
+            tasks={agentThreads}
             onPause={pauseAgent}
             onResume={resumeAgent}
             onChanged={bootstrap.refresh}
@@ -826,7 +866,7 @@ export default function IslandView() {
       case "calendar":
         return <MemoCalendarCard />;
       case "proton":
-        return <MemoProtonCard key={paiSession} mini={paiMini} onWidth={setPaiWidth} />;
+        return <MemoSwoopCard status={bootstrap.agentStatus} tasks={bootstrap.agentTasks} draft={draft} onChanged={bootstrap.refresh} />;
       case "opensky":
         return <MemoOpenSkyCard />;
       case "media":
@@ -867,7 +907,7 @@ export default function IslandView() {
     }
   };
 
-  const showDots = look.showDots && !paiMini && !alertItem;
+  const showDots = look.showDots && !alertItem && !arranging;
   const anchor = settings?.placement?.anchor ?? "top_center";
   // A top anchor is attached to the screen edge: flat top, shoulders curving into the edge.
   const attached = anchor.startsWith("top");
@@ -898,6 +938,7 @@ export default function IslandView() {
       active={activeCard}
       compact={compact}
       onSelect={(next) => switchCard(next)}
+      onHold={() => setArranging(true)}
     />
   ) : null;
 
@@ -935,9 +976,9 @@ export default function IslandView() {
         transition={morph}
         className={[
           "island-surface",
-          compact ? "island-surface--compact" : "island-surface--expanded",
+          compact && !arranging ? "island-surface--compact" : "island-surface--expanded",
           look.glass ? "island-surface--glass" : "",
-          paiMini || alertItem ? "island-surface--mini" : "",
+          alertItem ? "island-surface--mini" : "",
           light ? "island-surface--light" : "",
           visibility === "opening" ? "island-surface--opening" : "",
           visibility === "closing" ? "island-surface--closing" : "",
@@ -958,12 +999,12 @@ export default function IslandView() {
         onPointerUp={onPointerUp}
         onClick={onSurfaceClick}
       >
-        <div className={"island-inner" + (compact ? " island-inner--compact" : " island-scrollable")}>
+        <div className={"island-inner" + (compact && !arranging ? " island-inner--compact" : " island-scrollable")}>
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div
-              key={alertItem ? "alert" : activeCard}
+              key={alertItem ? "alert" : arranging ? "arrange" : activeCard}
               className="island-card-slot"
-              data-card={alertItem ? "alert" : activeCard}
+              data-card={alertItem ? "alert" : arranging ? "arrange" : activeCard}
               style={{ display: "flex" }}
               aria-hidden={false}
               initial={{ opacity: 0, y: 6 }}
@@ -980,8 +1021,19 @@ export default function IslandView() {
                   setAlertItem(null);
                   hideRef.current();
                 }} />
+              ) : arranging ? (
+                <ArrangeCards
+                  cards={cards}
+                  plugins={cardPlugins}
+                  onOrder={saveOrder}
+                  onOpen={(card) => {
+                    setArranging(false);
+                    switchCard(card);
+                  }}
+                  onDone={() => setArranging(false)}
+                />
               ) : (
-                renderCard(activeCard)
+                <CardEditContext.Provider value={edits[activeCard] ?? NO_EDIT}>{renderCard(activeCard)}</CardEditContext.Provider>
               )}
             </motion.div>
           </AnimatePresence>

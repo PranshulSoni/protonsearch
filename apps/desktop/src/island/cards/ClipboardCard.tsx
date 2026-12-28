@@ -83,12 +83,13 @@ export function ClipboardCard({
     <div className={CARD}>
       <CardHeader logo="clipboard" title="Clipboard" subtitle={subtitle} />
       <AnimatedTabs
+        part="filters"
         tabs={CLIP_TABS}
         value={tab}
         onChange={onTab}
         label="Clipboard categories"
       />
-      <ScrollArea className="min-h-0 flex-1">
+      <ScrollArea data-part="list" className="min-h-0 flex-1">
         {error ? (
           <CardEmpty title="Clipboard history is unavailable." hint={error} />
         ) : pending && results.length === 0 ? (

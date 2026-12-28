@@ -104,31 +104,33 @@ Agents take on longer tasks while you keep working: sort a messy Downloads folde
 - **Powered by [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)**, an open-source agent runtime. Swoop can install it for you after showing you exactly what it will install.
 - Agents are optional and never run unless you start one.
 
-### Donna (Beta)
+### The Swoop agent
 
-Donna is a voice assistant that lives in the island. Ask by voice or by typing: find a file, add a note or a reminder, change a setting, or hand a task to an agent. Donna is a plugin, off by default; turn it on in **Plugins**.
+Type what you want in the Swoop card and it does it: find a file, set a reminder, change a setting, make a new card, or restyle one that is already there. "Make the Media card green" works, and so does "make a card that shows my CPU and memory".
+
+You can also edit cards yourself: open any card's page in **Plugins** and choose **Edit this card**. Every edit can be reset.
 
 ### Plugins
 
 <p align="center"><img src="assets/brand/readme/plugins.png" alt="The Swoop Plugins page" width="720" /></p>
 
-Swoop is built to grow. Every plugin can be turned on or off, and its settings live inside its own card.
+Swoop is built to grow. Every plugin can be turned on or off, and its settings live inside its own card. Drag the cards on the Plugins page to reorder them, or hold the dots in the island and drag there.
 
 | Plugin | What it does |
 |---|---|
 | **Notes** | Quick notes in the island. `Alt + Shift + N` starts a new one. |
 | **Weather** | Current weather and the forecast for your city. |
-| **Calendar** | A month view with the plan for each day. |
+| **Calendar** | See your month, and pin notes to a day. |
 | **Unit Converter** | `10 km to mi`, `72 f in c`, data sizes and more. |
 | **Google Search** | Type `g` and a question to search Google. |
 | **Google Lens** | Select part of your screen and search it as an image. |
-| **Donna** (Beta) | The voice assistant described above. |
+| **Swoop** | The agent described above. |
 
 #### Let an AI agent build your plugin
 
 Swoop gives every plugin its frame, look and rules, and the agent builds the rest. Plugins can call web APIs, talk to devices on your network, save data, and add cards to the island or results to the launcher.
 
-- **In Swoop:** start an agent and describe what you want, such as "make a plugin that flips a coin". When it finishes, click **Add plugin**.
+- **In Swoop:** open the Swoop card and describe what you want, such as "make a card that flips a coin". When it finishes, click **Add card**.
 - **In Claude Code, Codex, Cursor or any MCP client:** Swoop has a built-in MCP server. **Plugins > Copy MCP command** gives you the line for Claude Code. In other clients, add a stdio server that runs `Swoop.exe` with the argument `--mcp`:
 
 ```json
@@ -218,7 +220,7 @@ Swoop is local-first.
 - Your index, clipboard history, notes, reminders and browser history are stored only on your PC, in `%APPDATA%\protonsearch\v2`.
 - There is **no account and no telemetry**. Swoop does not collect anything about you or how you use it.
 - OCR and document reading run on your PC. Your files are never uploaded.
-- Features that need the internet only connect when you use them: agents and Donna (to the AI provider you chose), Google Search and Lens, weather, update checks and the Plugin Store.
+- Features that need the internet only connect when you use them: agents (to the AI provider you chose), Google Search and Lens, weather, update checks and the Plugin Store.
 
 [PRIVACY.md](PRIVACY.md) lists exactly what each of those features sends, and where.
 

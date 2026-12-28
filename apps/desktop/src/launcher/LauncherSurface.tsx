@@ -1222,7 +1222,7 @@ const LauncherSurface = forwardRef<LauncherSurfaceHandle, LauncherSurfaceProps>(
       [runSearch],
     );
 
-    // P.AI's launcher action types a search in for the user.
+    // Swoop's agent's launcher action types a search in for the user.
     useEffect(
       () =>
         onPai<string>(PAI_LAUNCHER_EVENT, (value) => {

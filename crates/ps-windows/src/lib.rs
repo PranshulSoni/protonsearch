@@ -346,6 +346,22 @@ pub fn get_clipboard_image_png() -> Option<Vec<u8>> {
         None
     }
 }
+/// Battery charge (0-100) and whether it is plugged in; None on a PC without a battery.
+pub fn battery() -> Option<(u8, bool)> {
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+        let mut status = SYSTEM_POWER_STATUS::default();
+        GetSystemPowerStatus(&mut status).ok()?;
+        // 128: no battery. 255: unknown.
+        (status.BatteryFlag < 128 && status.BatteryLifePercent <= 100).then_some((status.BatteryLifePercent, status.ACLineStatus == 1))
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
+}
+
 /// True while the PC runs on battery; false on AC power or when unknown.
 pub fn on_battery() -> bool {
     #[cfg(windows)]
@@ -815,6 +831,30 @@ pub fn set_audio_mute(muted: bool) -> anyhow::Result<()> {
     #[cfg(windows)]
     {
         imp::audio::set_mute(muted)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = muted;
+        anyhow::bail!("audio adapters are only supported on Windows")
+    }
+}
+
+/// Whether the default microphone is muted for every app; an error when there is none.
+pub fn get_mic_mute() -> anyhow::Result<bool> {
+    #[cfg(windows)]
+    {
+        imp::audio::get_mic_mute()
+    }
+    #[cfg(not(windows))]
+    {
+        anyhow::bail!("audio adapters are only supported on Windows")
+    }
+}
+
+pub fn set_mic_mute(muted: bool) -> anyhow::Result<()> {
+    #[cfg(windows)]
+    {
+        imp::audio::set_mic_mute(muted)
     }
     #[cfg(not(windows))]
     {

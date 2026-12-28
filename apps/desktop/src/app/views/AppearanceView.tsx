@@ -3,7 +3,6 @@
 
 import { useCallback, useState, type CSSProperties } from "react";
 import { useApp } from "../../App";
-import { assistantName } from "./AssistantSettings";
 import type { PluginManifest, ThemeMode } from "../../bridge/types";
 import { useResolvedTheme } from "../../lib/islandLook";
 import { Panel, RouteHeading, SavedStamp, StateNotice, Switch, useSavedStamp } from "../ui";
@@ -147,6 +146,9 @@ export function AppearanceControls() {
                 <span>Frosted</span>
               </div>
             </PrefRow>
+            <PrefRow title="Open on hover" description="Rest the mouse on the top edge of the screen.">
+              <Switch checked={island.openOnHover !== false} label="Open on hover" onChange={(next) => saveIsland({ openOnHover: next })} />
+            </PrefRow>
             <PrefRow title="Page dots" description="One dot per enabled card.">
               <Switch checked={island.showDots} label="Show page dots" onChange={(next) => saveIsland({ showDots: next })} />
             </PrefRow>
@@ -159,7 +161,7 @@ export function AppearanceControls() {
               }
               style={{ "--glass": glassLevel / 100 } as CSSProperties}
             >
-              <div className="ap-island-search">Ask {assistantName(settings)} or search</div>
+              <div className="ap-island-search">Search</div>
               {ROWS.map(({ id, title, note }) => (
                 <div className="ap-island-row" key={id}>
                   <PluginLogo manifest={{ id } as PluginManifest} />

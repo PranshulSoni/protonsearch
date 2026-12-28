@@ -13,6 +13,7 @@ import type {
   AgentTask,
   AgentTaskNode,
   AgentPermissionState,
+  CardEdit,
   ControlsStatus,
   MediaSessionInfo,
   MonitorInfo,
@@ -70,7 +71,8 @@ type Bridge = {
   hideIsland(): Promise<void>;
   setIslandGeometry(width: number, height: number): Promise<void>;
   perfMark(label: string, epochMs: number): Promise<void>;
-  agentStart(request: AgentRunRequest, parentId?: string | null): Promise<void>;
+  /** `context` goes to the agent with the prompt but is no part of the conversation. */
+  agentStart(request: AgentRunRequest, parentId?: string | null, context?: string): Promise<void>;
   agentDelete(taskId: string): Promise<void>;
   agentRename(taskId: string, title: string): Promise<void>;
   agentCancel(runId?: string | null): Promise<void>;
@@ -107,8 +109,13 @@ type Bridge = {
   /** Any Windows Settings page by its ms-settings name, e.g. "display" or "colors". */
   openSettingsUri(page: string): Promise<void>;
   setDarkMode(on: boolean): Promise<void>;
-  /** MP3 (base64) of `text` in an Azure neural voice; fails when no key is set up. */
-  ttsSpeak(text: string, voice: string): Promise<string>;
+  setMicMuted(muted: boolean): Promise<void>;
+  setKeepAwake(on: boolean): Promise<void>;
+  quickAction(action: "screenshot" | "project" | "lock" | "sleep"): Promise<void>;
+  /** What was changed about Swoop's own cards, by card id. */
+  cardEdits(): Promise<Record<string, CardEdit>>;
+  /** Fields left out stay as they are; `reset` puts Swoop's design back first. */
+  cardEdit(card: string, patch: Partial<CardEdit> & { reset?: boolean }): Promise<Record<string, CardEdit>>;
   pluginsList(): Promise<PluginInfo[]>;
   pluginSource(id: string, file: string): Promise<string>;
   pluginSetEnabled(id: string, enabled: boolean): Promise<PluginInfo[]>;
@@ -135,9 +142,6 @@ type Bridge = {
   updateCheck(): Promise<UpdateCheckResult>;
   /** Downloads, verifies and starts the installer for that version; the app then closes. */
   updateInstall(version: string): Promise<void>;
-  /** Opens Google sign-in in the browser; resolves once it finishes (up to 5 minutes). */
-  ttsStatus(): Promise<{ configured: boolean; region: string | null }>;
-  ttsKeySave(region: string, key: string): Promise<{ configured: boolean; region: string | null }>;
   setResolution(width: number, height: number): Promise<void>;
   /** `positionMs` is the target of a "seek". */
   mediaCommand(action: string, positionMs?: number): Promise<void>;
@@ -193,7 +197,11 @@ const tauriBridge: Bridge = {
   openSettings: (page) => invoke<void>("control_open_settings", { page }),
   openSettingsUri: (page) => invoke<void>("system_open_settings_uri", { page }),
   setDarkMode: (on) => invoke<void>("system_set_dark_mode", { on }),
-  ttsSpeak: (text, voice) => invoke<string>("tts_speak", { text, voice }),
+  setMicMuted: (muted) => invoke<void>("control_set_mic_muted", { muted }),
+  setKeepAwake: (on) => invoke<void>("control_set_keep_awake", { on }),
+  quickAction: (action) => invoke<void>("control_quick_action", { action }),
+  cardEdits: () => invoke<Record<string, CardEdit>>("card_edits"),
+  cardEdit: (card, patch) => invoke<Record<string, CardEdit>>("card_edit", { card, patch }),
   pluginsList: () => invoke<PluginInfo[]>("plugins_list"),
   pluginSource: (id, file) => invoke<string>("plugin_source", { id, file }),
   pluginSetEnabled: (id, enabled) => invoke<PluginInfo[]>("plugin_set_enabled", { id, enabled }),
@@ -211,8 +219,6 @@ const tauriBridge: Bridge = {
   pluginUninstall: (id) => invoke<PluginInfo[]>("plugin_uninstall", { id }),
   updateCheck: () => invoke<UpdateCheckResult>("update_check"),
   updateInstall: (version) => invoke<void>("update_install", { version }),
-  ttsStatus: () => invoke("tts_status"),
-  ttsKeySave: (region, key) => invoke("tts_key_save", { region, key }),
   setResolution: (width, height) => invoke<void>("system_set_resolution", { width, height }),
   mediaCommand: (action, positionMs) =>
     invoke<void>("control_media", { action, positionMs: positionMs ?? null }),
@@ -234,7 +240,7 @@ const tauriBridge: Bridge = {
   piEndpointSave: (name, baseUrl, apiKey, models) =>
     invoke<PiProvider[]>("pi_endpoint_save", { name, baseUrl, apiKey, models }),
   piProviderRemove: (provider) => invoke<PiProvider[]>("pi_provider_remove", { provider }),
-  agentStart: (request, parentId) => invoke<void>("agent_start", { request, parentId: parentId ?? null }),
+  agentStart: (request, parentId, context) => invoke<void>("agent_start", { request, parentId: parentId ?? null, context: context ?? null }),
   agentDelete: (taskId) => invoke<void>("agent_delete", { taskId }),
   agentRename: (taskId, title) => invoke<void>("agent_rename", { taskId, title }),
   agentCancel: (runId) => invoke<void>("agent_cancel", { runId: runId ?? null }),

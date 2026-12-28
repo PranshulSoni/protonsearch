@@ -193,6 +193,7 @@ export function WeatherCard() {
     <div className={CARD}>
       <CardHeader
         logo="weather"
+        ownTitle
         title={city.name}
         subtitle={city.region || undefined}
         end={
@@ -225,7 +226,7 @@ export function WeatherCard() {
                   <SkyIcon sky={now.sky} day={forecast.day} size={48} />
                 </div>
               </div>
-              <div className="grid grid-cols-6 border-t border-white/20 pt-2.5">
+              <div data-part="hours" className="grid grid-cols-6 border-t border-white/20 pt-2.5">
                 {forecast.hours.map((hour) => {
                   const { sky, label } = describeCode(hour.code);
                   return (
@@ -238,7 +239,7 @@ export function WeatherCard() {
                 })}
               </div>
             </div>
-            <dl className="grid shrink-0 grid-cols-3 gap-2">
+            <dl data-part="details" className="grid shrink-0 grid-cols-3 gap-2">
               {[
                 ["Feels like", deg(forecast.feels)],
                 ["Humidity", `${forecast.humidity}%`],

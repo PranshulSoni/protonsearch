@@ -10,18 +10,16 @@ import { DEFAULT_HOTKEY } from "../hotkey";
 import { HotkeyCapture } from "../HotkeyInput";
 import { SegmentedControl, StateNotice, Switch } from "../ui";
 import AgentsSection from "./AgentsSection";
-import AssistantSettings, { assistantName } from "./AssistantSettings";
 import NativeCommands from "./NativeCommands";
-import PaiVoiceSettings from "./PaiVoiceSettings";
 import { PrefRow } from "./PrefRow";
 import ReminderList from "./ReminderList";
 import SearchIndexSettings from "./SearchIndexSettings";
 import { SourceSwitches } from "./SourceSwitches";
 
-/** Search, Donna and Notes had a shortcut before every card could have one. */
+/** Search, Swoop and Notes had a shortcut before every card could have one. */
 const OWN_SHORTCUT: Record<string, { kind: HotkeyKind; fallback: string; description: string }> = {
   search: { kind: "launcher", fallback: DEFAULT_HOTKEY, description: "Opens the island, ready to type." },
-  proton: { kind: "pai", fallback: "Alt+Shift+Space", description: "Starts listening." },
+  proton: { kind: "pai", fallback: "Alt+Shift+Space", description: "Opens Swoop, ready to type." },
   notes: { kind: "note", fallback: "Alt+Shift+N", description: "Starts a new note." },
 };
 
@@ -317,23 +315,6 @@ function WeatherSettings() {
   );
 }
 
-function DonnaSettings() {
-  const name = assistantName(useApp().settings);
-  const [voiceNotice, setVoiceNotice] = useState<{ text: string; tone: "ok" | "error" } | null>(null);
-  return (
-    <section className="prefs-group">
-      <h2 className="prefs-group-title">{name}</h2>
-      <AssistantSettings />
-      <PaiVoiceSettings onStatus={(text, tone = "ok") => setVoiceNotice({ text, tone })} />
-      {voiceNotice ? (
-        <p role={voiceNotice.tone === "error" ? "alert" : "status"} className={voiceNotice.tone === "error" ? "agent-notice" : "inline-note"}>
-          {voiceNotice.text}
-        </p>
-      ) : null}
-    </section>
-  );
-}
-
 /** A built-in plugin's own settings, by its island card id. */
 export const NATIVE_PLUGIN_SETTINGS: Record<string, () => ReactNode> = {
   search: () => <SearchSettings />,
@@ -345,5 +326,4 @@ export const NATIVE_PLUGIN_SETTINGS: Record<string, () => ReactNode> = {
   git: () => <SourceSetting source="gitIndexing" title="Read my repositories" description="Commits and TODO lines in the folders Search looks through." />,
   bell: () => <ReminderList />,
   weather: () => <WeatherSettings />,
-  proton: () => <DonnaSettings />,
 };

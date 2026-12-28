@@ -254,6 +254,7 @@ impl PiAgentClient {
 Plugin guide: {}
 Installed plugins: {}
 Plugin logs: {}
+Edited cards: {}
 
 Memory file: {}
 {memory_rule}
@@ -263,6 +264,7 @@ What you remember about the user:
             guide_path.display(),
             config.data_dir.join("plugins").display(),
             config.data_dir.join("plugin-logs").display(),
+            std::fs::read_to_string(config.data_dir.join("plugins").join("card-edits.json")).unwrap_or_else(|_| "(none)".into()),
             memory_path.display(),
             if memory.trim().is_empty() { "(nothing yet)" } else { memory.trim() },
         );

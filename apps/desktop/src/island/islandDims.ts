@@ -39,7 +39,7 @@ const HEIGHTS: Record<IslandCardView, number> = {
   search: 66,
   media: 320 + DOTS_FOOTER,
   clipboard: 416,
-  agent: 460,
+  agent: 380,
   controls: 400 + DOTS_FOOTER,
   browser: 460,
   git: 355,
@@ -47,7 +47,7 @@ const HEIGHTS: Record<IslandCardView, number> = {
   weather: 258,
   notes: 300,
   calendar: 660,
-  proton: 290,
+  proton: 270,
   opensky: 390,
 };
 
@@ -117,7 +117,7 @@ export function visibleIslandCards(settings: IslandSettings | null): IslandCardI
   return enabled.length > 0 ? enabled : ["search"];
 }
 
-/** Names of plugin cards (plugin:<id> to the plugin's name), set by the island when plugins load. */
+/** Names of plugin cards ("plugin:<id>") and renamed Swoop cards, set by the island when they load. */
 export const pluginCardNames = new Map<string, string>();
 
 export const ISLAND_CARD_LABEL: Record<IslandCardId, string> = {
@@ -132,20 +132,10 @@ export const ISLAND_CARD_LABEL: Record<IslandCardId, string> = {
   weather: "Weather",
   notes: "Notes",
   calendar: "Calendar",
-  proton: "Donna",
+  proton: "Swoop",
   opensky: "OpenSky",
 };
 
-/** The island window follows the saved assistant name (labels, hints). */
-let assistant = "Donna";
-export function setAssistantName(name: string): void {
-  assistant = name.trim() || "Donna";
-  ISLAND_CARD_LABEL.proton = assistant;
-}
-export function currentAssistantName(): string {
-  return assistant;
-}
-
 export function islandCardLabel(card: IslandCardId): string {
-  return ISLAND_CARD_LABEL[card] ?? pluginCardNames.get(card) ?? "Card";
+  return pluginCardNames.get(card) ?? ISLAND_CARD_LABEL[card] ?? "Card";
 }

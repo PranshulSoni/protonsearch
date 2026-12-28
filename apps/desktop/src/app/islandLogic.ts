@@ -150,6 +150,24 @@ export function cardOf(manifest: PluginManifest): IslandCardId | null {
   return manifest.nativeCard ?? (manifest.card ? `plugin:${manifest.id}` : null);
 }
 
+const NATIVE_PLUGIN: Record<string, IslandCardId> = { agents: "agent", "quick-settings": "controls", reminders: "bell", swoop: "proton" };
+
+/** The id of the plugin a built-in card belongs to. */
+export function pluginOf(card: IslandCardId): string {
+  return Object.keys(NATIVE_PLUGIN).find((id) => NATIVE_PLUGIN[id] === card) ?? card;
+}
+
+/** The built-in card a plugin stands in for (its manifest names the card or that card's plugin). */
+export function replacedCard(manifest: PluginManifest): IslandCardId | null {
+  return manifest.replaces ? (NATIVE_PLUGIN[manifest.replaces] ?? manifest.replaces) : null;
+}
+
+/** Where a plugin's card sorts: a stand-in sits in its original's place until it is moved. */
+export function placeOf(manifest: PluginManifest, order: readonly string[] = []): string | null {
+  const card = cardOf(manifest);
+  return card && order.includes(card) ? card : (replacedCard(manifest) ?? card);
+}
+
 /** Items in the saved card order; ones it doesn't list keep their place after it. */
 export function sortByOrder<T>(items: readonly T[], cardId: (item: T) => string | null, order: readonly string[] = []): T[] {
   const at = (item: T) => {

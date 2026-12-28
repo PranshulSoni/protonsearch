@@ -244,7 +244,7 @@ html[data-window="island"] #root {
   }
 }
 
-/* P.AI voice mode (Alt+Shift+Space): no page-dots footer. */
+/* A reminder alert: no page-dots footer. */
 .island-surface--mini {
   --island-dots-h: 0px;
 }
@@ -389,7 +389,7 @@ html[data-window="island"] #root {
 
 /* The shared highlight pill (HighlightRow) paints the hovered and selected row. */
 
-/* The row P.AI pointed at: a glow that pulses twice, then fades. */
+/* The row Swoop's agent pointed at: a glow that pulses twice, then fades. */
 .island-result-row--pai {
   animation: island-pai-point 1.3s ease-out 2;
 }
@@ -431,37 +431,23 @@ html[data-window="island"] #root {
   }
 }
 
-/* ---------- Media: the bars next to the song move while it plays ---------- */
+/* ---------- Arranging the cards: icons that wiggle until they are dropped ---------- */
 
-.media-bars {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: 3px;
-  height: 22px;
-  margin-right: 4px;
+.island-icons li {
+  position: relative;
+  animation: island-wiggle 260ms ease-in-out infinite alternate;
 }
 
-.media-bars i {
-  width: 3px;
-  height: 100%;
-  border-radius: 3px;
-  background: var(--ps-hi);
-  animation: media-bar 900ms ease-in-out infinite alternate;
+.island-icons li:nth-child(even) { animation-delay: -130ms; }
+.island-icons li.is-dragging { animation: none; }
+
+@keyframes island-wiggle {
+  from { rotate: -1.1deg; }
+  to { rotate: 1.1deg; }
 }
 
-.media-bars i:nth-child(2) { animation-duration: 640ms; animation-delay: -300ms; }
-.media-bars i:nth-child(3) { animation-duration: 760ms; animation-delay: -520ms; }
-.media-bars i:nth-child(4) { animation-duration: 1040ms; animation-delay: -160ms; }
-
-.media-bars--paused i {
-  animation: none;
-  transform: scaleY(0.16);
-}
-
-@keyframes media-bar {
-  from { transform: scaleY(0.25); }
-  to { transform: scaleY(1); }
+@media (prefers-reduced-motion: reduce) {
+  .island-icons li { animation: none; }
 }
 
 /* ---------- Page dots ---------- */
@@ -909,11 +895,6 @@ html[data-window="island"] #root {
    !important Tailwind utilities. The slider thumb is a glass lens that squishes while
    dragged (no backdrop-filter: sampling the backdrop held GPU memory). */
 @layer base {
-  /* P.AI wave on a light surface: deepen the colours so the glow reads on white. */
-  .island-surface--light .pai-wave {
-    filter: saturate(1.8) brightness(0.8) contrast(1.15);
-  }
-
   /* Option tabs: the 21st.dev liquid glass tab bar. A frosted rounded track with a bright
      rim, and a glass lens that slides to the chosen option and tints its label. */
   .ps-tab-bar {

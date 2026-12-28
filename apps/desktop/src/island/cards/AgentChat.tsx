@@ -1,0 +1,314 @@
+// A conversation with an agent: the Swoop card and the Agents card both show one.
+
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Brain, ChevronRight, FilePen, Globe, SquareTerminal } from "lucide-react";
+import { api } from "../../bridge/api";
+import type { AgentTask, PluginInfo } from "../../bridge/types";
+import { autoRunnable, describePai, parsePai, runPaiAction, runPaiActions, type PaiAction } from "../../app/paiActions";
+import { canDo } from "../../app/views/pluginLook";
+import { cn } from "@/lib/utils";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { GROUP, PLAIN_BUTTON, PRIMARY_BUTTON, ROW_TITLE } from "./CardChrome";
+// Markdown pulls in react-markdown + KaTeX; load it only when an answer is shown.
+const Markdown = lazy(() => import("./Markdown").then((m) => ({ default: m.Markdown })));
+
+/** A thread is the task that started it plus the follow-ups sent from its chat, oldest first. */
+export function threadOf(root: AgentTask, tasks: AgentTask[]): AgentTask[] {
+  return [root, ...tasks.filter((task) => task.parentId === root.id).sort((a, b) => a.createdAt - b.createdAt)];
+}
+
+/** Counts up from 0; each new value rolls in from below. */
+function RollingCount({ value, sign, className }: { value: number; sign: string; className: string }) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    if (shown >= value) {
+      if (shown > value) setShown(value);
+      return;
+    }
+    const timer = window.setTimeout(() => setShown((n) => Math.min(value, n + Math.max(1, Math.ceil(value / 8)))), 45);
+    return () => window.clearTimeout(timer);
+  }, [shown, value]);
+  return (
+    <span className={cn("inline-flex overflow-hidden tabular-nums", className)}>
+      {sign}
+      <span key={shown} className="inline-block animate-in fade-in slide-in-from-bottom-2 duration-150 motion-reduce:animate-none">
+        {shown}
+      </span>
+    </span>
+  );
+}
+
+function PowerShellLogo() {
+  return (
+    <svg viewBox="0 0 16 16" aria-hidden="true" className="size-4 shrink-0">
+      <rect width="16" height="16" rx="3" fill="#2671be" />
+      <path d="M4 4.5 8 8l-4 3.5" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M8.5 11.5H12" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/** One "tool: name · detail" step as a chat row: command, file edit, web search or plain step. */
+export function ToolStep({ message }: { message: string }) {
+  const [tool, ...rest] = message.slice("tool: ".length).split(" · ");
+  const detail = rest.join(" · ");
+  if (/memory\.md/i.test(detail)) {
+    return (
+      <li className="flex min-w-0 items-center gap-2">
+        <Brain size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-hi" />
+        <span className="truncate">{tool === "read" ? "Checked memory" : "Updated memory"}</span>
+      </li>
+    );
+  }
+  if ((tool === "powershell" || tool === "bash") && /duckduckgo|bing\.com\/search|google\.com\/search/i.test(detail)) {
+    const query = decodeURIComponent((detail.match(/[?&]q=([^"'&\s)]+)/)?.[1] ?? "").replace(/\+/g, " "));
+    return (
+      <li className="flex min-w-0 items-center gap-2">
+        <Globe size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-hi" />
+        <span className="truncate">Searched the web{query ? `: ${query}` : ""}</span>
+      </li>
+    );
+  }
+  if (tool === "powershell" || tool === "bash") {
+    return (
+      <li className="flex min-w-0 items-center gap-2">
+        {tool === "powershell" ? <PowerShellLogo /> : <SquareTerminal size={15} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />}
+        <code className="truncate rounded-[6px] bg-raised px-1.5 py-0.5 font-mono text-[11px] text-fg-2">{detail || tool}</code>
+      </li>
+    );
+  }
+  const counts = detail.match(/^(.*) · \+(\d+) -(\d+)$/);
+  if ((tool === "edit" || tool === "write") && counts) {
+    const file = counts[1].split(/[\\/]/).pop();
+    return (
+      <li className="flex min-w-0 items-center gap-2" title={counts[1]}>
+        <FilePen size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
+        <span className="truncate text-fg-2">{tool === "write" ? "Created" : "Edited"} {file}</span>
+        <RollingCount value={Number(counts[2])} sign="+" className="text-ok" />
+        <RollingCount value={Number(counts[3])} sign="-" className="text-danger" />
+      </li>
+    );
+  }
+  const verb: Record<string, string> = { read: "Read", ls: "Listed", find: "Found files in", grep: "Searched" };
+  return <li className="truncate">{verb[tool] ? `${verb[tool]} ${detail}` : message}</li>;
+}
+
+/** Runs whose app actions already ran, so a re-render or reopen never repeats them. */
+const ranActions = new Set<string>();
+
+const toolSteps = (task: AgentTask) => task.log.filter((entry) => entry.level !== "error" && entry.message.startsWith("tool: ")).map((entry) => entry.message);
+
+/** It used a tool on something other than Swoop's own guide or memory: that can hold planted instructions. */
+const readsOutside = (task: AgentTask) =>
+  toolSteps(task).some((step) => !/^tool: (read|edit) · .*[\\/]agent[\\/](memory|plugin-guide)\.md/i.test(step));
+
+/** "8 s" or "2 min" since a run started, or for how long it ran. */
+export function took(task: AgentTask, now = Date.now()): string {
+  const seconds = Math.max(0, Math.round(((task.endedAt ?? now) - (task.startedAt ?? task.createdAt)) / 1000));
+  return seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min${seconds % 60 ? ` ${seconds % 60} s` : ""}`;
+}
+
+/** Re-renders every second while `on`, for running times. */
+export function useSeconds(on: boolean) {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!on) return;
+    const timer = window.setInterval(() => tick((n) => n + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [on]);
+}
+
+/** A card or plugin the agent made: one click adds it, turns it on and opens it. */
+function AddCard({ action, onFailed }: { action: PaiAction; onFailed: (reason: string) => void }) {
+  const [state, setState] = useState<"new" | "busy" | "asking" | "added">("new");
+  const [made, setMade] = useState<PluginInfo | null>(null);
+  const name = made?.manifest.name ?? describePai(action).replace("Add ", "");
+
+  const turnOn = async (plugin: PluginInfo) => {
+    setState("busy");
+    try {
+      await api.pluginSetEnabled(plugin.manifest.id, true);
+      setState("added");
+      if (plugin.manifest.card) await runPaiAction({ do: "card", card: `plugin:${plugin.manifest.id}` });
+    } catch (reason) {
+      setState("asking");
+      onFailed(String(reason));
+    }
+  };
+  const add = async () => {
+    setState("busy");
+    try {
+      const { folder, manifest, files } = action;
+      const list = await api.pluginCreate({ folder, manifest, files });
+      const id = (manifest as { id?: string } | undefined)?.id ?? String(folder).split(/[\\/]/).filter(Boolean).pop();
+      const plugin = list.find((p) => p.manifest.id === id);
+      if (!plugin) return void runPaiAction({ do: "app", page: "plugins" });
+      setMade(plugin);
+      if (plugin.issues.length) throw new Error(plugin.issues.join(" "));
+      if (!plugin.enabled && access(plugin)) return setState("asking");
+      await turnOn(plugin);
+    } catch (reason) {
+      setState("new");
+      onFailed(reason instanceof Error ? reason.message : String(reason));
+    }
+  };
+
+  return (
+    <div className={cn(GROUP, "flex w-full items-center gap-3 p-2 pl-3")}>
+      <span className="min-w-0 flex-1">
+        <span className={ROW_TITLE}>{name}</span>
+        <span className="block text-[12px] leading-4 text-fg-3">
+          {state === "added" ? "On your island" : state === "asking" && made ? `${access(made)} Turn it on?` : "New card"}
+        </span>
+      </span>
+      {state === "asking" && made ? (
+        <button type="button" onClick={() => setState("new")} className={PLAIN_BUTTON}>
+          Not now
+        </button>
+      ) : null}
+      <button
+        type="button"
+        disabled={state === "busy"}
+        onClick={() => void (state === "asking" && made ? turnOn(made) : state === "added" && made ? runPaiAction({ do: "card", card: `plugin:${made.manifest.id}` }) : add())}
+        className={state === "added" ? PLAIN_BUTTON : PRIMARY_BUTTON}
+      >
+        {state === "busy" ? "Adding…" : state === "asking" ? "Turn on" : state === "added" ? "Open" : "Add card"}
+      </button>
+    </div>
+  );
+}
+
+const access = ({ manifest }: PluginInfo) =>
+  manifest.run?.length ? "Runs its own program with full access to your PC." : canDo(manifest.permissions);
+
+/** One exchange: the message, what the agent did, then its answer or error. */
+function Turn({ task, readOutside, onReply }: { task: AgentTask; readOutside: boolean; onReply: (text: string) => void }) {
+  const { speech, actions } = parsePai(task.answer ?? "");
+  const [failed, setFailed] = useState<string | null>(null);
+  // A run that just finished acts on the app once; older history only offers its chips.
+  useEffect(() => {
+    if (!actions.length || task.state !== "completed" || ranActions.has(task.id)) return;
+    ranActions.add(task.id);
+    if (Date.now() - (task.endedAt ?? 0) < 30_000) void runPaiActions(autoRunnable(actions, readOutside));
+  }, [task.id, task.state, task.endedAt, actions.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const working = task.state === "running" || task.state === "queued";
+  useSeconds(working);
+  const steps = toolSteps(task);
+  const list = steps.length ? (
+    <ol aria-label="Steps" className="flex flex-col gap-1.5 text-[12px] text-fg-3">
+      {steps.map((message, index) => (
+        <ToolStep key={index} message={message} />
+      ))}
+    </ol>
+  ) : null;
+  const made = actions.filter((action) => action.do === "create_plugin");
+  const done = actions.filter((action) => action.do !== "create_plugin");
+  return (
+    <div className="flex flex-col gap-2.5">
+      <p className="ml-12 self-end whitespace-pre-wrap rounded-[18px] rounded-br-[6px] bg-hi px-3.5 py-2 text-[14px] leading-5 text-on-hi">
+        {task.promptSummary || task.title}
+      </p>
+      {working ? (
+        <>
+          <p role="status" className="flex items-center gap-2 text-[13px] text-fg-2">
+            <span aria-hidden="true" className="size-3.5 animate-spin rounded-full border-2 border-hi/25 border-t-hi motion-reduce:animate-none" />
+            Working for {took(task)}
+          </p>
+          {list}
+        </>
+      ) : list ? (
+        <details className="group/steps text-[12px] text-fg-3">
+          <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-full pr-2 outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-hi">
+            <ChevronRight size={13} aria-hidden="true" className="transition-transform group-open/steps:rotate-90" />
+            Worked for {took(task)}, {steps.length === 1 ? "1 step" : `${steps.length} steps`}
+          </summary>
+          <div className="pt-2 pl-1">{list}</div>
+        </details>
+      ) : null}
+      {speech ? (
+        <Suspense fallback={<p className="whitespace-pre-wrap">{speech}</p>}>
+          <Markdown text={speech} />
+        </Suspense>
+      ) : null}
+      {made.map((action, index) => (
+        <AddCard key={index} action={action} onFailed={setFailed} />
+      ))}
+      {done.length ? (
+        <div className="flex flex-wrap gap-1.5">
+          {done.map((action, index) => (
+            <button
+              key={index}
+              type="button"
+              title="Run again"
+              onClick={() => void runPaiAction(action).then(() => setFailed(null), (reason) => setFailed(String(reason)))}
+              className={cn(PLAIN_BUTTON, "h-7 px-3 text-[12px]")}
+            >
+              {describePai(action)}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {failed ? (
+        <p role="alert" className="whitespace-pre-wrap text-[12px] text-danger">
+          {failed}
+          {failed.includes("breaks these rules") ? (
+            <button
+              type="button"
+              onClick={() => {
+                setFailed(null);
+                onReply(`Swoop refused the plugin. Fix it and send the whole plugin again.\n${failed}`);
+              }}
+              className={cn(PLAIN_BUTTON, "mt-1.5 h-7 px-3 text-[12px]")}
+            >
+              Ask the agent to fix it
+            </button>
+          ) : null}
+        </p>
+      ) : null}
+      {task.answer ? null : task.error ? (
+        <p className="whitespace-pre-wrap text-[13px] text-danger">{task.error.message}</p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * The conversation, kept scrolled to the bottom: always after a new message, and
+ * while new steps or answers arrive if the reader is already at the bottom.
+ */
+export function ChatLog({ thread, onReply }: { thread: AgentTask[]; onReply: (text: string) => void }) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const atBottom = useRef(true);
+  const turns = useRef(thread.length);
+  const content = thread.map((task) => `${task.id}:${task.state}:${task.log.length}:${task.answer?.length ?? 0}`).join("|");
+  const viewport = () => wrapRef.current?.querySelector<HTMLElement>("[data-radix-scroll-area-viewport]") ?? null;
+  useEffect(() => {
+    const node = viewport();
+    if (!node) return;
+    const onScroll = () => {
+      atBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 32;
+    };
+    node.addEventListener("scroll", onScroll, { passive: true });
+    return () => node.removeEventListener("scroll", onScroll);
+  }, []);
+  useLayoutEffect(() => {
+    const node = viewport();
+    const sent = thread.length > turns.current;
+    turns.current = thread.length;
+    if (node && (sent || atBottom.current)) {
+      node.scrollTop = node.scrollHeight;
+      atBottom.current = true;
+    }
+  }, [content, thread.length]);
+  return (
+    <div ref={wrapRef} data-part="chat" className="flex min-h-0 flex-1 flex-col">
+      <ScrollArea className="min-h-0 flex-1">
+        <div role="log" aria-label="Conversation" className="flex flex-col gap-4">
+          {thread.map((task, index) => (
+            <Turn key={task.id} task={task} readOutside={thread.slice(0, index + 1).some(readsOutside)} onReply={onReply} />
+          ))}
+        </div>
+      </ScrollArea>
+    </div>
+  );
+}

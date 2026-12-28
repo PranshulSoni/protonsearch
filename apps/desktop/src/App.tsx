@@ -24,13 +24,13 @@ import type {
   Settings,
   SettingsPatch,
 } from "./bridge/types";
-import LauncherView from "./launcher/LauncherView";
-import DesktopApp from "./app/DesktopApp";
-import OnboardingView from "./onboarding/OnboardingView";
 import { rememberStep } from "./onboarding/logic";
 import { Logo } from "./components/Logo";
 
-// Lazy: the island's Tailwind preflight CSS loads only in the island window.
+// Lazy: each window loads only its own code, and the island's Tailwind preflight CSS stays in the island.
+const LauncherView = lazy(() => import("./launcher/LauncherView"));
+const DesktopApp = lazy(() => import("./app/DesktopApp"));
+const OnboardingView = lazy(() => import("./onboarding/OnboardingView"));
 const IslandView = lazy(() => import("./island/IslandView"));
 
 export type ViewKind = "launcher" | "main" | "island";
@@ -149,7 +149,7 @@ export default function App({ view }: { view: ViewKind }) {
     void bootstrap();
   }, [bootstrap]);
 
-  // Settings saved from another window (P.AI, island) reach this one too.
+  // Settings saved from another window (Swoop's agent, island) reach this one too.
   useEffect(() => onPai<Settings>("settings:changed", setSettings), []);
 
   // Low-end PCs default to reduced motion (Motion: System); the tier is known after app_info.
@@ -300,17 +300,9 @@ export default function App({ view }: { view: ViewKind }) {
 
   return (
     <AppContext.Provider value={value}>
-      {view === "launcher" ? (
-        <LauncherView />
-      ) : view === "island" ? (
-        <Suspense fallback={null}>
-          <IslandView />
-        </Suspense>
-      ) : showOnboarding ? (
-        <OnboardingView />
-      ) : (
-        <DesktopApp />
-      )}
+      <Suspense fallback={view === "main" ? <BootScreen /> : null}>
+        {view === "launcher" ? <LauncherView /> : view === "island" ? <IslandView /> : showOnboarding ? <OnboardingView /> : <DesktopApp />}
+      </Suspense>
     </AppContext.Provider>
   );
 }

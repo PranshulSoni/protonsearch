@@ -7,7 +7,7 @@ use anyhow::{bail, Context};
 use windows::core::{Interface, GUID, PROPVARIANT, PWSTR};
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{
-    eCommunications, eConsole, eMultimedia, eRender, ERole, IMMDevice, IMMDeviceCollection,
+    eCapture, eCommunications, eConsole, eMultimedia, eRender, ERole, IMMDevice, IMMDeviceCollection,
     IMMDeviceEnumerator, DEVICE_STATE_ACTIVE,
 };
 use windows::Win32::System::Com::StructuredStorage::{PropVariantClear, PropVariantToStringAlloc};
@@ -151,6 +151,24 @@ pub fn get_mute() -> anyhow::Result<bool> {
     unsafe { endpoint.GetMute() }
         .map(|muted| muted.as_bool())
         .context("IAudioEndpointVolume::GetMute")
+}
+
+fn microphone() -> anyhow::Result<IAudioEndpointVolume> {
+    let device = unsafe { enumerator()?.GetDefaultAudioEndpoint(eCapture, eCommunications) }.context("no microphone")?;
+    unsafe { device.Activate(CLSCTX_ALL, None) }.context("IMMDevice::Activate(microphone)")
+}
+
+/// Mutes the default microphone for every app.
+pub fn set_mic_mute(muted: bool) -> anyhow::Result<()> {
+    let _com = ComGuard::new();
+    let endpoint = microphone()?;
+    unsafe { endpoint.SetMute(windows::Win32::Foundation::BOOL::from(muted), std::ptr::null()) }.context("muting the microphone")
+}
+
+pub fn get_mic_mute() -> anyhow::Result<bool> {
+    let _com = ComGuard::new();
+    let endpoint = microphone()?;
+    unsafe { endpoint.GetMute() }.map(|muted| muted.as_bool()).context("reading the microphone")
 }
 
 /// Current volume + mute of the default output endpoint.

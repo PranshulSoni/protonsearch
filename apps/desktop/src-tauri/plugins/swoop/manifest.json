@@ -1,0 +1,10 @@
+{
+  "id": "swoop",
+  "name": "Swoop",
+  "version": "1.0.0",
+  "description": "Type what you want. It makes cards and changes the app for you.",
+  "author": "Swoop",
+  "apiVersion": 1,
+  "stage": "release",
+  "nativeCard": "proton"
+}

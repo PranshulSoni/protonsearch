@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { motion, useReducedMotion, type Transition } from "motion/react";
 import type { IslandCardId } from "../../bridge/types";
 import { cn } from "@/lib/utils";
@@ -15,21 +15,43 @@ export function GooeyNav({
   active,
   compact,
   onSelect,
+  onHold,
 }: {
   cards: IslandCardId[];
   active: IslandCardId;
   compact: boolean;
   onSelect: (card: IslandCardId) => void;
+  /** Held down or right-clicked: arrange the cards. */
+  onHold: () => void;
 }) {
   // React's useId output contains characters that are not safe in url(#...).
   const id = "island-goo-" + useId().replace(/[^\w-]/g, "");
   const reduce = useReducedMotion();
+  const hold = useRef(0);
+  const held = useRef(false);
+  const release = () => window.clearTimeout(hold.current);
+  useEffect(() => release, []);
   if (cards.length === 0) return null;
   return (
     <nav
       className={"island-dots" + (compact ? " island-dots--compact" : "")}
       style={{ filter: "url(#" + id + ")" }}
       aria-label="Jump to island card"
+      title="Hold to arrange"
+      onPointerDown={() => {
+        held.current = false;
+        hold.current = window.setTimeout(() => {
+          held.current = true;
+          onHold();
+        }, 450);
+      }}
+      onPointerUp={release}
+      onPointerLeave={release}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        release();
+        onHold();
+      }}
     >
       <svg className="absolute" width="0" height="0" aria-hidden="true">
         <defs>
@@ -54,7 +76,9 @@ export function GooeyNav({
             className={"island-dot-button" + (isActive ? " is-active" : "")}
             aria-current={isActive ? "page" : undefined}
             aria-label={"Go to " + islandCardLabel(card) + " card"}
-            onClick={() => onSelect(card)}
+            onClick={() => {
+              if (!held.current) onSelect(card);
+            }}
           >
             <span className="island-dot" aria-hidden="true" />
             {isActive ? (

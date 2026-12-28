@@ -13,7 +13,7 @@ Everything Swoop keeps is in `%APPDATA%\protonsearch\v2`:
 
 - the search index (file names, paths, and text read from documents and images by OCR),
 - settings, notes, reminders, recent activity and per-session clipboard history,
-- keys you add for optional services (for example an AI provider or Azure voices).
+- keys you add for optional services (for example an AI provider).
 
 The island calendar's entries are kept in the app's own browser profile on your PC
 (`%LOCALAPPDATA%\com.protonssearch.v2`).
@@ -24,15 +24,13 @@ Uninstalling Swoop removes the app. To remove your data too, delete that folder.
 
 | Feature | When | What is sent | Sent to |
 |---|---|---|---|
-| Donna (voice assistant) and Agents | Only after you connect an AI provider | Your request; for questions about notes, your recent notes; for questions about your schedule, the next 7 days of your island calendar; results from plugins you allowed. Agents can read files you point them at and send them to the provider. | The AI provider you chose (for example OpenAI, Anthropic, OpenRouter) |
-| Voice input | While Donna's microphone is listening | Your speech audio, for speech-to-text | Microsoft, through the speech recognition built into Microsoft Edge WebView2 |
-| Natural voices | Only if you add your own Azure Speech key | The text of Donna's replies, to be spoken | Microsoft Azure |
+| The Swoop agent and Agents | Only after you connect an AI provider | Your request; for questions about notes, your recent notes; for questions about your schedule, the next 7 days of your island calendar; results from plugins you allowed. Agents can read files you point them at and send them to the provider. | The AI provider you chose (for example OpenAI, Anthropic, OpenRouter) |
 | Google Lens | Only when you select part of the screen with "lens" | The image of the area you selected | Google |
 | Weather card | When the card shows weather | The city you set (or its coordinates) | Open-Meteo |
 | Update check | When you check for updates, or once after each start if you turn on automatic checks | A request for the latest release | GitHub |
 | Plugin Store | When you open it or install a plugin | Requests for the catalog and the plugin | GitHub |
 | Plugins with the "network" permission | When you use them | Whatever that plugin sends; you approve the permission before installing | The plugin's own services |
-| OCR engines | Only when you choose to download one | A download request | Hugging Face or GitHub |
+| OCR engines | Only when you choose to download one | A download request | Hugging Face or GitHub, and PyPI for the runtime they share |
 | Installing Pi or Tesseract | Only when you choose to install them | A package download request (Pi from the npm registry, Tesseract through winget) | npm or Microsoft winget sources |
 | Web results and links | When you open one | The link opens in your browser | That website |
 

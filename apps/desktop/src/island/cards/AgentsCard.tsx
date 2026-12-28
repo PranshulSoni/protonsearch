@@ -1,70 +1,60 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowUp, Brain, Check, ChevronDown, ChevronLeft, FilePen, Globe, SquareTerminal, Pause, Pencil, Play, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { ArrowUp, Check, ChevronLeft, Pause, Pencil, Play, SlidersHorizontal, Square, Trash2, X } from "lucide-react";
 import { api } from "../../bridge/api";
 import type { AgentModel, AgentStatus, AgentTask, AgentTaskState } from "../../bridge/types";
 import { buildAgentRunRequest, createAgentRunId, DEFAULT_AGENT_MODEL, THINKING_LEVELS } from "../../app/agentRun";
+import { parsePai } from "../../app/paiActions";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { HighlightRow } from "../ui/HighlightList";
-import { CARD, CardEmpty, CardError, CardHeader, FIELD, GLASS_ICON, GROUP, ICON_BUTTON, INPUT, PLAIN_BUTTON, PRIMARY_BUTTON, ROW, ROW_DETAIL, ROW_TITLE } from "./CardChrome";
-// Markdown pulls in react-markdown + KaTeX; load it only when an answer is shown.
-const Markdown = lazy(() => import("./Markdown").then((m) => ({ default: m.Markdown })));
-import { autoRunnable, describePai, parsePai, runPaiAction, runPaiActions } from "../../app/paiActions";
+import { relativeTime } from "../islandData";
+import { AnimatedTabs } from "../ui/AnimatedTabs";
+import { ChatLog, threadOf, took, useSeconds } from "./AgentChat";
+import { CARD, CardEmpty, CardError, CardHeader, FIELD, GLASS_ICON, GROUP, ICON_BUTTON, INPUT, PRIMARY_BUTTON, ROW, ROW_DETAIL, ROW_TITLE } from "./CardChrome";
 import { Pane } from "./controlsShared";
 
-// Red = failed, pulsing orange = working, green = done.
-const STATE: Record<AgentTaskState, { label: string; dot: string }> = {
-  queued: { label: "Working", dot: "bg-warn animate-pulse" },
-  running: { label: "Working", dot: "bg-warn animate-pulse" },
-  completed: { label: "Done", dot: "bg-ok" },
-  failed: { label: "Failed", dot: "bg-danger" },
-  cancelled: { label: "Cancelled", dot: "bg-fg-3" },
-  offline: { label: "Offline", dot: "bg-fg-3" },
+const STATE: Record<AgentTaskState, string> = {
+  queued: "Working",
+  running: "Working",
+  completed: "Done",
+  failed: "Failed",
+  cancelled: "Stopped",
+  offline: "Offline",
 };
+const isWorking = (task: AgentTask) => task.state === "queued" || task.state === "running";
 
-function StatusDot({ state }: { state: AgentTaskState }) {
-  const { label, dot } = STATE[state];
-  return <span role="img" aria-label={label} title={label} className={cn("size-2 shrink-0 rounded-full", dot)} />;
-}
-
-/** The state of an agent in the list: a turning ring while it works, then a tick or a mark. */
+/** A turning ring while an agent works, then a tick or a mark. */
 function StateIcon({ state }: { state: AgentTaskState }) {
-  const { label } = STATE[state];
   const working = state === "queued" || state === "running";
   return (
     <span
       role="img"
-      aria-label={label}
-      title={label}
+      aria-label={STATE[state]}
+      title={STATE[state]}
       className={cn(
-        "grid size-8 shrink-0 place-items-center rounded-full",
-        state === "completed" ? "bg-ok/15 text-ok" : state === "failed" ? "bg-danger/15 text-danger" : "bg-active text-fg-3",
+        "grid size-7 shrink-0 place-items-center rounded-full",
+        working ? "" : state === "completed" ? "bg-ok/15 text-ok" : state === "failed" ? "bg-danger/15 text-danger" : "bg-active text-fg-3",
       )}
     >
       {working ? (
-        <span className="size-[18px] animate-spin rounded-full border-2 border-hi/25 border-t-hi motion-reduce:animate-none" />
+        <span className="size-5 animate-spin rounded-full border-2 border-hi/25 border-t-hi motion-reduce:animate-none" />
       ) : state === "completed" ? (
-        <Check size={17} strokeWidth={2.5} />
+        <Check size={15} strokeWidth={2.5} />
       ) : state === "failed" ? (
-        <X size={17} strokeWidth={2.5} />
+        <X size={15} strokeWidth={2.5} />
       ) : (
-        <Pause size={15} />
+        <Pause size={13} />
       )}
     </span>
   );
-}
-
-/** A thread is the task that started it plus the follow-ups sent from its chat, oldest first. */
-function threadOf(root: AgentTask, tasks: AgentTask[]): AgentTask[] {
-  return [root, ...tasks.filter((task) => task.parentId === root.id).sort((a, b) => a.createdAt - b.createdAt)];
 }
 
 function sameModel(a: AgentModel | null, b: AgentModel | null): boolean {
   return a?.provider === b?.provider && a?.id === b?.id;
 }
 
-type Picker = "model" | "thinking";
+const THINKING = ["", ...THINKING_LEVELS].map((level) => ({ id: level as string, label: level ? level[0].toUpperCase() + level.slice(1) : "Auto" }));
 
+/** The message box. Model and thinking level are behind its one options button. */
 function Composer({
   placeholder,
   busy,
@@ -85,157 +75,114 @@ function Composer({
   onSend: (text: string) => Promise<boolean>;
 }) {
   const [text, setText] = useState("");
-  const [picker, setPicker] = useState<Picker | null>(null);
+  const [options, setOptions] = useState(false);
   // The model list's filter, and the highlighted row that Enter picks.
   const [filter, setFilter] = useState("");
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const query = filter.trim().toLowerCase();
-  const rows: { key: string; label: string; meta?: string; selected: boolean; pick: () => void }[] =
-    picker === "thinking"
-      ? ["", ...THINKING_LEVELS].map((level) => ({
-          key: level || "auto",
-          label: level ? level[0].toUpperCase() + level.slice(1) : "Auto",
-          selected: level === thinking,
-          pick: () => onThinking(level),
-        }))
-      : [null, ...models]
-          .filter((option) => (option ? `${option.provider}/${option.id}`.toLowerCase().includes(query) : "default".includes(query)))
-          .map((option) => ({
-            key: option ? `${option.provider}/${option.id}` : "none",
-            label: option?.id ?? "Default",
-            meta: option?.provider,
-            selected: sameModel(option, model),
-            pick: () => onModel(option),
-          }));
+  const rows = [null, ...models].filter((option) =>
+    option ? `${option.provider}/${option.id}`.toLowerCase().includes(query) : "default".includes(query),
+  );
   const highlighted = Math.min(active, rows.length - 1);
   useEffect(() => {
     listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
   }, [highlighted]);
-  const toggle = (next: Picker) => {
-    setFilter("");
-    setActive(0);
-    setPicker((open) => (open === next ? null : next));
-  };
   const pick = (index: number) => {
-    rows[index]?.pick();
-    setPicker(null);
+    if (index < 0 || index >= rows.length) return;
+    onModel(rows[index]);
+    setOptions(false);
   };
   const listKeys = (event: KeyboardEvent<HTMLElement>) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      const step = event.key === "ArrowDown" ? 1 : -1;
-      setActive((index) => Math.min(Math.max(index + step, 0), rows.length - 1));
-    } else if (event.key === "Enter" && rows.length > 0) {
+      setActive(Math.min(Math.max(highlighted + (event.key === "ArrowDown" ? 1 : -1), 0), rows.length - 1));
+    } else if (event.key === "Enter") {
       event.preventDefault();
       pick(highlighted);
     }
-  };
-  // Escape closes the open list only, not the chat behind it.
-  const closeOnEscape = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "Escape") return;
-    event.stopPropagation();
-    setPicker(null);
   };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const value = text.trim();
     if (value && !busy && (await onSend(value))) setText("");
   };
-  const chip =
-    "flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium text-fg-2 outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-hi aria-expanded:bg-hover aria-expanded:text-fg";
   return (
-    <div className="flex flex-col gap-1.5">
-      <form
-        onSubmit={submit}
-        className={cn(FIELD, "flex flex-col gap-0.5 rounded-[20px] p-1.5")}
-      >
+    <div data-part="add" className="flex min-h-0 shrink-0 flex-col gap-2">
+      <form onSubmit={submit} className={cn(FIELD, "flex h-11 shrink-0 items-center gap-1 rounded-full pr-1.5 pl-4")}>
         <input
           aria-label={placeholder}
           value={text}
           onChange={(event) => setText(event.target.value)}
           placeholder={placeholder}
-          className={cn(INPUT, "h-8 px-2")}
+          className={cn(INPUT, "flex-1 text-[15px]")}
         />
-        <div className="flex items-center gap-0.5">
         <button
           type="button"
-          aria-haspopup="listbox"
-          aria-label="Model"
-          aria-expanded={picker === "model"}
-          onClick={() => toggle("model")}
-          className={cn(chip, "max-w-[9rem]")}
+          aria-label="Options"
+          aria-expanded={options}
+          title={`Model: ${model?.id ?? "Default"}. Thinking: ${THINKING.find((level) => level.id === thinking)?.label}.`}
+          onClick={() => {
+            setFilter("");
+            setActive(0);
+            setOptions((open) => !open);
+          }}
+          className={cn(ICON_BUTTON, "aria-expanded:bg-active aria-expanded:text-fg")}
         >
-          <span className="truncate">{model?.id ?? "Default"}</span>
-          <ChevronDown size={12} strokeWidth={2} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          aria-haspopup="listbox"
-          aria-label="Thinking level"
-          aria-expanded={picker === "thinking"}
-          onClick={() => toggle("thinking")}
-          className={chip}
-        >
-          <Brain size={13} strokeWidth={1.75} aria-hidden="true" />
-          <span>{thinking ? thinking[0].toUpperCase() + thinking.slice(1) : "Auto"}</span>
-          <ChevronDown size={12} strokeWidth={2} aria-hidden="true" />
+          <SlidersHorizontal size={16} aria-hidden="true" />
         </button>
         <button
           type="submit"
           aria-label="Send"
           disabled={busy || !text.trim()}
-          className="ml-auto grid size-8 shrink-0 place-items-center rounded-full bg-hi text-on-hi outline-none focus-visible:ring-2 focus-visible:ring-hi disabled:bg-active disabled:text-fg-3"
+          className={cn(PRIMARY_BUTTON, "size-8 px-0 disabled:bg-active disabled:text-fg-3 disabled:opacity-100")}
         >
           <ArrowUp size={17} strokeWidth={2.5} aria-hidden="true" />
         </button>
-        </div>
       </form>
-      {picker ? (
+      {options ? (
         <div
-          role="listbox"
-          aria-label={picker === "model" ? "Models" : "Thinking levels"}
-          tabIndex={-1}
           onKeyDown={(event) => {
-            closeOnEscape(event);
-            if (picker === "thinking") listKeys(event);
+            // Escape closes the options only, not the chat behind them.
+            if (event.key !== "Escape") return;
+            event.stopPropagation();
+            setOptions(false);
           }}
-          className="flex max-h-48 flex-col gap-1 rounded-[20px] bg-raised p-1 outline-none"
-          ref={(node) => {
-            if (node && picker === "thinking" && !node.contains(document.activeElement)) node.focus();
-          }}
+          className={cn(GROUP, "flex flex-col gap-2 p-2")}
         >
-          {picker === "model" ? (
-            <input
-              aria-label="Filter models"
-              autoFocus
-              value={filter}
-              onChange={(event) => {
-                setFilter(event.target.value);
-                setActive(0);
-              }}
-              onKeyDown={listKeys}
-              placeholder="Search models…"
-              className={cn(INPUT, "h-8 shrink-0 px-2.5 text-[13px]")}
-            />
-          ) : null}
-          <div ref={listRef} className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
-            {rows.map((row, index) => (
-              <button
-                key={row.key}
-                type="button"
-                role="option"
-                aria-selected={row.selected}
-                data-active={index === highlighted}
-                onMouseEnter={() => setActive(index)}
-                onClick={() => pick(index)}
-                className="flex items-center gap-2 rounded-[14px] px-2.5 py-1.5 text-left text-[13px] text-fg outline-none aria-selected:text-hi data-[active=true]:bg-hover"
-              >
-                <span className="min-w-0 flex-1 truncate">{row.label}</span>
-                {row.meta ? <span className="shrink-0 text-fg-3">{row.meta}</span> : null}
-                <Check size={13} strokeWidth={2} aria-hidden="true" className={row.selected ? "shrink-0" : "invisible shrink-0"} />
-              </button>
-            ))}
+          <AnimatedTabs tabs={THINKING} value={thinking} onChange={onThinking} label="Thinking" />
+          <input
+            aria-label="Filter models"
+            autoFocus
+            value={filter}
+            onChange={(event) => {
+              setFilter(event.target.value);
+              setActive(0);
+            }}
+            onKeyDown={listKeys}
+            placeholder={`Model: ${model?.id ?? "Default"}`}
+            className={cn(INPUT, "h-8 shrink-0 px-2 text-[13px]")}
+          />
+          <div ref={listRef} role="listbox" aria-label="Models" className="flex max-h-32 min-h-0 flex-col gap-0.5 overflow-y-auto">
+            {rows.map((option, index) => {
+              const selected = sameModel(option, model);
+              return (
+                <button
+                  key={option ? `${option.provider}/${option.id}` : "default"}
+                  type="button"
+                  role="option"
+                  aria-selected={selected}
+                  data-active={index === highlighted}
+                  onMouseEnter={() => setActive(index)}
+                  onClick={() => pick(index)}
+                  className="flex shrink-0 items-center gap-2 rounded-[14px] px-2.5 py-1.5 text-left text-[13px] text-fg outline-none aria-selected:text-hi data-[active=true]:bg-hover"
+                >
+                  <span className="min-w-0 flex-1 truncate">{option?.id ?? "Default"}</span>
+                  {option ? <span className="shrink-0 text-fg-3">{option.provider}</span> : null}
+                  <Check size={13} strokeWidth={2} aria-hidden="true" className={selected ? "shrink-0" : "invisible shrink-0"} />
+                </button>
+              );
+            })}
             {rows.length === 0 ? <p className="px-2.5 py-1.5 text-[12px] text-fg-3">No matching models.</p> : null}
           </div>
         </div>
@@ -244,240 +191,53 @@ function Composer({
   );
 }
 
-/** Counts up from 0; each new value rolls in from below. */
-function RollingCount({ value, sign, className }: { value: number; sign: string; className: string }) {
-  const [shown, setShown] = useState(0);
-  useEffect(() => {
-    if (shown >= value) {
-      if (shown > value) setShown(value);
-      return;
-    }
-    const timer = window.setTimeout(() => setShown((n) => Math.min(value, n + Math.max(1, Math.ceil(value / 8)))), 45);
-    return () => window.clearTimeout(timer);
-  }, [shown, value]);
-  return (
-    <span className={cn("inline-flex overflow-hidden tabular-nums", className)}>
-      {sign}
-      <span key={shown} className="inline-block animate-in fade-in slide-in-from-bottom-2 duration-150 motion-reduce:animate-none">
-        {shown}
-      </span>
-    </span>
-  );
+/** What an agent is doing right now, from its last tool step. */
+function doing(task: AgentTask): string {
+  const last = task.log.filter((entry) => entry.message.startsWith("tool: ")).pop();
+  if (!last) return "Thinking";
+  const [tool, ...rest] = last.message.slice("tool: ".length).split(" · ");
+  const detail = rest.join(" ");
+  if (/duckduckgo|bing\.com\/search|google\.com\/search/i.test(detail)) return "Searching the web";
+  const file = detail.split(/[\\/]/).pop() ?? "";
+  const verb: Record<string, string> = { read: "Reading", edit: "Editing", write: "Writing", ls: "Looking in", find: "Looking for files", grep: "Searching files" };
+  return tool === "powershell" || tool === "bash" ? "Running a command" : `${verb[tool] ?? "Using " + tool}${["read", "edit", "write", "ls"].includes(tool) ? " " + file : ""}`;
 }
 
-function PowerShellLogo() {
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden="true" className="size-4 shrink-0">
-      <rect width="16" height="16" rx="3" fill="#2671be" />
-      <path d="M4 4.5 8 8l-4 3.5" fill="none" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M8.5 11.5H12" stroke="#fff" strokeWidth="1.6" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-/** One "tool: name · detail" step as a chat row: command, file edit, web search or plain step. */
-function ToolStep({ message }: { message: string }) {
-  const [tool, ...rest] = message.slice("tool: ".length).split(" · ");
-  const detail = rest.join(" · ");
-  if (/memory\.md/i.test(detail)) {
-    return (
-      <li className="flex min-w-0 items-center gap-2">
-        <Brain size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-hi" />
-        <span className="truncate">{tool === "read" ? "Checked memory" : "Updated memory"}</span>
-      </li>
-    );
-  }
-  if ((tool === "powershell" || tool === "bash") && /duckduckgo|bing\.com\/search|google\.com\/search/i.test(detail)) {
-    const query = decodeURIComponent((detail.match(/[?&]q=([^"'&\s)]+)/)?.[1] ?? "").replace(/\+/g, " "));
-    return (
-      <li className="flex min-w-0 items-center gap-2">
-        <Globe size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-hi" />
-        <span className="truncate">Searched the web{query ? `: ${query}` : ""}</span>
-      </li>
-    );
-  }
-  if (tool === "powershell" || tool === "bash") {
-    return (
-      <li className="flex min-w-0 items-center gap-2">
-        {tool === "powershell" ? <PowerShellLogo /> : <SquareTerminal size={15} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />}
-        <code className="truncate rounded-[6px] bg-raised px-1.5 py-0.5 font-mono text-[11px] text-fg-2">{detail || tool}</code>
-      </li>
-    );
-  }
-  const counts = detail.match(/^(.*) · \+(\d+) -(\d+)$/);
-  if ((tool === "edit" || tool === "write") && counts) {
-    const file = counts[1].split(/[\\/]/).pop();
-    return (
-      <li className="flex min-w-0 items-center gap-2" title={counts[1]}>
-        <FilePen size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
-        <span className="truncate text-fg-2">{tool === "write" ? "Created" : "Edited"} {file}</span>
-        <RollingCount value={Number(counts[2])} sign="+" className="text-ok" />
-        <RollingCount value={Number(counts[3])} sign="-" className="text-danger" />
-      </li>
-    );
-  }
-  const verb: Record<string, string> = { read: "Read", ls: "Listed", find: "Found files in", grep: "Searched" };
-  return <li className="truncate">{verb[tool] ? `${verb[tool]} ${detail}` : message}</li>;
-}
-
-/** Runs whose app actions already ran, so a re-render or reopen never repeats them. */
-const ranActions = new Set<string>();
-
-/** One exchange: the message, what Pi did, then its answer or error. */
-function Turn({ task, onReply }: { task: AgentTask; onReply: (text: string) => void }) {
-  const { speech, actions } = parsePai(task.answer ?? "");
-  const [failed, setFailed] = useState<string | null>(null);
-  // A run that just finished acts on the app once; older history only offers its chips.
-  useEffect(() => {
-    if (!actions.length || task.state !== "completed" || ranActions.has(task.id)) return;
-    ranActions.add(task.id);
-    if (Date.now() - (task.endedAt ?? 0) < 30_000) void runPaiActions(autoRunnable(actions));
-  }, [task.id, task.state, task.endedAt, actions.length]); // eslint-disable-line react-hooks/exhaustive-deps
-  const working = task.state === "running" || task.state === "queued";
-  const steps = task.log.filter((entry) => entry.level !== "error" && entry.message.startsWith("tool: "));
-  return (
-    <div className="flex flex-col gap-2">
-      <p className="ml-10 self-end whitespace-pre-wrap rounded-[18px] rounded-br-[6px] bg-raised px-3.5 py-2 text-[14px] leading-5 text-fg">
-        {task.promptSummary || task.title}
-      </p>
-      {steps.length > 0 ? (
-        <ol aria-label="Steps" className="flex flex-col gap-1.5 text-[12px] text-fg-3">
-          {steps.map((entry, index) => (
-            <ToolStep key={index} message={entry.message} />
-          ))}
-        </ol>
-      ) : null}
-      {working ? (
-        <p className="flex items-center gap-2 text-[12px] text-fg-3">
-          <span aria-hidden="true" className="size-1.5 rounded-full bg-warn animate-pulse" />
-          Thinking…
-        </p>
-      ) : null}
-      {speech ? (
-        <Suspense fallback={<p className="whitespace-pre-wrap">{speech}</p>}>
-          <Markdown text={speech} />
-        </Suspense>
-      ) : null}
-      {actions.length ? (
-        <div className="flex flex-wrap gap-1.5">
-          {actions.map((action, index) => (
-            <button
-              key={index}
-              type="button"
-              onClick={() => void runPaiAction(action).then(() => setFailed(null), (reason) => setFailed(String(reason)))}
-              className={cn(PLAIN_BUTTON, "h-7 px-3 text-[12px]")}
-            >
-              {describePai(action)}
-            </button>
-          ))}
-        </div>
-      ) : null}
-      {failed ? (
-        <p role="alert" className="whitespace-pre-wrap text-[12px] text-danger">
-          {failed}
-          {failed.includes("breaks these rules") ? (
-            <button
-              type="button"
-              onClick={() => {
-                setFailed(null);
-                onReply(`Swoop refused the plugin. Fix it and send the whole plugin again.\n${failed}`);
-              }}
-              className={cn(PLAIN_BUTTON, "mt-1.5 h-7 px-3 text-[12px]")}
-            >
-              Ask the agent to fix it
-            </button>
-          ) : null}
-        </p>
-      ) : null}
-      {task.answer ? null : task.error ? (
-        <p className="whitespace-pre-wrap text-[12px] text-danger">{task.error.message}</p>
-      ) : null}
-    </div>
-  );
-}
-
-/**
- * The conversation, kept scrolled to the bottom: always after a new message, and
- * while new steps or answers arrive if the reader is already at the bottom.
- */
-function ChatLog({ thread, onReply }: { thread: AgentTask[]; onReply: (text: string) => void }) {
-  const wrapRef = useRef<HTMLDivElement>(null);
-  const atBottom = useRef(true);
-  const turns = useRef(thread.length);
-  const content = thread.map((task) => `${task.id}:${task.state}:${task.log.length}:${task.answer?.length ?? 0}`).join("|");
-  const viewport = () => wrapRef.current?.querySelector<HTMLElement>("[data-radix-scroll-area-viewport]") ?? null;
-  useEffect(() => {
-    const node = viewport();
-    if (!node) return;
-    const onScroll = () => {
-      atBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 32;
-    };
-    node.addEventListener("scroll", onScroll, { passive: true });
-    return () => node.removeEventListener("scroll", onScroll);
-  }, []);
-  useLayoutEffect(() => {
-    const node = viewport();
-    const sent = thread.length > turns.current;
-    turns.current = thread.length;
-    if (node && (sent || atBottom.current)) {
-      node.scrollTop = node.scrollHeight;
-      atBottom.current = true;
-    }
-  }, [content, thread.length]);
-  return (
-    <div ref={wrapRef} className="flex min-h-0 flex-1 flex-col">
-      <ScrollArea className="min-h-0 flex-1">
-        <div role="log" aria-label="Conversation" className="flex flex-col gap-4 pr-2">
-          {thread.map((task) => (
-            <Turn key={task.id} task={task} onReply={onReply} />
-          ))}
-        </div>
-      </ScrollArea>
-    </div>
-  );
-}
-
-function AgentRow({
-  thread,
-  active,
-  onHover,
-  onOpen,
-  onDelete,
-}: {
-  thread: AgentTask[];
-  active: boolean;
-  onHover: (id: string) => void;
-  onOpen: (id: string) => void;
-  onDelete: (id: string) => void;
-}) {
+function AgentRow({ thread, onOpen, onDelete, onStop }: { thread: AgentTask[]; onOpen: () => void; onDelete: () => void; onStop: () => void }) {
   const root = thread[0];
   const last = thread[thread.length - 1];
+  const working = isWorking(last);
+  useSeconds(working);
   return (
-    <HighlightRow layoutId="agent-roster-highlight" active={active} onHover={() => onHover(root.id)}>
-      <div className="group flex items-center pr-1.5">
-        <button
-          type="button"
-          onClick={() => onOpen(root.id)}
-          className={cn(ROW, "flex-1")}
-        >
-          <StateIcon state={last.state} />
-          <span className="min-w-0 flex-1">
-            <span className={ROW_TITLE}>{root.title}</span>
-            <span className={ROW_DETAIL}>
-              {(last.answer && parsePai(last.answer).speech) || last.error?.message || last.promptSummary}
-            </span>
+    <div className="group flex items-center rounded-[16px] pr-1.5 hover:bg-hover">
+      <button type="button" onClick={onOpen} className={cn(ROW, "flex-1")}>
+        <StateIcon state={last.state} />
+        <span className="min-w-0 flex-1">
+          <span className={ROW_TITLE}>{root.title}</span>
+          <span className={cn(ROW_DETAIL, !working && last.state === "failed" && "text-danger")}>
+            {working ? doing(last) : (last.answer && parsePai(last.answer).speech.replace(/[*_`#]/g, "")) || last.error?.message || last.promptSummary}
           </span>
+        </span>
+        <span className={cn("shrink-0 text-[12px] tabular-nums text-fg-3", !working && "group-hover:hidden group-focus-within:hidden")}>
+          {working ? took(last) : relativeTime(last.endedAt ?? last.updatedAt)}
+        </span>
+      </button>
+      {working ? (
+        <button type="button" aria-label={`Stop ${root.title}`} title="Stop" onClick={onStop} className={cn(ICON_BUTTON, "bg-active text-fg")}>
+          <Square size={11} fill="currentColor" aria-hidden="true" />
         </button>
+      ) : (
         <button
           type="button"
           aria-label={`Delete ${root.title}`}
-          onClick={() => onDelete(root.id)}
-          className={cn(ICON_BUTTON, "opacity-0 group-hover:opacity-100 focus-visible:opacity-100")}
+          title="Delete"
+          onClick={onDelete}
+          className={cn(ICON_BUTTON, "w-0 opacity-0 group-hover:w-8 group-hover:opacity-100 focus-visible:w-8 focus-visible:opacity-100")}
         >
           <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
         </button>
-      </div>
-    </HighlightRow>
+      )}
+    </div>
   );
 }
 
@@ -496,7 +256,6 @@ export function AgentsCard({
   onChanged?: () => void;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
-  const [hoverId, setHoverId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // The title being edited in the chat header; null when not renaming.
@@ -553,6 +312,8 @@ export function AgentsCard({
       (reason) => setError(String(reason)),
     );
   };
+
+  const stop = (id: string) => void api.agentCancel(id).then(() => onChanged?.(), (reason) => setError(String(reason)));
 
   const errorLine = error ? <CardError>{error}</CardError> : null;
 
@@ -631,8 +392,13 @@ export function AgentsCard({
                 className="h-8 min-w-0 flex-1 rounded-[12px] bg-raised px-3 text-[15px] font-semibold text-fg outline-none focus:ring-[1.5px] focus:ring-hi/70"
               />
             )}
-            <StatusDot state={last.state} />
             <span className="flex-1" />
+            {isWorking(last) ? null : <StateIcon state={last.state} />}
+            {isWorking(last) ? (
+              <button type="button" aria-label="Stop" title="Stop" onClick={() => stop(last.id)} className={cn(ICON_BUTTON, "bg-active text-fg")}>
+                <Square size={11} fill="currentColor" aria-hidden="true" />
+              </button>
+            ) : null}
             {last.controls.canPause ? (
               <button type="button" aria-label="Pause" onClick={() => onPause(last.id)} className={ICON_BUTTON}>
                 <Pause size={15} strokeWidth={1.75} aria-hidden="true" />
@@ -650,7 +416,7 @@ export function AgentsCard({
           <ChatLog thread={thread} onReply={(text) => void send(text, open.id)} />
           {errorLine}
           <Composer
-            placeholder="Message the agent…"
+            placeholder="Reply…"
             busy={busy}
             models={models}
             model={model}
@@ -664,11 +430,36 @@ export function AgentsCard({
     );
   }
 
+  const threads = roots.map((root) => threadOf(root, tasks));
+  const working = threads.filter((thread) => isWorking(thread[thread.length - 1]));
+  const recent = threads.filter((thread) => !isWorking(thread[thread.length - 1]));
+  const section = (title: string, part: string, list: AgentTask[][]) =>
+    list.length ? (
+      <section data-part={part} aria-label={title}>
+        <h3 className="px-2.5 pb-1 text-[12px] font-semibold text-fg-3">{title}</h3>
+        <div className={cn(GROUP, "flex flex-col")}>
+          {list.map((thread) => (
+            <AgentRow
+              key={thread[0].id}
+              thread={thread}
+              onOpen={() => setOpenId(thread[0].id)}
+              onDelete={() => remove(thread[0].id)}
+              onStop={() => stop(thread[thread.length - 1].id)}
+            />
+          ))}
+        </div>
+      </section>
+    ) : null;
+
   return (
     <div className={CARD}>
-      <CardHeader logo="agents" title="Agents" subtitle={status?.runtime ?? "Agents"} />
+      <CardHeader
+        logo="agents"
+        title="Agents"
+        subtitle={working.length ? `${working.length} working` : "They work while you do something else"}
+      />
       <Composer
-        placeholder="Ask the agent…"
+        placeholder="Give an agent a task"
         busy={busy}
         models={models}
         model={model}
@@ -679,20 +470,12 @@ export function AgentsCard({
       />
       {errorLine}
       {roots.length === 0 ? (
-        <CardEmpty title="No agents yet." hint="Ask the agent something above to start one." />
+        <CardEmpty title="No tasks yet" hint="Try “Sort my Downloads folder by type” or “Compare these two PDFs”." />
       ) : (
         <ScrollArea className="min-h-0 flex-1">
-          <div role="group" aria-label="Agents" className={cn(GROUP, "flex flex-col")}>
-            {roots.map((root) => (
-              <AgentRow
-                key={root.id}
-                thread={threadOf(root, tasks)}
-                active={root.id === (hoverId ?? roots[0]?.id)}
-                onHover={setHoverId}
-                onOpen={setOpenId}
-                onDelete={remove}
-              />
-            ))}
+          <div className="flex flex-col gap-3">
+            {section("Working", "working", working)}
+            {section("Recent", "recent", recent)}
           </div>
         </ScrollArea>
       )}
