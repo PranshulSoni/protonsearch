@@ -18,7 +18,7 @@ tauri = { version = "2", features = ["tray-icon", "image-png", "unstable"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-single-instance = "2"
 serde = { workspace = true }
-serde_json = { workspace = true }
+serde_json = { workspace = true, features = ["preserve_order"] }
 anyhow = { workspace = true }
 ps-ipc = { path = "../../../crates/ps-ipc" }
 ps-core = { path = "../../../crates/ps-core" }

@@ -178,7 +178,8 @@ function AddCard({ action, onFailed }: { action: PaiAction; onFailed: (reason: s
   );
 }
 
-const access = ({ manifest }: PluginInfo) =>
+/** What it could reach, in plain words; empty when nothing special. */
+export const access = ({ manifest }: PluginInfo) =>
   manifest.run?.length ? "Runs its own program with full access to your PC." : canDo(manifest.permissions);
 
 /** One exchange: the message, what the agent did, then its answer or error. */

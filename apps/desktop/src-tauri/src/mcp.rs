@@ -163,8 +163,11 @@ fn call(data_dir: &Path, tool: &str, args: &Value) -> Result<String, String> {
             let mut text = if plugin.enabled {
                 format!("Updated \"{name}\". It is on, and Swoop is using the new version.")
             } else {
-                format!("Saved \"{name}\", switched off. Ask the user to review it and turn it on in Swoop > Plugins.")
+                format!("Saved \"{name}\", switched off. Swoop is asking the user to add it, on their island; it is also in Swoop > Plugins.")
             };
+            if !plugin.enabled && plugin.issues.is_empty() {
+                plugins::note_made(data_dir, &manifest.id);
+            }
             if !plugin.issues.is_empty() {
                 text += &format!(" It can't run yet: {}", plugin.issues.join(" "));
             }

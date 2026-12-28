@@ -458,6 +458,11 @@
   margin-bottom: 14px;
 }
 
+.plugin-group-head > .prefs-group-title {
+  flex: 1;
+  margin: 0;
+}
+
 .plugin-group-head > .plugin-group-title {
   margin: 0;
 }
@@ -471,6 +476,76 @@
   margin: 0;
   color: var(--ps-ink-2);
   font-size: var(--ps-text-meta);
+}
+
+/* Connect your AI: one row per app, two to a line when they fit. */
+.connect-lead {
+  margin: 0;
+  color: var(--ps-ink-2);
+}
+
+.connect-apps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.connect-app {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 76px;
+  padding: 12px 16px 12px 14px;
+  border-radius: var(--ps-radius-window);
+  background: var(--ps-surface);
+}
+
+.connect-logo {
+  flex: none;
+  width: 44px;
+  height: 44px;
+}
+
+/* Brand marks keep their own colours, so they sit on white in both themes. */
+.connect-logo--tile {
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+
+.connect-logo--tile img {
+  width: 26px;
+  height: 26px;
+}
+
+.connect-copy {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.connect-name {
+  font-weight: var(--ps-fw-semibold);
+}
+
+.connect-state {
+  color: var(--ps-ink-2);
+  font-size: var(--ps-text-meta);
+  line-height: 1.4;
+}
+
+.connect-state.is-on {
+  color: var(--ps-positive);
+}
+
+.connect-other {
+  margin-top: 10px;
 }
 
 .card-colour {

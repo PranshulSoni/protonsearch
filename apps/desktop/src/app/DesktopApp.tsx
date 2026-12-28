@@ -9,6 +9,7 @@ import { useApp } from "../App";
 import { Wordmark } from "../components/Logo";
 import AppearanceView from "./views/AppearanceView";
 import PluginStoreView from "./views/PluginStoreView";
+import ConnectView from "./views/ConnectView";
 import PluginsView from "./views/PluginsView";
 import PreferencesView from "./views/PreferencesView";
 import { pluginOf, SECTION_TITLES, sectionOf, type Page, type Section } from "./sections";
@@ -167,7 +168,8 @@ export default function DesktopApp() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2, ease: "easeOut" }}
         >
-          {section === "plugins" ? <PluginsView open={pluginOf(page)} onNavigate={navigate} /> : null}
+          {page === "connect" ? <ConnectView onBack={() => navigate("plugins")} /> : null}
+          {section === "plugins" && page !== "connect" ? <PluginsView open={pluginOf(page)} onNavigate={navigate} /> : null}
           {section === "appearance" ? <AppearanceView /> : null}
           {section === "plugin-store" ? <PluginStoreView onManage={() => navigate("plugins")} /> : null}
           {section === "preferences" ? <PreferencesView /> : null}

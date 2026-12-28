@@ -6,6 +6,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod connect;
 mod mcp;
 mod updater;
 mod plugin_log;
@@ -2164,11 +2165,27 @@ fn card_edit(
     Ok(edits)
 }
 
-/// The command that connects Claude Code to this Swoop's MCP server.
+/// The AI apps on this PC, and which can already use Swoop (see connect.rs).
 #[tauri::command]
-fn plugin_mcp_command() -> Result<String, String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    Ok(format!("claude mcp add --scope user swoop -- \"{}\" --mcp", exe.display()))
+fn ai_apps() -> Result<Vec<connect::AiApp>, String> {
+    Ok(connect::list(&connect::Places::of_user()?, &own_path()?))
+}
+
+/// Adds Swoop's MCP server to an AI app's settings, or takes it out.
+#[tauri::command]
+fn ai_connect(id: String, on: bool) -> Result<Vec<connect::AiApp>, String> {
+    connect::set(&connect::Places::of_user()?, &id, &own_path()?, on)?;
+    ai_apps()
+}
+
+/// The setup to paste into any other AI app.
+#[tauri::command]
+fn ai_setup() -> Result<String, String> {
+    Ok(connect::snippet(&own_path()?))
+}
+
+fn own_path() -> Result<String, String> {
+    std::env::current_exe().map(|exe| exe.display().to_string()).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -2974,6 +2991,10 @@ dispatch_window_action(app, show_primary_launcher);
                         seen = now;
                         let _ = plugin_app.emit("plugins:changed", ());
                         programs.sync();
+                        // An AI app made one: ask right away, on the island.
+                        if let Some(id) = plugins::take_made(&data_dir) {
+                            open_island_card(&plugin_app, serde_json::json!({ "do": "made", "id": id }));
+                        }
                     }
                 }
             });
@@ -3047,7 +3068,9 @@ dispatch_window_action(app, show_primary_launcher);
             plugin_program_call,
             plugin_install_language,
             plugin_log_error,
-            plugin_mcp_command,
+            ai_apps,
+            ai_connect,
+            ai_setup,
             card_edits,
             card_edit,
             control_set_mic_muted,

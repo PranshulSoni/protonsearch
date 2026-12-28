@@ -12,7 +12,7 @@ import { pluginContextForPai } from "../../lib/plugins";
 import { cn } from "@/lib/utils";
 import { ChatLog, threadOf } from "./AgentChat";
 import { localIso } from "./CalendarCard";
-import { CARD, CardError, CardHeader, FIELD, GLASS_BUTTON, INPUT, PRIMARY_BUTTON } from "./CardChrome";
+import { CARD, CardError, CardHeader, FIELD, GLASS_BUTTON, INPUT, PLAIN_BUTTON, PRIMARY_BUTTON } from "./CardChrome";
 
 const CHAT_KEY = "swoop.chat";
 /** The conversation in this card, so the Agents card doesn't list it too. */
@@ -108,9 +108,14 @@ export function SwoopCard({
         <p className="px-1 text-[14px] leading-5 text-fg-2">
           Set up the agent once. Then type what you want here: Swoop finds things, changes settings, edits cards and makes new ones.
         </p>
-        <button type="button" onClick={() => void runPaiAction({ do: "app", page: "plugin:agents" })} className={cn(PRIMARY_BUTTON, "mb-2 self-start")}>
-          Set up
-        </button>
+        <div className="mb-2 flex gap-2">
+          <button type="button" onClick={() => void runPaiAction({ do: "app", page: "plugin:agents" })} className={PRIMARY_BUTTON}>
+            Set up
+          </button>
+          <button type="button" onClick={() => void runPaiAction({ do: "app", page: "connect" })} className={PLAIN_BUTTON}>
+            Use my AI app instead
+          </button>
+        </div>
       </div>
     );
   }

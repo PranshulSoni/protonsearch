@@ -1,6 +1,7 @@
 // The only module allowed to talk to the Tauri shell (or the browser mock).
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  AiApp,
   SearchResult,
   ActionSpec,
   AgentApprovalResponse,
@@ -133,8 +134,10 @@ type Bridge = {
   pluginInstallLanguage(name: string): Promise<void>;
   /** Keeps an error for the agent that fixes the plugin. */
   pluginLogError(id: string, message: string): Promise<void>;
-  /** The command that connects Claude Code to Swoop's MCP server. */
-  pluginMcpCommand(): Promise<string>;
+  aiApps(): Promise<AiApp[]>;
+  aiConnect(id: string, on: boolean): Promise<AiApp[]>;
+  /** Swoop's MCP server as other AI apps write it down. */
+  aiSetup(): Promise<string>;
   pluginStoreList(): Promise<PluginStoreListing[]>;
   pluginStoreInstall(id: string, approval: string): Promise<PluginInfo[]>;
   pluginUninstall(id: string): Promise<PluginInfo[]>;
@@ -213,7 +216,9 @@ const tauriBridge: Bridge = {
   pluginProgramCall: (id, name, args) => invoke<unknown>("plugin_program_call", { id, name, args: args ?? null }),
   pluginInstallLanguage: (name) => invoke<void>("plugin_install_language", { name }),
   pluginLogError: (id, message) => invoke<void>("plugin_log_error", { id, message }),
-  pluginMcpCommand: () => invoke<string>("plugin_mcp_command"),
+  aiApps: () => invoke<AiApp[]>("ai_apps"),
+  aiConnect: (id, on) => invoke<AiApp[]>("ai_connect", { id, on }),
+  aiSetup: () => invoke<string>("ai_setup"),
   pluginStoreList: () => invoke<PluginStoreListing[]>("plugin_store_list"),
   pluginStoreInstall: (id, approval) => invoke<PluginInfo[]>("plugin_store_install", { id, approval }),
   pluginUninstall: (id) => invoke<PluginInfo[]>("plugin_uninstall", { id }),

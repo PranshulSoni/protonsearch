@@ -375,6 +375,15 @@ export interface PluginInfo {
   config: Record<string, unknown>;
 }
 
+/** An AI app on this PC that can use Swoop over MCP (see src-tauri/src/connect.rs). */
+export interface AiApp {
+  id: string;
+  name: string;
+  connected: boolean;
+  /** What the user does once it is connected. */
+  next: string;
+}
+
 /** A newer stable Swoop release (see src-tauri/src/updater.rs). */
 export interface AvailableUpdate {
   version: string;

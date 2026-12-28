@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Donna and her voice are gone. The Swoop card is a typed agent that can use the whole app, make new cards and edit existing ones.
+- Connect your AI: one page that finds the AI apps on your PC and connects each with a click. A card they make pops up on the island with an Add card button.
 - Edit any built-in card from its page in Plugins, or ask Swoop to. Every edit can be reset.
 - New Agents, Media and Quick Settings cards. Quick Settings adds dark mode, microphone, stay awake, screenshot, project, lock, sleep and battery.
 - New Plugins page. Drag cards to reorder them there, or hold the island's dots and drag in the island.

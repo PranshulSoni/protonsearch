@@ -156,7 +156,7 @@ export function onPai<T>(name: string, handler: (payload: T) => void): () => voi
 
 const percent = (value: unknown) => Math.max(0, Math.min(100, Math.round(Number(value) || 0)));
 const oneOf = (value: unknown, allowed: string[]) => (allowed.includes(String(value)) ? String(value) : null);
-const PAGES = ["plugins", "plugin-store", "appearance", "preferences"];
+const PAGES = ["plugins", "connect", "plugin-store", "appearance", "preferences"];
 // Pages from before every feature became a plugin.
 const PAGE_ALIASES: Record<string, string> = {
   home: "plugins",

@@ -694,3 +694,7 @@ x86_64-pc-windows-msvc and the non-development packages in apps/desktop/package-
 | vfile | 6.0.3 | MIT |
 | web-namespaces | 2.0.1 | MIT |
 | zwitch | 2.0.4 | MIT |
+
+## Icons
+
+The AI app logos in `apps/desktop/src/assets/ai` come from `@lobehub/icons-static-svg` 1.107.0 (MIT, LobeHub). The logos are trademarks of their owners and only identify the apps Swoop connects to.

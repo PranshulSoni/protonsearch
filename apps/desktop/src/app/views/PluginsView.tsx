@@ -53,17 +53,6 @@ export default function PluginsView({ open, onNavigate }: { open: string | null;
     if (folder) await run(() => api.pluginInstall(folder), "Plugin added.");
   };
 
-  const copyMcp = async () => {
-    setError(null);
-    try {
-      const outcome = await api.openResult({ type: "copy_text", text: await api.pluginMcpCommand() });
-      if (!outcome.ok) throw new Error(outcome.message);
-      setNotice("Copied. Paste it in a terminal, then ask Claude Code for a plugin.");
-    } catch (reason) {
-      setError(String(reason));
-    }
-  };
-
   const edits = useCardEdits();
   // A renamed card's plugin carries that name. Cards saved without an order keep the island's own.
   const cardIds = island.cards.map((card) => card.id as string);
@@ -228,8 +217,8 @@ export default function PluginsView({ open, onNavigate }: { open: string | null;
       <div className="plugin-heading">
         <RouteHeading>Plugins</RouteHeading>
         <div className="page-actions">
-          <button type="button" className="btn" onClick={() => void copyMcp()}>
-            Connect Claude Code
+          <button type="button" className="btn" onClick={() => onNavigate("connect")}>
+            Connect your AI
           </button>
           <button type="button" className="btn" onClick={() => void install()}>
             Add from folder

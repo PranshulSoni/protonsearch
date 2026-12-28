@@ -131,13 +131,14 @@ Swoop is built to grow. Every plugin can be turned on or off, and its settings l
 Swoop gives every plugin its frame, look and rules, and the agent builds the rest. Plugins can call web APIs, talk to devices on your network, save data, and add cards to the island or results to the launcher.
 
 - **In Swoop:** open the Swoop card and describe what you want, such as "make a card that flips a coin". When it finishes, click **Add card**.
-- **In Claude Code, Codex, Cursor or any MCP client:** Swoop has a built-in MCP server. **Plugins > Copy MCP command** gives you the line for Claude Code. In other clients, add a stdio server that runs `Swoop.exe` with the argument `--mcp`:
+- **In the AI app you already use:** open **Plugins > Connect your AI** and click **Connect**. Swoop finds Claude, Claude Code, Codex, Cursor, VS Code (Copilot), Gemini CLI, Antigravity, Windsurf and OpenCode on your PC and adds itself to them. Then ask for a card there; it pops up on your island with an **Add card** button.
+- **In any other MCP client:** click **Copy setup** on the same page, or add a stdio server that runs `Swoop.exe` with the argument `--mcp`:
 
 ```json
 { "mcpServers": { "swoop": { "command": "C:\\path\\to\\Swoop.exe", "args": ["--mcp"] } } }
 ```
 
-New plugins arrive switched off. Check the permissions in **Plugins**, then turn them on. After that, your agent's updates load within a few seconds; one that asks for a new permission switches the plugin off again until you approve it.
+New plugins arrive switched off, and the island asks before adding one. After that, your agent's updates load within a few seconds; one that asks for a new permission switches the plugin off again until you approve it.
 
 More plugins arrive through the built-in **Plugin Store**. Every package is checked against its published SHA-256 before it installs, and plugins only get the permissions they declare.
 

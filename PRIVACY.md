@@ -18,6 +18,9 @@ Everything Swoop keeps is in `%APPDATA%\protonsearch\v2`:
 The island calendar's entries are kept in the app's own browser profile on your PC
 (`%LOCALAPPDATA%\com.protonssearch.v2`).
 
+If you connect an AI app, Swoop adds its own entry to that app's settings file and changes nothing else in it.
+**Disconnect** in **Plugins > Connect your AI** takes it out again.
+
 Uninstalling Swoop removes the app. To remove your data too, delete that folder.
 
 ## Features that use the internet (all optional)

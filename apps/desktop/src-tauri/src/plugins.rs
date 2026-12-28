@@ -519,6 +519,18 @@ pub fn file_path(data_dir: &Path, id: &str, file: &str) -> PathBuf {
     plugins_dir(data_dir).join(id).join(file)
 }
 
+/// An AI app just made this plugin (mcp.rs): Swoop asks the user about it, once.
+pub fn note_made(data_dir: &Path, id: &str) {
+    let _ = std::fs::write(plugins_dir(data_dir).join("made.txt"), id);
+}
+
+pub fn take_made(data_dir: &Path) -> Option<String> {
+    let file = plugins_dir(data_dir).join("made.txt");
+    let id = std::fs::read_to_string(&file).ok()?;
+    let _ = std::fs::remove_file(file);
+    Some(id)
+}
+
 /// When the plugins folder last changed: another process (`Swoop.exe --mcp`) adds plugins too.
 pub fn folder_stamp(data_dir: &Path) -> Option<std::time::SystemTime> {
     std::fs::metadata(plugins_dir(data_dir)).and_then(|m| m.modified()).ok()

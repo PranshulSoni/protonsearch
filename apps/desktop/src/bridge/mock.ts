@@ -20,6 +20,9 @@ import type {
 } from "./types";
 
 const params = new URLSearchParams(typeof location !== "undefined" ? location.search : "");
+let mockAiApps = [["claude", "Claude"], ["codex", "Codex"], ["cursor", "Cursor"], ["copilot", "VS Code (Copilot)"], ["antigravity", "Antigravity"], ["opencode", "OpenCode"]].map(
+  ([id, name]) => ({ id, name, connected: id === "cursor", next: `Restart ${name}, then ask for a card.` }),
+);
 const MOCK_ONBOARDING = params.get("onboard") === "1";
 const MOCK_STATE = params.get("state") ?? "ready";
 const MOCK_SLOW_MS = params.get("slow") === "1" ? 1200 : 0;
@@ -632,8 +635,15 @@ export const mockBridge = {
     throw new Error("Installing needs the desktop app.");
   },
   async pluginLogError() {},
-  async pluginMcpCommand() {
-    return 'claude mcp add --scope user swoop -- "Swoop.exe" --mcp';
+  async aiApps() {
+    return mockAiApps;
+  },
+  async aiConnect(id: string, on: boolean) {
+    mockAiApps = mockAiApps.map((app) => (app.id === id ? { ...app, connected: on } : app));
+    return mockAiApps;
+  },
+  async aiSetup() {
+    return '{ "mcpServers": { "swoop": { "command": "Swoop.exe", "args": ["--mcp"] } } }';
   },
   async pluginStoreList(): Promise<import("./types").PluginStoreListing[]> {
     throw new Error("The online Plugin Store is available in the desktop app.");
