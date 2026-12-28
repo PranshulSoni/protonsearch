@@ -303,7 +303,7 @@ function ToolStep({ message }: { message: string }) {
 const ranActions = new Set<string>();
 
 /** One exchange: the message, what Pi did, then its answer or error. */
-function Turn({ task }: { task: AgentTask }) {
+function Turn({ task, onReply }: { task: AgentTask; onReply: (text: string) => void }) {
   const { speech, actions } = parsePai(task.answer ?? "");
   const [failed, setFailed] = useState<string | null>(null);
   // A run that just finished acts on the app once; older history only offers its chips.
@@ -354,6 +354,18 @@ function Turn({ task }: { task: AgentTask }) {
       {failed ? (
         <p role="alert" className="whitespace-pre-wrap text-[12px] text-danger">
           {failed}
+          {failed.includes("breaks these rules") ? (
+            <button
+              type="button"
+              onClick={() => {
+                setFailed(null);
+                onReply(`Swoop refused the plugin. Fix it and send the whole plugin again.\n${failed}`);
+              }}
+              className="mt-1.5 block rounded-full border border-line bg-raised px-2.5 py-1 text-fg-2 hover:text-fg"
+            >
+              Ask the agent to fix it
+            </button>
+          ) : null}
         </p>
       ) : null}
       {task.answer ? null : task.error ? (
@@ -367,7 +379,7 @@ function Turn({ task }: { task: AgentTask }) {
  * The conversation, kept scrolled to the bottom: always after a new message, and
  * while new steps or answers arrive if the reader is already at the bottom.
  */
-function ChatLog({ thread }: { thread: AgentTask[] }) {
+function ChatLog({ thread, onReply }: { thread: AgentTask[]; onReply: (text: string) => void }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const turns = useRef(thread.length);
@@ -396,7 +408,7 @@ function ChatLog({ thread }: { thread: AgentTask[] }) {
       <ScrollArea className="min-h-0 flex-1">
         <div role="log" aria-label="Conversation" className="flex flex-col gap-4 pr-2">
           {thread.map((task) => (
-            <Turn key={task.id} task={task} />
+            <Turn key={task.id} task={task} onReply={onReply} />
           ))}
         </div>
       </ScrollArea>
@@ -626,7 +638,7 @@ export function AgentsCard({
               <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
             </button>
           </div>
-          <ChatLog thread={thread} />
+          <ChatLog thread={thread} onReply={(text) => void send(text, open.id)} />
           {errorLine}
           <Composer
             placeholder="Message the agent…"

@@ -345,6 +345,13 @@ export interface PluginManifest {
   dependencies: Record<string, string>;
 }
 
+/** An answer to swoop.fetch (see src-tauri/src/plugin_net.rs). */
+export interface PluginResponse {
+  status: number;
+  headers: Record<string, string>;
+  body: string;
+}
+
 export interface PluginStoreListing {
   manifest: PluginManifest;
   category: string;

@@ -275,8 +275,8 @@ export default function IslandView() {
     };
     measure();
     const observer = new MutationObserver(measure);
-    // "open" catches <details> toggles, which change no children.
-    observer.observe(slot, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["open"] });
+    // "open" catches <details> toggles, which change no children; "height" a plugin card's frame.
+    observer.observe(slot, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["open", "height"] });
     return () => observer.disconnect();
   }, [activeCard]);
   // The native window keeps one width (the widest card); only its height follows

@@ -33,6 +33,7 @@ import type {
   Settings,
   SettingsPatch,
   PluginInfo,
+  PluginResponse,
   PluginStoreListing,
   UpdateCheckResult,
 } from "./types";
@@ -115,6 +116,8 @@ type Bridge = {
   pluginInstall(folder: string): Promise<PluginInfo[]>;
   /** Saves a plugin an AI agent wrote. A new one starts switched off. */
   pluginCreate(manifest: unknown, files: unknown): Promise<PluginInfo[]>;
+  /** swoop.fetch: the answer's body is base64. */
+  pluginFetch(id: string, request: unknown): Promise<PluginResponse>;
   /** The command that connects Claude Code to Swoop's MCP server. */
   pluginMcpCommand(): Promise<string>;
   pluginStoreList(): Promise<PluginStoreListing[]>;
@@ -189,6 +192,7 @@ const tauriBridge: Bridge = {
   pluginSetConfig: (id, values) => invoke<PluginInfo[]>("plugin_set_config", { id, values }),
   pluginInstall: (folder) => invoke<PluginInfo[]>("plugin_install", { folder }),
   pluginCreate: (manifest, files) => invoke<PluginInfo[]>("plugin_create", { manifest, files }),
+  pluginFetch: (id, request) => invoke<PluginResponse>("plugin_fetch", { id, request }),
   pluginMcpCommand: () => invoke<string>("plugin_mcp_command"),
   pluginStoreList: () => invoke<PluginStoreListing[]>("plugin_store_list"),
   pluginStoreInstall: (id, approval) => invoke<PluginInfo[]>("plugin_store_install", { id, approval }),

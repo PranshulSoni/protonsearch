@@ -1,6 +1,6 @@
 // Plugin runtime (objective 10). Each enabled plugin with a main.js runs in its own Web
-// Worker: no DOM, no app access, and without the "network" permission no fetch, XHR,
-// WebSocket or importScripts. A search that takes longer than SEARCH_TIMEOUT_MS is
+// Worker: no DOM, no app access and no direct network. What it may ask the app for
+// (swoop.fetch with a network permission, swoop.storage) is answered by pluginHost. A search that takes longer than SEARCH_TIMEOUT_MS is
 // dropped, and a plugin that keeps failing is stopped, so a faulty plugin can't hang or
 // crash a window. Results may open an http(s) link, copy text, or run one of the
 // plugin's commands (its onCommand answers with text to copy, a link or a message).
@@ -12,17 +12,19 @@ const SEARCH_TIMEOUT_MS = 250;
 const MAX_FAILURES = 3;
 const MAX_RESULTS = 8;
 const COMMAND_TIMEOUT_MS = 2000;
+const CALL_TIMEOUT_MS = 15_000;
+const MAX_STORAGE_CHARS = 500_000;
 /** Prefix of the run_workflow id that marks a plugin command: plugin-run:<plugin>:<command>. */
 const RUN_PREFIX = "plugin-run:";
 
 /** Code run before the plugin's own, inside its worker. */
 export function prelude(plugin: PluginInfo): string {
-  const network = plugin.manifest.permissions.includes("network");
+  const network = plugin.manifest.permissions.some((p) => p === "network" || p === "local-network");
   return `"use strict";
 (() => {
   // Workers share their window's origin. Keep app storage and child workers out of the plugin API.
-  const blocked = ["indexedDB", "caches", "navigator", "BroadcastChannel", "Worker", "SharedWorker"];
-  if (!${network}) blocked.push("fetch", "XMLHttpRequest", "WebSocket", "EventSource", "importScripts", "WebTransport");
+  const blocked = ["indexedDB", "caches", "navigator", "BroadcastChannel", "Worker", "SharedWorker",
+    "fetch", "XMLHttpRequest", "WebSocket", "EventSource", "importScripts", "WebTransport"];
   for (let o = self; o; o = Object.getPrototypeOf(o)) {
     for (const key of blocked) {
       if (Object.prototype.hasOwnProperty.call(o, key) && !Reflect.deleteProperty(o, key)) {
@@ -32,14 +34,48 @@ export function prelude(plugin: PluginInfo): string {
   }
   let search = null;
   let command = null;
+  let call = null;
+  const waiting = new Map();
+  let seq = 0;
+  const ask = (op, args) => new Promise((resolve, reject) => {
+    waiting.set(++seq, { resolve, reject });
+    self.postMessage({ host: seq, op, args });
+  });
+  if (${network}) {
+    self.fetch = async (url, options = {}) => {
+      const headers = Object.fromEntries(new Headers(options.headers).entries());
+      const answer = await ask("fetch", { url: String(url), method: options.method, headers, body: options.body == null ? undefined : String(options.body) });
+      const bytes = Uint8Array.from(atob(answer.body), (c) => c.charCodeAt(0));
+      return new Response([204, 205, 304].includes(answer.status) ? null : bytes, { status: answer.status, headers: answer.headers });
+    };
+  }
   // 'protonsearch' is this object's old name: plugins already published in the store still use it.
   self.swoop = self.protonsearch = Object.freeze({
     config: Object.freeze(${JSON.stringify(plugin.config)}),
     onSearch(fn) { search = fn; },
     onCommand(fn) { command = fn; },
+    onCall(fn) { call = fn; },
+    storage: Object.freeze({ get: (key) => ask("storage.get", { key }), set: (key, value) => ask("storage.set", { key, value }) }),
   });
   self.onmessage = async (event) => {
-    const { id, query, run } = event.data;
+    const { id, query, run, host } = event.data;
+    if (host !== undefined) {
+      const entry = waiting.get(host);
+      waiting.delete(host);
+      if (event.data.error !== undefined) entry?.reject(new Error(event.data.error));
+      else entry?.resolve(event.data.value);
+      return;
+    }
+    if (event.data.call !== undefined) {
+      // A card's question. Its errors go back to the card; they don't count against the plugin.
+      try {
+        if (!call) throw new Error("main.js has no swoop.onCall.");
+        self.postMessage({ id, value: await call(event.data.call, event.data.args) });
+      } catch (error) {
+        self.postMessage({ id, callError: String((error && error.message) || error) });
+      }
+      return;
+    }
     try {
       if (run !== undefined) {
         const answer = command ? await command(String(run)) : null;
@@ -56,12 +92,19 @@ export function prelude(plugin: PluginInfo): string {
 `;
 }
 
+interface Reply {
+  results?: unknown[];
+  answer?: unknown;
+  value?: unknown;
+  callError?: string;
+}
+
 interface Running {
   plugin: PluginInfo;
   worker: Worker;
   failures: number;
   seq: number;
-  pending: Map<number, (reply: { results?: unknown[]; answer?: unknown } | null) => void>;
+  pending: Map<number, (reply: Reply | null) => void>;
 }
 
 let running: Running[] = [];
@@ -110,7 +153,17 @@ async function start(plugin: PluginInfo, generation: number): Promise<void> {
   const worker = new Worker(url);
   URL.revokeObjectURL(url);
   const entry: Running = { plugin, worker, failures: 0, seq: 0, pending: new Map() };
-  worker.onmessage = (event: MessageEvent<{ id: number; results?: unknown[]; answer?: unknown; error?: string }>) => {
+  worker.onmessage = (event: MessageEvent<Reply & { id: number; error?: string; host?: number; op?: string; args?: Record<string, unknown> }>) => {
+    const { host, op, args } = event.data;
+    if (host !== undefined) {
+      // A worker can't ask for what only a card may do (open, copy): those need the user's click.
+      const answer = op === "fetch" || op?.startsWith("storage.") ? pluginHost(plugin, op, args ?? {}) : Promise.reject(new Error("Unknown request."));
+      answer.then(
+        (value) => worker.postMessage({ host, value }),
+        (reason) => worker.postMessage({ host, error: reason instanceof Error ? reason.message : String(reason) }),
+      );
+      return;
+    }
     const resolve = entry.pending.get(event.data.id);
     entry.pending.delete(event.data.id);
     if (event.data.error !== undefined) entry.failures += 1;
@@ -195,6 +248,69 @@ async function runCommand(pluginId: string, commandId: string): Promise<OpenOutc
     return api.openResult({ type: "open_url", url: answer.url });
   }
   return message ? { ok: true, message } : { ok: false, message: `${entry.plugin.manifest.name} had nothing to do.` };
+}
+
+const storageKey = (id: string) => `swoop.plugin.${id}`;
+
+/** Deletes what a removed plugin saved. */
+export const clearPluginStorage = (id: string) => localStorage.removeItem(storageKey(id));
+
+/** Answers what a plugin asks the app for: its worker (fetch, storage) or its card. */
+export async function pluginHost(plugin: PluginInfo, op: string, args: Record<string, unknown>): Promise<unknown> {
+  const { id, permissions } = plugin.manifest;
+  // The user must have just clicked or typed, so a card can't open pages or replace the clipboard by itself.
+  const clicked = () => {
+    if (navigator.userActivation?.isActive === false) throw new Error("This only works right after a click.");
+  };
+  switch (op) {
+    case "fetch":
+      return api.pluginFetch(id, args);
+    case "storage.get":
+    case "storage.set": {
+      const saved = JSON.parse(localStorage.getItem(storageKey(id)) ?? "{}") as Record<string, unknown>;
+      const key = String(args.key);
+      if (op === "storage.get") return Object.prototype.hasOwnProperty.call(saved, key) ? saved[key] : undefined;
+      const text = JSON.stringify({ ...saved, [key]: args.value });
+      if (text.length > MAX_STORAGE_CHARS) throw new Error("This plugin's saved data is full.");
+      localStorage.setItem(storageKey(id), text);
+      return undefined;
+    }
+    case "call":
+      return callPlugin(id, String(args.name), args.args);
+    case "open": {
+      clicked();
+      if (!/^https?:\/\//i.test(String(args.url))) throw new Error("Only http and https links can be opened.");
+      return void (await api.openResult({ type: "open_url", url: String(args.url) }));
+    }
+    case "copy":
+      clicked();
+      if (!permissions.includes("clipboard")) throw new Error('This plugin has no "clipboard" permission.');
+      return void (await api.openResult({ type: "copy_text", text: String(args.text).slice(0, 10_000) }));
+    default:
+      throw new Error("Unknown request.");
+  }
+}
+
+/** A card's swoop.call, answered by its main.js. */
+async function callPlugin(pluginId: string, name: string, args: unknown): Promise<unknown> {
+  if (!loading) void loadPlugins();
+  await loading;
+  const entry = running.find((r) => r.plugin.manifest.id === pluginId);
+  if (!entry) throw new Error("This plugin's main.js isn't running.");
+  const reply = await new Promise<Reply | null>((resolve) => {
+    const id = ++entry.seq;
+    const timer = window.setTimeout(() => {
+      entry.pending.delete(id);
+      resolve({ callError: "This is taking too long." });
+    }, CALL_TIMEOUT_MS);
+    entry.pending.set(id, (answer) => {
+      window.clearTimeout(timer);
+      resolve(answer);
+    });
+    entry.worker.postMessage({ id, call: name, args });
+  });
+  if (!reply || reply.callError !== undefined) throw new Error(reply?.callError ?? "This plugin stopped.");
+  return reply.value;
 }
 
 /** Opens a result: plugin commands run in their plugin, everything else goes to the app. */

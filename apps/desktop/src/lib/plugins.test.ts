@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../bridge/api";
 import type { PluginInfo } from "../bridge/types";
-import { loadPlugins, prelude, toResults } from "./plugins";
+import { loadPlugins, pluginHost, prelude, toResults } from "./plugins";
 import unitConverter from "../../src-tauri/plugins/unit-converter/main.js?raw";
 import googleSearch from "../../src-tauri/plugins/google-search/main.js?raw";
 import googleLens from "../../src-tauri/plugins/google-lens/main.js?raw";
@@ -78,6 +78,31 @@ describe("plugin runtime", () => {
     new Function("swoop", code)(self.swoop);
     await (self.onmessage as (e: { data: unknown }) => Promise<void>)({ data: { id: 7, run: "hello" } });
     expect(posted).toEqual([{ id: 7, answer: { copy: "ran hello", message: "Done" } }]);
+  });
+
+  it("lets a card ask main.js, which can fetch and save through the app", async () => {
+    const posted: Record<string, unknown>[] = [];
+    const self = Object.create({}) as Record<string, unknown>;
+    self.postMessage = (message: Record<string, unknown>) => posted.push(message);
+    new Function("self", prelude(plugin("rates", ["network"])))(self);
+    const send = (data: unknown) => (self.onmessage as (e: { data: unknown }) => Promise<void>)({ data });
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+    new Function("swoop", "fetch", "swoop.onCall(async (name, args) => { if (name === 'bad') throw new Error('Nope'); return (await (await fetch(args.url)).json()).rate; });")(self.swoop, self.fetch);
+    const call = send({ id: 1, call: "rate", args: { url: "https://a.b/" } });
+    await tick();
+    expect(posted[0]).toMatchObject({ op: "fetch", args: { url: "https://a.b/" } });
+    await send({ host: posted[0].host, value: { status: 200, headers: {}, body: btoa('{"rate":1.5}') } });
+    await call;
+    expect(posted[1]).toEqual({ id: 1, value: 1.5 });
+    await send({ id: 2, call: "bad" });
+    expect(posted[2]).toEqual({ id: 2, callError: "Nope" });
+
+    // Saved data is per plugin, and copying needs the permission.
+    await pluginHost(plugin("one"), "storage.set", { key: "city", value: { name: "Pune" } });
+    expect(await pluginHost(plugin("one"), "storage.get", { key: "city" })).toEqual({ name: "Pune" });
+    expect(await pluginHost(plugin("two"), "storage.get", { key: "city" })).toBeUndefined();
+    await expect(pluginHost(plugin("one"), "copy", { text: "x" })).rejects.toThrow("clipboard");
+    await expect(pluginHost(plugin("one"), "open", { url: "file:///C:/" })).rejects.toThrow("http");
   });
 
   it("turns run results into plugin commands and rejects odd command ids", () => {

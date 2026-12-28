@@ -24,7 +24,7 @@ export function PluginLogo({ manifest }: { manifest: PluginManifest }) {
   return <img className="plugin-logo" src={logo(manifest)} alt="" />;
 }
 
-const CAN: Record<string, string> = { network: "use the internet", clipboard: "copy text", pai: "share its results with Donna" };
+const CAN: Record<string, string> = { network: "use the internet", "local-network": "reach devices on your network and apps on this PC", clipboard: "copy text", pai: "share its results with Donna" };
 
 /** "Can use the internet and copy text." Empty when it asks for nothing. */
 export function canDo(permissions: string[]): string {

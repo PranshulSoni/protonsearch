@@ -13,8 +13,9 @@ use serde::{Deserialize, Serialize};
 
 /// Plugin API the app implements. A manifest asking for another version is incompatible.
 pub const API_VERSION: u32 = 1;
+/// "network": public internet. "local-network": this PC and its network.
 /// "pai": P.AI may use the plugin's results and run its commands.
-const PERMISSIONS: &[&str] = &["network", "clipboard", "pai"];
+const PERMISSIONS: &[&str] = &["network", "local-network", "clipboard", "pai"];
 const MAX_FILE_BYTES: u64 = 512 * 1024;
 static MUTATION: Mutex<()> = Mutex::new(());
 
@@ -317,6 +318,10 @@ pub fn save_from_agent(data_dir: &Path, manifest: &Manifest, files: &BTreeMap<St
     if let Some(field) = manifest.config.iter().find(|f| !["text", "number", "boolean"].contains(&f.kind.as_str())) {
         return Err(format!("Setting \"{}\" has type \"{}\"; use text, number or boolean.", field.key, field.kind));
     }
+    let broken = crate::plugin_rules::problems(manifest, files);
+    if !broken.is_empty() {
+        return Err(format!("The plugin breaks these rules. Fix them all and send it again:\n- {}", broken.join("\n- ")));
+    }
     let id = manifest.id.as_str();
     let find = |list: Vec<PluginInfo>| list.into_iter().find(|p| p.manifest.id == id);
     let old = find(list(data_dir));
@@ -561,7 +566,7 @@ mod tests {
         let data = temp("agent");
         let make = |id: &str, permissions: &str| -> Manifest {
             serde_json::from_str(&format!(
-                r#"{{"id":"{id}","name":"X","version":"1.0.0","apiVersion":1,"main":"main.js","permissions":[{permissions}]}}"#
+                r#"{{"id":"{id}","name":"X","version":"1.0.0","apiVersion":1,"main":"main.js","description":"Type x.","icon":"data:image/svg+xml,x","permissions":[{permissions}]}}"#
             ))
             .unwrap()
         };

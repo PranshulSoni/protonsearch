@@ -1,0 +1,89 @@
+<!doctype html>
+<meta charset="utf-8" />
+<style>
+  /* Swoop's look for every plugin card. Added in front of card.html; documented in plugin-store/AUTHORING.md. */
+  :root { --fg: #f2f4f6; --fg-2: #b3bac1; --fg-3: #8a929a; --raised: #17191c; --hover: #22262a; --line: #2c3136; --accent: var(--swoop-accent, #9cc3dc); --bad: light-dark(#a92a2f, #ff8a80); --good: light-dark(#247b50, #7fd6a4); background: transparent; }
+  * { box-sizing: border-box; }
+  body { display: flow-root; margin: 0; padding: 2px; color: var(--fg); font: 13px/1.45 "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; overflow-wrap: break-word; }
+  body > * { margin: 0; }
+  body > * + *, .stack > * + * { margin-top: 12px; }
+  [hidden] { display: none !important; }
+  h2 { margin: 0; color: var(--fg-3); font-size: 12px; font-weight: 600; }
+  p, ul, ol { margin: 0; padding: 0; }
+  a { color: var(--accent); }
+  img { max-width: 100%; border-radius: 10px; }
+  .muted { color: var(--fg-2); font-size: 12px; }
+  .hero { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+  .hero > :first-child { font-size: 40px; font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .hero > :not(:first-child) { color: var(--fg-2); }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row > .grow, .row > input:not([type="checkbox"]), .row > select { flex: 1; min-width: 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+  .tile { padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); }
+  .tile > strong { display: block; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .list { list-style: none; max-height: 240px; overflow-y: auto; scrollbar-width: thin; }
+  .list > li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 10px; border-radius: 10px; }
+  .list > li:hover { background: var(--hover); }
+  .list > li > .grow { flex: 1; min-width: 0; }
+  .badge { padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--fg-2); font-size: 11px; font-weight: 600; }
+  button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); color: var(--fg); font: inherit; font-weight: 600; cursor: pointer; transition: background 120ms, transform 120ms; }
+  button:hover { background: var(--hover); }
+  button:active { transform: scale(0.97); }
+  button.primary { border-color: transparent; background: var(--accent); color: oklch(from var(--accent) calc((0.68 - l) * 1000) 0 0); }
+  button.primary:hover { filter: brightness(1.08); }
+  button.icon { width: 34px; padding: 0; }
+  button:disabled { opacity: 0.45; cursor: default; }
+  button[aria-pressed="true"], button[aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea { width: 100%; min-height: 36px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); color: inherit; font: inherit; }
+  textarea { min-height: 72px; resize: none; }
+  option { background: Canvas; color: CanvasText; }
+  ::placeholder { color: var(--fg-3); opacity: 1; }
+  input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: var(--accent); }
+  progress { appearance: none; display: block; width: 100%; height: 6px; border: 0; border-radius: 999px; background: var(--line); overflow: hidden; }
+  progress::-webkit-progress-bar { background: var(--line); }
+  progress::-webkit-progress-value { background: var(--accent); border-radius: 999px; transition: width 240ms ease-out; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .empty { padding: 20px 12px; color: var(--fg-3); text-align: center; }
+  .error { color: var(--bad); font-size: 12px; }
+  @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+</style>
+<script>
+  (() => {
+    const waiting = new Map();
+    let seq = 0;
+    const tell = (op, args) => parent.postMessage({ swoop: 0, op, args }, "*");
+    const ask = (op, args) => new Promise((resolve, reject) => {
+      waiting.set(++seq, { resolve, reject });
+      parent.postMessage({ swoop: seq, op, args }, "*");
+    });
+    const look = ({ theme, vars }) => {
+      document.documentElement.style.colorScheme = theme;
+      for (const [name, value] of Object.entries(vars)) if (value) document.documentElement.style.setProperty(name, value);
+    };
+    // The host puts the first look in the frame's name, so the card never flashes the wrong theme.
+    try { look(JSON.parse(name)); } catch {}
+    addEventListener("message", (event) => {
+      if (event.source !== parent) return;
+      if (event.data.look) return look(event.data.look);
+      const entry = waiting.get(event.data.swoop);
+      waiting.delete(event.data.swoop);
+      if (event.data.error !== undefined) entry?.reject(new Error(event.data.error));
+      else entry?.resolve(event.data.value);
+    });
+    window.swoop = Object.freeze({
+      call: (name, args) => ask("call", { name, args }),
+      storage: Object.freeze({ get: (key) => ask("storage.get", { key }), set: (key, value) => ask("storage.set", { key, value }) }),
+      open: (url) => ask("open", { url }),
+      copy: (text) => ask("copy", { text }),
+    });
+    const failed = (message) => {
+      const box = document.getElementById("swoop-error") ?? document.body?.appendChild(Object.assign(document.createElement("p"), { id: "swoop-error", className: "error" }));
+      box?.setAttribute("role", "alert");
+      if (box) box.textContent = message;
+    };
+    addEventListener("error", (event) => failed(event.message));
+    addEventListener("unhandledrejection", (event) => failed(event.reason?.message ?? String(event.reason)));
+    addEventListener("keydown", (event) => { if (event.key === "Escape" && !event.defaultPrevented) tell("escape"); });
+    addEventListener("DOMContentLoaded", () => new ResizeObserver(() => tell("height", { px: document.body.offsetHeight })).observe(document.body));
+  })();
+</script>

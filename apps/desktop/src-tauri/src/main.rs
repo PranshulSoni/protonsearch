@@ -8,6 +8,8 @@
 
 mod mcp;
 mod updater;
+mod plugin_net;
+mod plugin_rules;
 mod plugin_store;
 mod plugins;
 mod tts;
@@ -1913,18 +1915,27 @@ fn plugin_card_response(app: &AppHandle, path: &str) -> tauri::http::Response<Ve
     let mut parts = path.trim_start_matches('/').splitn(2, '/');
     let (id, file) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
     let page = if file.ends_with(".html") {
-        app.try_state::<AppState>().ok_or_else(|| "starting".to_string()).and_then(|state| plugins::source(&state.data_dir, id, file))
+        app.try_state::<AppState>().ok_or_else(|| "starting".to_string()).and_then(|state| {
+            let html = plugins::source(&state.data_dir, id, file)?;
+            let online = plugins::list(&state.data_dir).iter().any(|p| p.manifest.id == id && p.manifest.permissions.iter().any(|x| x == "network"));
+            Ok((html, online))
+        })
     } else {
         Err("not a card".to_string())
     };
     match page {
-        Ok(html) => tauri::http::Response::builder()
+        Ok((html, online)) => tauri::http::Response::builder()
             .header("Content-Type", "text/html; charset=utf-8")
             .header(
                 "Content-Security-Policy",
-                "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:",
+                // Pictures and sound may come from the web only with the network permission.
+                format!(
+                    "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:{0}; media-src data:{0}",
+                    if online { " https:" } else { "" }
+                ),
             )
-            .body(html.into_bytes())
+            // Swoop's look and the card's swoop object come first, then the plugin's content.
+            .body([include_str!("../plugins/card-kit.html"), html.as_str()].concat().into_bytes())
             .unwrap(),
         Err(error) => tauri::http::Response::builder().status(404).body(error.into_bytes()).unwrap(),
     }
@@ -1969,6 +1980,13 @@ fn plugin_create(
 ) -> Result<Vec<plugins::PluginInfo>, String> {
     let result = plugins::save_from_agent(&state.data_dir, &manifest, &files).map(|_| plugins::list(&state.data_dir));
     plugins_changed(&app, result)
+}
+
+/// `swoop.fetch` for a running plugin; its permissions are checked in plugin_net.
+#[tauri::command]
+async fn plugin_fetch(state: tauri::State<'_, AppState>, id: String, request: plugin_net::Request) -> Result<plugin_net::Response, String> {
+    let data_dir = state.data_dir.clone();
+    run_blocking(move || plugin_net::fetch(&data_dir, &id, request)).await?
 }
 
 /// The command that connects Claude Code to this Swoop's MCP server.
@@ -2833,6 +2851,7 @@ dispatch_window_action(app, show_primary_launcher);
             plugin_store_install,
             plugin_uninstall,
             plugin_create,
+            plugin_fetch,
             plugin_mcp_command,
             index_command,
             set_launcher_geometry,

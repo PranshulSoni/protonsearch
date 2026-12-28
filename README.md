@@ -126,6 +126,8 @@ Swoop is built to grow. Every plugin can be turned on or off, and its settings l
 
 #### Let an AI agent build your plugin
 
+Swoop gives every plugin its frame, look and rules, and the agent builds the rest. Plugins can call web APIs, talk to devices on your network, save data, and add cards to the island or results to the launcher.
+
 - **In Swoop:** start an agent and describe what you want, such as "make a plugin that flips a coin". When it finishes, click **Add plugin**.
 - **In Claude Code, Codex, Cursor or any MCP client:** Swoop has a built-in MCP server. **Plugins > Copy MCP command** gives you the line for Claude Code. In other clients, add a stdio server that runs `Swoop.exe` with the argument `--mcp`:
 

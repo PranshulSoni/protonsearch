@@ -43,7 +43,7 @@ fn handle(data_dir: &Path, message: &Value) -> Option<Value> {
                 "protocolVersion": if VERSIONS.contains(&asked) { asked } else { VERSIONS[0] },
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": "swoop", "version": env!("CARGO_PKG_VERSION")},
-                "instructions": "Create plugins for Swoop, the user's Windows launcher and Dynamic Island. Call plugin_guide first, then create_plugin.",
+                "instructions": "Swoop is the user's Windows Dynamic Island and launcher. You extend it with plugins: Swoop provides the frame, the UI kit and the rules, you build everything else. Call plugin_guide first and follow its UI rules, then create_plugin. If it is refused, fix every reason and send it again.",
             })
         }
         "ping" => json!({}),
@@ -64,7 +64,7 @@ fn tools() -> Value {
     json!({"tools": [
         {
             "name": "plugin_guide",
-            "description": "How to write a Swoop plugin: manifest, search and command API, island cards, limits and examples. Read it before create_plugin.",
+            "description": "How to write a Swoop plugin: what it can do, the UI kit, the UI rules, layouts to pick from, and full examples. Read it before create_plugin.",
             "inputSchema": {"type": "object", "properties": {}},
             "annotations": {"readOnlyHint": true},
         },
@@ -157,7 +157,7 @@ mod tests {
             String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect()
         };
         let create = json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "create_plugin", "arguments": {
-            "manifest": {"id": "hi", "name": "Hi", "version": "1.0.0", "apiVersion": 1, "main": "main.js"},
+            "manifest": {"id": "hi", "name": "Hi", "version": "1.0.0", "apiVersion": 1, "main": "main.js", "description": "Type hi.", "icon": "data:image/svg+xml,x"},
             "files": {"main.js": "swoop.onSearch(() => []);\n"},
         }}});
 

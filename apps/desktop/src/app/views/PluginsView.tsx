@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../bridge/api";
 import type { PluginInfo } from "../../bridge/types";
+import { clearPluginStorage } from "../../lib/plugins";
 import { onPai } from "../paiActions";
 import { RouteHeading, StateNotice, Switch } from "../ui";
 import { useIslandSettings } from "../useIslandSettings";
@@ -163,7 +164,7 @@ export default function PluginsView() {
                       className="btn btn-danger"
                       onClick={() => {
                         setRemoving(null);
-                        void run(() => api.pluginUninstall(manifest.id), `${manifest.name} removed.`);
+                        void run(() => api.pluginUninstall(manifest.id).then((list) => (clearPluginStorage(manifest.id), list)), `${manifest.name} removed.`);
                       }}
                     >
                       Remove
