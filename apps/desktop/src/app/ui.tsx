@@ -14,6 +14,7 @@ export type IconName =
   | "workflows"
   | "todo"
   | "preferences"
+  | "arrowLeft"
   | "arrowRight"
   | "arrowUpRight"
   | "check"
@@ -75,6 +76,7 @@ const PATHS: Record<IconName, ReactNode> = {
       <circle cx="9" cy="17" r="2" />
     </>
   ),
+  arrowLeft: <path d="M20 12H5M11 6l-6 6 6 6" />,
   arrowRight: <path d="M4 12h15M13 6l6 6-6 6" />,
   arrowUpRight: <path d="M7 17 17 7M8 7h9v9" />,
   check: <path d="m5 13 4 4L19 7" />,
@@ -131,7 +133,7 @@ const PATHS: Record<IconName, ReactNode> = {
   settings: (
     <>
       <circle cx="12" cy="12" r="3" />
-      <path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4" />
+      <path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" />
     </>
   ),
   terminal: (

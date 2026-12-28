@@ -4,11 +4,13 @@
 import { useCallback, useState, type CSSProperties } from "react";
 import { useApp } from "../../App";
 import { assistantName } from "./AssistantSettings";
-import type { ThemeMode } from "../../bridge/types";
+import type { PluginManifest, ThemeMode } from "../../bridge/types";
 import { useResolvedTheme } from "../../lib/islandLook";
 import { Panel, RouteHeading, SavedStamp, StateNotice, Switch, useSavedStamp } from "../ui";
 import { useIslandSettings } from "../useIslandSettings";
+import { PluginLogo, PluginPhoto } from "./pluginLook";
 import { PrefRow } from "./PrefRow";
+import "./settings.css";
 import "./AppearanceView.css";
 
 const THEMES: { value: ThemeMode; label: string }[] = [
@@ -18,27 +20,27 @@ const THEMES: { value: ThemeMode; label: string }[] = [
 ];
 
 const ROWS = [
-  { title: "Budget 2026.xlsx", path: "Documents › Finance", kind: "File" },
-  { title: "Budget review notes", path: "Notes", kind: "Note" },
-  { title: "Calculator", path: "Apps", kind: "App" },
+  { id: "calendar", title: "Dentist", note: "Tomorrow, 10:00" },
+  { id: "weather", title: "Lisbon", note: "24°" },
 ];
 
-/** A small copy of the launcher: search field and result rows. */
-function LauncherMock() {
+/** A small copy of this window, drawn with the theme's own colours. */
+function WindowMock() {
   return (
-    <div className="ap-launcher">
-      <div className="ap-search">budget</div>
-      {ROWS.map((row, index) => (
-        <div className={"ap-row" + (index === 0 ? " is-selected" : "")} key={row.title}>
-          <span className="ap-row-icon" />
-          <span className="ap-row-copy">
-            <span className="ap-row-title">{row.title}</span>
-            <span className="ap-row-path">{row.path}</span>
-          </span>
-          <span className="ap-row-kind">{row.kind}</span>
-        </div>
-      ))}
-    </div>
+    <span className="ap-window">
+      <span className="ap-window-notch">
+        <i />
+        <i />
+        <i />
+        <i />
+      </span>
+      <span className="ap-window-title">Plugins</span>
+      <span className="ap-window-cards">
+        {["weather", "calendar", "media"].map((id) => (
+          <PluginPhoto key={id} manifest={{ id } as PluginManifest} />
+        ))}
+      </span>
+    </span>
   );
 }
 
@@ -46,7 +48,6 @@ export default function AppearanceView() {
   return (
     <div className="view">
       <RouteHeading>Appearance</RouteHeading>
-      <p className="page-lead">Changes apply at once to the app, the launcher and the Dynamic Island.</p>
       <AppearanceControls />
     </div>
   );
@@ -107,7 +108,7 @@ export function AppearanceControls() {
                 onClick={() => void setTheme(theme.value)}
               >
                 <span className="ap-theme-preview" data-theme-preview={resolved}>
-                  <LauncherMock />
+                  <WindowMock />
                 </span>
                 <span className="ap-theme-label">
                   {theme.label}
@@ -122,7 +123,6 @@ export function AppearanceControls() {
       <Panel
         id="appearance-island"
         title="Dynamic Island"
-        hint="The preview shows the island over Swoop as it looks now."
         actions={<SavedStamp show={savedKey === "island"} />}
       >
         <div className="ap-island-layout">
@@ -152,22 +152,7 @@ export function AppearanceControls() {
             </PrefRow>
           </div>
 
-          <div className="ap-stage" aria-hidden="true" data-theme-preview={appTheme}>
-            {/* The island floats over the Swoop window, not over a second panel. */}
-            <div className="ap-app">
-              <div className="ap-app-side">
-                <span className="is-active" />
-                <span />
-                <span />
-                <span />
-              </div>
-              <div className="ap-app-main">
-                <span className="ap-app-title">Search &amp; Indexing</span>
-                <span className="ap-app-line" />
-                <span className="ap-app-line ap-app-line--short" />
-                <span className="ap-app-card" />
-              </div>
-            </div>
+          <div className="ap-stage" aria-hidden="true">
             <div
               className={
                 "ap-island" + (glass ? " ap-island--glass" : "") + (glass && appTheme === "light" ? " ap-island--light" : "")
@@ -175,8 +160,13 @@ export function AppearanceControls() {
               style={{ "--glass": glassLevel / 100 } as CSSProperties}
             >
               <div className="ap-island-search">Ask {assistantName(settings)} or search</div>
-              <div className="ap-island-row" />
-              <div className="ap-island-row ap-island-row--short" />
+              {ROWS.map(({ id, title, note }) => (
+                <div className="ap-island-row" key={id}>
+                  <PluginLogo manifest={{ id } as PluginManifest} />
+                  <span>{title}</span>
+                  <small>{note}</small>
+                </div>
+              ))}
               {island.showDots ? (
                 <div className="ap-island-dots">
                   <span className="is-active" />

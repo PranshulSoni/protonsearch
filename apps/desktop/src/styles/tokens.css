@@ -366,68 +366,116 @@
   }
 }
 
-/* App-window type scale, alignment grid and quiet-state metrics (task-7/8).
-   TEMP until L0 lands these values in tokens.css: scoped to the main window so
-   the launcher (separate window label) keeps its own tokens untouched. */
+/* The app window: neutral graphite and white, so the only colour on screen is the plugins' own,
+   and the island's black reads as black. The launcher and the island keep the tokens above. */
+html[data-window="main"],
+html[data-window="main"] [data-theme-preview="light"] {
+  --ps-font-ui: "Mona Sans Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-ui: var(--ps-font-ui);
 
+  --ps-ground: #ebebed;
+  --ps-surface: #ffffff;
+  --ps-surface-raised: #ffffff;
+  --ps-surface-soft: #f4f4f5;
+  --ps-line: #dcdce0;
+  --ps-line-soft: #e9e9ec;
+  --ps-line-strong: #c4c4ca;
+  --ps-control-border: #85868e;
+
+  --ps-ink: #0d0d0f;
+  --ps-ink-2: #4e4f56;
+  --ps-ink-3: #63646b;
+
+  --ps-accent: #0a5cc4;
+  --ps-accent-strong: #084a9e;
+  --ps-accent-soft: #e2ecfa;
+  --ps-accent-border: #a9c6ec;
+  --ps-selected-bar: var(--ps-ink);
+  --ps-focus: #0a5cc4;
+  --ps-progress-track: #dcdce0;
+  --ps-progress-fill: var(--ps-ink);
+
+  --ps-primary-bg: #0d0d0f;
+  --ps-primary-ink: #ffffff;
+  --ps-primary-hover: #2c2c31;
+  --ps-kbd-bg: #f4f4f5;
+  --ps-kbd-border: #d2d2d7;
+  --ps-kbd-ink: #4e4f56;
+
+  --ps-shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.16), 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+html[data-window="main"][data-theme="dark"],
+html[data-window="main"] [data-theme-preview="dark"] {
+  --ps-ground: #1a1a1d;
+  --ps-surface: #242428;
+  --ps-surface-raised: #2e2e33;
+  --ps-surface-soft: #2a2a2f;
+  --ps-line: #38383e;
+  --ps-line-soft: #303036;
+  --ps-line-strong: #4a4a52;
+  --ps-control-border: #82838c;
+
+  --ps-ink: #f6f6f8;
+  --ps-ink-2: #b9bac2;
+  --ps-ink-3: #9d9ea7;
+
+  --ps-accent: #8cc2ff;
+  --ps-accent-strong: #b3d6ff;
+  --ps-accent-soft: #22354b;
+  --ps-accent-border: #3f618a;
+  --ps-focus: #8cc2ff;
+  --ps-progress-track: #3a3a41;
+
+  --ps-primary-bg: #f6f6f8;
+  --ps-primary-ink: #0d0d0f;
+  --ps-primary-hover: #d9d9de;
+  --ps-kbd-bg: #2e2e33;
+  --ps-kbd-border: #4a4a52;
+  --ps-kbd-ink: #b9bac2;
+
+  --ps-shadow-popover: 0 12px 32px rgba(0, 0, 0, 0.5), 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+
+/* Type and spacing grow with the window instead of jumping at breakpoints. */
 html[data-window="main"] {
-  --ps-text-display: clamp(28px, 3.6vw, 44px);
+  --ps-text-display: clamp(30px, 1.9vw + 19px, 62px);
   --ps-text-h1-setup: 34px;
   --ps-text-stat: 36px;
-  --ps-text-lead: 15px;
-  --ps-text-body: 14px;
-  --ps-text-strong: 14px;
-  --ps-text-small: 13px;
-  --ps-text-meta: 12px;
-  --ps-text-micro: 11px;
-  --ps-text-section: 12px;
-  --ps-text-kbd: 11px;
-  --ps-text-control: 13px;
-  --ps-leading-display: 1.08;
-  --ps-leading-setup: 1.16;
-  --ps-leading-lead: 24px;
-  --ps-leading-body: 21px;
-  --ps-leading-small: 20px;
-  --ps-leading-meta: 18px;
-  --ps-leading-micro: 16px;
-  --ps-content-max: 1120px;
-  --ps-app-margin: 40px;
-  --ps-app-gutter: 24px;
-  --ps-app-card-pad: 24px;
-  --ps-app-section-gap: 32px;
-  --ps-app-label-col: 280px;
-  --ps-app-sidebar: 232px;
-  --ps-row-nav: 44px;
-  --ps-row-list: 68px;
+  --ps-text-title: clamp(17px, 0.25vw + 15px, 20px);
+  --ps-text-lead: clamp(15px, 0.2vw + 13.4px, 18px);
+  --ps-text-body: clamp(14px, 0.14vw + 13px, 16px);
+  --ps-text-strong: var(--ps-text-body);
+  --ps-text-small: clamp(13.5px, 0.13vw + 12.5px, 15px);
+  --ps-text-meta: clamp(12.5px, 0.12vw + 11.6px, 14px);
+  --ps-text-micro: 11.5px;
+  --ps-text-section: var(--ps-text-title);
+  --ps-text-kbd: 11.5px;
+  --ps-text-control: var(--ps-text-small);
+  --ps-leading-display: 1.02;
+  --ps-leading-setup: 1.12;
+  --ps-leading-lead: 1.5;
+  --ps-leading-body: 1.5;
+  --ps-leading-small: 1.45;
+  --ps-leading-meta: 1.45;
+  --ps-leading-micro: 1.4;
+  --ps-gutter: clamp(20px, 4vw, 72px);
+  --ps-app-card-pad: clamp(18px, 1.6vw, 28px);
+  --ps-app-section-gap: clamp(28px, 2.6vw, 44px);
+  --ps-topbar: 60px;
+  --ps-row-list: 64px;
   --ps-control-height: 36px;
   --ps-field-height: 40px;
   --ps-app-metric-row: 44px;
-}
-
-@media (max-width: 1099px) {
-  html[data-window="main"] {
-    --ps-app-margin: 32px;
-    --ps-app-sidebar: 200px;
-  }
-}
-
-@media (max-width: 819px) {
-  html[data-window="main"] {
-    --ps-app-margin: 24px;
-    --ps-app-gutter: 16px;
-    --ps-app-sidebar: 64px;
-  }
-}
-
-@media (max-width: 700px) {
-  html[data-window="main"] {
-    --ps-app-margin: 20px;
-  }
+  --ps-radius-control: 10px;
+  --ps-radius-field: 10px;
+  --ps-radius-row: 14px;
+  --ps-radius-segment: 12px;
+  --ps-radius-window: 20px;
 }
 
 html[data-window="main"][data-density="compact"] {
-  --ps-row-nav: 38px;
-  --ps-row-list: 60px;
+  --ps-row-list: 56px;
   --ps-control-height: 32px;
   --ps-field-height: 36px;
 }

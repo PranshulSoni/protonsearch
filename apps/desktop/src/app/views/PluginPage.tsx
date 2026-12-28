@@ -4,7 +4,7 @@
 import { useState, type ReactNode } from "react";
 import type { PluginInfo } from "../../bridge/types";
 import { moveCard } from "../islandLogic";
-import { RouteHeading } from "../ui";
+import { Icon, RouteHeading } from "../ui";
 import { PrefRow } from "./PrefRow";
 import { CardShortcut, ConfigFields, NATIVE_PLUGIN_SETTINGS } from "./PluginSettings";
 import { canDo, ConfirmBar, PluginLogo, PluginPhoto } from "./pluginLook";
@@ -41,80 +41,84 @@ export default function PluginPage({
   return (
     <div className="view plugin-page">
       <button type="button" className="btn btn-ghost plugin-back" onClick={onBack}>
-        ← Plugins
+        <Icon name="arrowLeft" /> Plugins
       </button>
-      <div className={"plugin-hero" + (on ? "" : " is-off")}>
-        <PluginPhoto manifest={manifest} />
-        <div className="plugin-hero-copy">
-          <div className="plugin-hero-head">
-            <PluginLogo manifest={manifest} />
-            <RouteHeading>{manifest.name}</RouteHeading>
-            {manifest.stage === "beta" ? <span className="badge badge-warn">Beta</span> : null}
-          </div>
-          {manifest.description ? <p className="plugin-hero-desc">{manifest.description}</p> : null}
-          {access ? <p className="plugin-desc">{access}</p> : null}
-          {!plugin.builtin ? (
-            <p className="plugin-desc">
-              By {manifest.author || "an unknown author"}, version {manifest.version}
-            </p>
-          ) : null}
-          <div className="plugin-hero-switch">{toggle}</div>
-        </div>
-      </div>
-      {plugin.issues.length ? (
-        <ul className="plugin-issues" role="alert">
-          {plugin.issues.map((issue) => (
-            <li key={issue}>{issue}</li>
-          ))}
-        </ul>
-      ) : null}
-      {children}
-
-      {card ? (
-        <section className="prefs-group">
-          <h2 className="prefs-group-title">In the island</h2>
-          <div className="prefs-rows">
-            <CardShortcut card={card} name={manifest.name} />
-            {index >= 0 ? (
-              <PrefRow title="Position" description={`${index + 1} of ${order.length}`}>
-                <button type="button" className="btn" disabled={index === 0} onClick={() => onOrder(moveCard(order, index, index - 1))}>
-                  Move left
-                </button>
-                <button
-                  type="button"
-                  className="btn"
-                  disabled={index === order.length - 1}
-                  onClick={() => onOrder(moveCard(order, index, index + 1))}
-                >
-                  Move right
-                </button>
-              </PrefRow>
+      <div className="plugin-page-columns">
+        <div className={"plugin-hero" + (on ? "" : " is-off")}>
+          <PluginPhoto manifest={manifest} />
+          <div className="plugin-hero-copy">
+            <div className="plugin-hero-head">
+              <PluginLogo manifest={manifest} />
+              <RouteHeading>{manifest.name}</RouteHeading>
+              {manifest.stage === "beta" ? <span className="badge badge-warn">Beta</span> : null}
+              {toggle}
+            </div>
+            {manifest.description ? <p className="plugin-hero-desc">{manifest.description}</p> : null}
+            {access ? <p className="plugin-desc">{access}</p> : null}
+            {!plugin.builtin ? (
+              <p className="plugin-desc">
+                By {manifest.author || "an unknown author"}, version {manifest.version}
+              </p>
             ) : null}
           </div>
-        </section>
-      ) : null}
+        </div>
+        <div className="plugin-page-settings">
+          {plugin.issues.length ? (
+            <ul className="plugin-issues" role="alert">
+              {plugin.issues.map((issue) => (
+                <li key={issue}>{issue}</li>
+              ))}
+            </ul>
+          ) : null}
+          {children}
 
-      {native ? native() : null}
-      {manifest.config.length ? <ConfigFields plugin={plugin} onSave={onConfig} /> : null}
+          {card ? (
+            <section className="prefs-group">
+              <h2 className="prefs-group-title">In the island</h2>
+              <div className="prefs-rows">
+                <CardShortcut card={card} name={manifest.name} />
+                {index >= 0 ? (
+                  <PrefRow title="Position" description={`${index + 1} of ${order.length}`}>
+                    <button type="button" className="btn" disabled={index === 0} onClick={() => onOrder(moveCard(order, index, index - 1))}>
+                      Move left
+                    </button>
+                    <button
+                      type="button"
+                      className="btn"
+                      disabled={index === order.length - 1}
+                      onClick={() => onOrder(moveCard(order, index, index + 1))}
+                    >
+                      Move right
+                    </button>
+                  </PrefRow>
+                ) : null}
+              </div>
+            </section>
+          ) : null}
 
-      {!plugin.builtin ? (
-        <section className="prefs-group">
-          {removing ? (
-            <ConfirmBar
-              label="Confirm removal"
-              text={`Remove ${manifest.name} and its settings?`}
-              action="Remove"
-              danger
-              onCancel={() => setRemoving(false)}
-              onConfirm={onRemove}
-            />
-          ) : (
-            <button type="button" className="btn plugin-uninstall" onClick={() => setRemoving(true)}>
-              Remove plugin
-            </button>
-          )}
-        </section>
-      ) : null}
+          {native ? native() : null}
+          {manifest.config.length ? <ConfigFields plugin={plugin} onSave={onConfig} /> : null}
+
+          {!plugin.builtin ? (
+            <section className="prefs-group">
+              {removing ? (
+                <ConfirmBar
+                  label="Confirm removal"
+                  text={`Remove ${manifest.name} and its settings?`}
+                  action="Remove"
+                  danger
+                  onCancel={() => setRemoving(false)}
+                  onConfirm={onRemove}
+                />
+              ) : (
+                <button type="button" className="btn plugin-uninstall" onClick={() => setRemoving(true)}>
+                  Remove plugin
+                </button>
+              )}
+            </section>
+          ) : null}
+        </div>
+      </div>
     </div>
   );
 }

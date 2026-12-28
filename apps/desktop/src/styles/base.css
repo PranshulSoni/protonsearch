@@ -129,13 +129,13 @@ html[data-window="launcher"] #root {
   background: #2d5a73;
 }
 
-:root[data-theme="dark"] .btn-primary {
+:root[data-theme="dark"]:not([data-window="main"]) .btn-primary {
   background: #cddde6;
   border-color: #cddde6;
   color: #12212a;
 }
 
-:root[data-theme="dark"] .btn-primary:hover {
+:root[data-theme="dark"]:not([data-window="main"]) .btn-primary:hover {
   background: #e2edf2;
 }
 

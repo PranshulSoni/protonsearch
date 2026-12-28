@@ -1,4 +1,4 @@
-// The island's plugins in order, on a small notch. Drag a logo, or focus it and press
+// The island's plugins in order, in one row. Drag a logo, or focus it and press
 // Alt+Left / Alt+Right, to move it. A click opens the plugin.
 
 import { useEffect, useRef, useState } from "react";

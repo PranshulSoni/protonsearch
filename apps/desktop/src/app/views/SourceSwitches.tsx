@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { useApp } from "../../App";
 import { describeSource, sourceStatusText, type SourceInfo } from "../describe";
-import { sourceIconName } from "../sourceIcons";
-import { Icon, StateNotice, Switch } from "../ui";
+import { StateNotice, Switch } from "../ui";
+import { SourceLogo } from "./pluginLook";
 
 /** The source switches. */
 export function SourceSwitches() {
@@ -44,9 +44,7 @@ export function SourceSwitches() {
               const info = describeSource(source, settings);
               return (
                 <li className="home-source" key={source.id}>
-                  <span className="home-source-icon" aria-hidden="true">
-                    <Icon name={sourceIconName(source.id)} size={16} />
-                  </span>
+                  <SourceLogo id={source.id} />
                   <div className="home-source-body">
                     <p className="home-source-title">{info.title}</p>
                     <p className="home-source-desc">{info.description}</p>

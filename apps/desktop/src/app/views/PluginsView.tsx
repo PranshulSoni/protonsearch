@@ -173,7 +173,7 @@ export default function PluginsView({ open, onNavigate }: { open: string | null;
       {list.map((plugin) => {
         const { manifest } = plugin;
         return (
-          <li key={manifest.id} className={"plugin-card is-link" + (isOn(plugin) ? "" : " is-off")} aria-label={manifest.name}>
+          <li key={manifest.id} className={"plugin-card" + (isOn(plugin) ? "" : " is-off")} aria-label={manifest.name}>
             <PluginPhoto manifest={manifest} />
             <div className="plugin-card-head">
               <PluginLogo manifest={manifest} />
@@ -200,15 +200,17 @@ export default function PluginsView({ open, onNavigate }: { open: string | null;
     <div className="view">
       <div className="plugin-heading">
         <RouteHeading>Plugins</RouteHeading>
-        <button type="button" className="btn btn-ghost" onClick={() => void copyMcp()}>
-          Connect Claude Code
-        </button>
-        <button type="button" className="btn" onClick={() => void install()}>
-          Add from folder
-        </button>
-        <button type="button" className="btn btn-primary" onClick={() => void api.showIsland().catch(() => undefined)}>
-          Open island <span className="kbd">{displayHotkey(settings.hotkey)}</span>
-        </button>
+        <div className="page-actions">
+          <button type="button" className="btn" onClick={() => void copyMcp()}>
+            Connect Claude Code
+          </button>
+          <button type="button" className="btn" onClick={() => void install()}>
+            Add from folder
+          </button>
+          <button type="button" className="btn btn-primary" onClick={() => void api.showIsland().catch(() => undefined)}>
+            Open island <span className="kbd">{displayHotkey(settings.hotkey)}</span>
+          </button>
+        </div>
       </div>
       {messages}
       {shown.length ? (

@@ -313,6 +313,11 @@
   accent-color: var(--ps-accent);
 }
 
+.onboard-shortcut {
+  display: grid;
+  gap: var(--space-3);
+}
+
 /* Larger caps: the saved combo is what this step is about. */
 .onboard-shortcut .kbd {
   min-width: 36px;
@@ -505,15 +510,6 @@
   .onboard-choices {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-/* Look step: the card is narrow, so the island controls sit above the preview. */
-.onboard-appearance .ap-island-layout {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.onboard-appearance .ap-stage {
-  max-width: 360px;
 }
 
 /* Plugins step: compact tiles, a Beta tag only where it matters. */

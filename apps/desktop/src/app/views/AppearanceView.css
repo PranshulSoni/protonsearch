@@ -1,142 +1,117 @@
-/* Appearance page. Previews use the real design tokens: [data-theme-preview] re-scopes
-   the light or dark token set (styles/tokens.css) to the preview subtree. */
+/* Appearance page. [data-theme-preview] re-scopes the light or dark token set
+   (styles/tokens.css) to the preview subtree. */
 
 .ap-themes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-3);
+  gap: clamp(10px, 1.6vw, 24px);
+  margin-top: var(--space-4);
 }
 
 .ap-theme {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-2);
-  border: var(--ps-border) solid var(--ps-line);
-  border-radius: var(--ps-radius-row);
-  background: transparent;
+  gap: 10px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
   color: var(--ps-ink);
   text-align: left;
-  cursor: pointer;
-}
-
-.ap-theme:hover {
-  border-color: var(--ps-ink-3);
-}
-
-.ap-theme.is-checked {
-  border-color: var(--ps-accent);
-  box-shadow: inset 0 0 0 1px var(--ps-accent);
 }
 
 .ap-theme-preview {
   display: block;
-  padding: 10px;
-  border-radius: calc(var(--ps-radius-row) - 2px);
+  overflow: hidden;
+  border-radius: 16px;
+  outline: 1px solid var(--ps-line);
+  outline-offset: 0;
   background: var(--ps-ground);
+  color: var(--ps-ink);
+}
+
+.ap-theme:hover .ap-theme-preview {
+  outline-color: var(--ps-ink-3);
+}
+
+.ap-theme.is-checked .ap-theme-preview {
+  outline: 3px solid var(--ps-ink);
+  outline-offset: 2px;
 }
 
 .ap-theme-label {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  justify-content: space-between;
-  padding: 0 var(--space-1) var(--space-1);
-  font-weight: var(--ps-fw-semibold);
+  gap: 0 var(--space-2);
+  font-size: var(--ps-text-body);
+  font-weight: 650;
 }
 
 .ap-theme-note {
-  color: var(--ps-ink-3);
+  color: var(--ps-ink-2);
   font-size: var(--ps-text-meta);
-  font-weight: var(--ps-fw-regular);
+  font-weight: 450;
 }
 
-/* Mini launcher, drawn with whichever token set is in scope. */
-.ap-launcher {
-  display: grid;
-  gap: 2px;
-  padding: 6px;
-  border: 1px solid var(--ps-line);
-  border-radius: 10px;
-  background: var(--ps-surface);
-  color: var(--ps-ink);
-  font-size: 10px;
+/* The window, sized by its own width so it is the same picture at every size. */
+.ap-window {
+  container-type: inline-size;
+  display: block;
+  aspect-ratio: 2 / 1;
 }
 
-.ap-search {
-  margin-bottom: 3px;
-  padding: 5px 7px;
-  border-bottom: 1px solid var(--ps-line);
-  font-size: 11px;
-  font-weight: var(--ps-fw-semibold);
-}
-
-.ap-row {
+.ap-window-notch {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 6px;
-  border-radius: 6px;
+  justify-content: center;
+  gap: 4cqw;
+  width: 38cqw;
+  margin: 0 auto;
+  padding: 2.6cqw 0;
+  border-radius: 0 0 4cqw 4cqw;
+  background: #000;
 }
 
-.ap-row.is-selected {
-  background: var(--ps-surface-raised);
-  box-shadow: inset var(--ps-selected-bar-width, 2px) 0 0 var(--ps-selected-bar);
+.ap-window-notch i {
+  width: 2.6cqw;
+  height: 2.6cqw;
+  border-radius: 50%;
+  background: #6b6c74;
 }
 
-.ap-row-icon {
-  width: 12px;
-  height: 12px;
-  flex: none;
-  border-radius: 3px;
-  background: var(--ps-accent);
-  opacity: 0.7;
+.ap-window-notch i:first-child {
+  background: #fff;
 }
 
-.ap-row-copy {
+.ap-window-title {
+  display: block;
+  margin: 5cqw 6cqw 3.4cqw;
+  font-size: 7.4cqw;
+  font-weight: 720;
+  font-stretch: 116%;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+.ap-window-cards {
   display: grid;
-  min-width: 0;
-  flex: 1;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3cqw;
+  margin: 0 6cqw;
 }
 
-.ap-row-title,
-.ap-row-path {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+.ap-window-cards .plugin-photo {
+  margin: 0;
+  border-radius: 2.6cqw;
 }
 
-.ap-row-title {
-  font-weight: var(--ps-fw-semibold);
-}
-
-.ap-row-path,
-.ap-row-kind {
-  color: var(--ps-ink-3);
-  font-size: 9px;
-}
-
-/* Island: controls on the left, live preview on the right. */
+/* Island: controls beside a live preview, stacked when there is no room for both. */
 .ap-island-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
-  gap: var(--space-4);
-  align-items: start;
-}
-
-@media (max-width: 1100px) {
-  .ap-island-layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .ap-stage {
-    max-width: 360px;
-  }
-}
-
-@media (max-width: 700px) {
-  .ap-themes {
-    grid-template-columns: minmax(0, 1fr);
-  }
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  align-items: center;
+  gap: var(--space-5) clamp(20px, 3vw, 48px);
+  margin-top: var(--space-3);
 }
 
 .ap-amount {
@@ -156,72 +131,16 @@
   opacity: 0.45;
 }
 
-/* The island sits over the app window, as it does on screen. */
+/* A desktop with something to see through the glass. */
 .ap-stage {
   position: relative;
   overflow: hidden;
-  border: 1px solid var(--ps-line);
-  border-radius: var(--ps-radius-row);
-  background: var(--ps-ground);
-}
-
-.ap-app {
-  display: grid;
-  grid-template-columns: 52px minmax(0, 1fr);
-  min-height: 190px;
-}
-
-.ap-app-side {
-  display: grid;
-  align-content: start;
-  gap: 8px;
-  padding: 14px 10px;
-  border-right: 1px solid var(--ps-line);
-  background: var(--ps-surface);
-}
-
-.ap-app-side span {
-  height: 8px;
-  border-radius: 4px;
-  background: var(--ps-ink-3);
-  opacity: 0.35;
-}
-
-.ap-app-side .is-active {
-  background: var(--ps-accent);
-  opacity: 0.8;
-}
-
-.ap-app-main {
-  display: grid;
-  align-content: start;
-  gap: 8px;
-  padding: 18px 14px;
-  color: var(--ps-ink);
-}
-
-.ap-app-title {
-  font-size: 15px;
-  font-weight: var(--ps-fw-strong);
-}
-
-.ap-app-line {
-  height: 7px;
-  border-radius: 4px;
-  background: var(--ps-ink-3);
-  opacity: 0.4;
-}
-
-.ap-app-line--short {
-  width: 55%;
-}
-
-.ap-app-card {
-  height: 64px;
-  margin-top: 4px;
-  border: 1px solid var(--ps-line);
-  border-radius: 8px;
-  background: var(--ps-surface);
+  aspect-ratio: 16 / 9;
+  border-radius: 16px;
+  background:
+    radial-gradient(60% 80% at 20% 15%, #ffb36b, transparent 70%),
+    radial-gradient(60% 90% at 85% 20%, #5ec2ff, transparent 70%),
+    linear-gradient(170deg, #f2788f, #4b55c8);
 }
 
 /* Colours and glass formula copied from island/island.css (.island-skin,
@@ -231,9 +150,9 @@
   top: 0;
   left: 50%;
   display: grid;
-  gap: 6px;
-  width: 80%;
-  padding: 10px 26px;
+  gap: 8px;
+  width: min(78%, 420px);
+  padding: 14px 32px 12px;
   transform: translateX(-50%);
   /* The silhouette of .island-skin, smaller. */
   clip-path: shape(
@@ -276,22 +195,32 @@
 }
 
 .ap-island-search {
-  padding: 5px 9px;
+  padding: 7px 13px;
   border-radius: 999px;
   background: rgba(127, 127, 127, 0.18);
-  font-size: 10px;
+  font-size: 12.5px;
   opacity: 0.85;
 }
 
 .ap-island-row {
-  height: 8px;
-  border-radius: 4px;
-  background: currentColor;
-  opacity: 0.35;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.ap-island-row--short {
-  width: 60%;
+.ap-island-row .plugin-logo {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+}
+
+.ap-island-row small {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 450;
+  opacity: 0.75;
 }
 
 .ap-island-dots {

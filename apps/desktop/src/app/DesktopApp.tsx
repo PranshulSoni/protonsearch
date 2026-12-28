@@ -1,8 +1,9 @@
 // Full desktop application shell (docs/design/SCREENS.md §3.1).
-// Native-feeling sidebar with roving-tabindex nav, skip link, route h1 focus,
+// A notch at the top holds the roving-tabindex nav, skip link, route h1 focus,
 // document.title updates and four pages: plugins (each has its own page), store, look, settings.
 
 import { useEffect, useRef, useState } from "react";
+import { Palette, Puzzle, Settings as SettingsIcon, Store, type LucideIcon } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useApp } from "../App";
 import { Wordmark } from "../components/Logo";
@@ -13,20 +14,20 @@ import PreferencesView from "./views/PreferencesView";
 import { pluginOf, SECTION_TITLES, sectionOf, type Page, type Section } from "./sections";
 import { takeOnboardingCrossfade } from "./transition";
 import { onPai, PAI_NAVIGATE_EVENT } from "./paiActions";
-import { Icon, IndexProgress, isIndexBusy, type IconName } from "./ui";
+import { Icon, IndexProgress, isIndexBusy } from "./ui";
 import "./desktop.css";
 
 interface NavItem {
   id: Section;
   label: string;
-  icon: IconName;
+  icon: LucideIcon;
 }
 
 const NAV: NavItem[] = [
-  { id: "plugins", label: "Plugins", icon: "grid" },
-  { id: "plugin-store", label: "Plugin Store", icon: "download" },
-  { id: "appearance", label: "Appearance", icon: "palette" },
-  { id: "preferences", label: "Settings", icon: "settings" },
+  { id: "plugins", label: "Plugins", icon: Puzzle },
+  { id: "plugin-store", label: "Plugin Store", icon: Store },
+  { id: "appearance", label: "Appearance", icon: Palette },
+  { id: "preferences", label: "Settings", icon: SettingsIcon },
 ];
 
 export default function DesktopApp() {
@@ -82,8 +83,8 @@ export default function DesktopApp() {
 
   const onNavKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
     let next: number | null = null;
-    if (event.key === "ArrowDown") next = (navFocus + 1) % NAV.length;
-    else if (event.key === "ArrowUp") next = (navFocus - 1 + NAV.length) % NAV.length;
+    if (event.key === "ArrowRight") next = (navFocus + 1) % NAV.length;
+    else if (event.key === "ArrowLeft") next = (navFocus - 1 + NAV.length) % NAV.length;
     else if (event.key === "Home") next = 0;
     else if (event.key === "End") next = NAV.length - 1;
     if (next === null) return;
@@ -114,53 +115,54 @@ export default function DesktopApp() {
         Skip to main content
       </a>
 
-      <aside className="sidebar">
-        <div className="sidebar-brand">
-          <Wordmark />
-        </div>
-        <nav aria-label="Main">
+      <header className="topbar">
+        <Wordmark size={24} />
+        <nav className="topnav" aria-label="Main">
           <ul className="nav-list">
-            {NAV.map((item, index) => (
-              <li key={item.id}>
+            {NAV.map(({ id, label, icon: NavIcon }, index) => (
+              <li key={id}>
                 <button
                   ref={(element) => {
                     navRefs.current[index] = element;
                   }}
                   type="button"
                   className="navbtn"
-                  aria-current={section === item.id ? "page" : undefined}
+                  aria-current={section === id ? "page" : undefined}
                   tabIndex={navFocus === index ? 0 : -1}
-                  title={item.label}
-                  onClick={() => navigate(item.id)}
+                  title={label}
+                  onClick={() => navigate(id)}
                   onFocus={() => setNavFocus(index)}
                   onKeyDown={onNavKeyDown}
                 >
+                  {section === id ? (
+                    <motion.span
+                      className="nav-pill"
+                      layoutId="nav-pill"
+                      transition={reduceMotion ? { duration: 0 } : { type: "spring", stiffness: 480, damping: 38 }}
+                    />
+                  ) : null}
                   <span className="navglyph" aria-hidden="true">
-                    <Icon name={item.icon} size={16} />
+                    <NavIcon size={17} strokeWidth={2} />
                   </span>
-                  <span className="navtext">{item.label}</span>
+                  <span className="navtext">{label}</span>
                 </button>
               </li>
             ))}
           </ul>
         </nav>
-        <div className="sidebar-foot">
-          {/* Visible on every page, so a change that starts indexing shows at once. */}
-          {status && isIndexBusy(status) ? <IndexProgress status={status} compact /> : null}
-          <div className="userfoot">
-            <span className="avatar" aria-hidden="true">
-              {initial ?? <Icon name="person" size={16} />}
-            </span>
-            <span className="user-name">{userName ?? "This PC"}</span>
-          </div>
+        <div className="userfoot">
+          <span className="user-name">{userName ?? "This PC"}</span>
+          <span className="avatar" aria-hidden="true">
+            {initial ?? <Icon name="person" size={16} />}
+          </span>
         </div>
-      </aside>
+      </header>
 
       <main id="main" className="app-main" tabIndex={-1} ref={mainRef}>
         {/* Keyed on the route: each change replays a short fade and rise; reduced motion skips it. */}
         <motion.div
           key={page}
-          className="workspace"
+          className={"workspace" + (page === "plugins" || page === "plugin-store" ? " is-wide" : "")}
           initial={reduceMotion ? false : { opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2, ease: "easeOut" }}
@@ -171,6 +173,13 @@ export default function DesktopApp() {
           {section === "preferences" ? <PreferencesView /> : null}
         </motion.div>
       </main>
+
+      {/* On every page, so a change that starts indexing shows at once. */}
+      {status && isIndexBusy(status) ? (
+        <div className="index-float">
+          <IndexProgress status={status} compact />
+        </div>
+      ) : null}
 
       <div className="sr-only" role="status" aria-live="polite">
         {SECTION_TITLES[section]}

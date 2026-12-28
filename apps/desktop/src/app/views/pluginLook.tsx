@@ -1,7 +1,8 @@
 // A plugin's logo, photo and permissions as the Plugins page and the Store show them.
-// Art comes from the manifest (icon/photo data URIs), then src/assets/plugins/<id>.*;
-// a plugin with neither gets the default logo on a colour of its own.
+// Art comes from the manifest (icon/photo data URIs), then src/assets/plugins/<id>.*: the webp
+// is a picture of the whole island card on a transparent background.
 
+import type { CSSProperties } from "react";
 import type { PluginManifest } from "../../bridge/types";
 
 const ART = import.meta.glob<string>("../../assets/plugins/*.{svg,webp}", { query: "?url", import: "default", eager: true });
@@ -10,18 +11,43 @@ const image = (value?: string | null) => (value?.startsWith("data:image/") ? val
 
 const logo = (m: PluginManifest) => image(m.icon) ?? art(`${m.id}.svg`) ?? art("default.svg");
 
+/** The backdrop behind each built-in plugin's card; others get a colour from their id. */
+const TINT: Record<string, string> = {
+  search: "#2f6fed", media: "#f0603a", clipboard: "#a07a52", agents: "#e8a020", "quick-settings": "#66748a", browser: "#129c8c",
+  git: "#e2512f", reminders: "#2ea65a", weather: "#3b9bea", notes: "#efb414", calendar: "#ee4453", donna: "#dc4070", opensky: "#1377c9",
+  "unit-converter": "#17966b", "google-search": "#4f86f0", "google-lens": "#34a07f", "color-converter": "#8a5cf0",
+};
+
+/** The plugin's card as it hangs from the top of the screen. */
 export function PluginPhoto({ manifest }: { manifest: PluginManifest }) {
-  const photo = image(manifest.photo) ?? art(`${manifest.id}.webp`);
+  const own = image(manifest.photo);
+  const card = art(`${manifest.id}.webp`);
   const hue = [...manifest.id].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 360, 0);
   return (
-    <div className="plugin-photo" style={photo ? undefined : { background: `oklch(0.62 0.11 ${hue})` }}>
-      <img src={photo ?? logo(manifest)} alt="" className={photo ? undefined : "is-logo"} />
+    <div className="plugin-photo" style={{ "--tint": TINT[manifest.id] ?? `oklch(0.62 0.12 ${hue})` } as CSSProperties}>
+      {own ? (
+        <img className="plugin-photo-own" src={own} alt="" />
+      ) : card ? (
+        <img className="plugin-photo-card" src={card} alt="" />
+      ) : (
+        <div className="plugin-photo-card plugin-photo-blank" aria-hidden="true">
+          <img src={logo(manifest)} alt="" />
+          {manifest.name}
+        </div>
+      )}
     </div>
   );
 }
 
 export function PluginLogo({ manifest }: { manifest: PluginManifest }) {
   return <img className="plugin-logo" src={logo(manifest)} alt="" />;
+}
+
+/** Search's sources look like the plugin or the kind of thing they come from. */
+const SOURCE_ART: Record<string, string> = { apps: "source-apps", recent: "source-recent", browser: "browser", clipboard: "clipboard", git: "git" };
+
+export function SourceLogo({ id }: { id: string }) {
+  return <img className="home-source-icon" src={art(`${SOURCE_ART[id] ?? "source-files"}.svg`)} alt="" />;
 }
 
 /** Asks before a plugin gets full access or is removed. */

@@ -43,7 +43,7 @@ A plugin can't send notifications or work while Swoop is closed. If the request 
 - `permissions`: only what is needed. `network` allows `fetch` to the internet in main.js, and `https:` pictures and sound in the card; `local-network` allows `fetch` to this PC and its network (Home Assistant, Ollama, a printer); `clipboard` allows copying text; `pai` lets the assistant Donna see its results and run its commands.
 - `config`: settings shown on the plugin's card in Swoop. `type` is `text`, `number` or `boolean`. Ask for API keys here; never put one in the code.
 - `icon`: the logo, a square SVG with a 48x48 viewBox and a full-size rounded background, as `data:image/svg+xml,` plus the URL-encoded SVG. Always include one.
-- `photo`: the picture at the top of the plugin's card, 16:9 (340x190), as a `data:image/...` URI. An SVG that shows the plugin in use works well. The whole manifest must stay under 512 KiB.
+- `photo`: the picture at the top of the plugin's card, 16:9 (340x190), as a `data:image/...` URI. An SVG that shows the plugin in use works well. Leave it out and Swoop draws the island card's shape with your logo and name. The whole manifest must stay under 512 KiB.
 - `description`: one short line (up to 80 characters) that says what to do, such as "Type flip to toss a coin."
 - `dependencies` (optional): other plugin id to minimum version.
 

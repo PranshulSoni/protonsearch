@@ -84,42 +84,44 @@ export default function PreferencesView() {
           {notice?.text ?? ""}
         </span>
       </div>
-      <section className="prefs-group">
-        <h2 className="prefs-group-title">General</h2>
-        <div className="prefs-rows">
-          <PrefRow title="Shortcut" description="Opens the island from anywhere.">
-            <HotkeyCapture value={settings.hotkey} onCommit={applyHotkey} />
-          </PrefRow>
-          <PrefRow title="Start with Windows" description="Starts in the background when you sign in.">
-            <Switch
-              checked={settings.launchAtLogin}
-              label="Start Swoop with Windows"
-              onChange={(next) => void apply({ launchAtLogin: next })}
-            />
-          </PrefRow>
-          <PrefRow title="Run setup again" description="Walk through first-run setup with your current settings.">
-            <button type="button" className="btn" onClick={() => void replayOnboarding()}>
-              Run setup
-            </button>
-          </PrefRow>
+      <div className="settings-columns">
+        <section className="prefs-group">
+          <h2 className="prefs-group-title">General</h2>
+          <div className="prefs-rows">
+            <PrefRow title="Shortcut" description="Opens the island from anywhere.">
+              <HotkeyCapture value={settings.hotkey} onCommit={applyHotkey} />
+            </PrefRow>
+            <PrefRow title="Start with Windows" description="Starts in the background when you sign in.">
+              <Switch
+                checked={settings.launchAtLogin}
+                label="Start Swoop with Windows"
+                onChange={(next) => void apply({ launchAtLogin: next })}
+              />
+            </PrefRow>
+            <PrefRow title="Run setup again" description="Walk through first-run setup with your current settings.">
+              <button type="button" className="btn" onClick={() => void replayOnboarding()}>
+                Run setup
+              </button>
+            </PrefRow>
+          </div>
+        </section>
+        <div>
+          <section className="prefs-group">
+            <h2 className="prefs-group-title">Updates</h2>
+            <div className="prefs-rows">
+              <UpdateRows version={appInfo?.version ?? status?.version} />
+            </div>
+          </section>
+          <section className="prefs-group">
+            <h2 className="prefs-group-title">About</h2>
+            <div className="prefs-rows">
+              <ValueRow title="Version" value={appInfo?.version ?? status?.version ?? "Unknown"} />
+              <ValueRow title="Platform" value={appInfo ? appInfo.platform + " · " + appInfo.arch : "Unknown"} />
+              <ValueRow title="Data folder" value={"%APPDATA%\\protonsearch\\v2"} />
+            </div>
+          </section>
         </div>
-      </section>
-      <section className="prefs-group">
-        <h2 className="prefs-group-title">Updates</h2>
-        <div className="prefs-rows">
-          <UpdateRows version={appInfo?.version ?? status?.version} />
-        </div>
-      </section>
-      <section className="prefs-group">
-        <h2 className="prefs-group-title">About</h2>
-        <div className="prefs-rows">
-          <ValueRow title="Version" value={appInfo?.version ?? status?.version ?? "Unknown"} />
-          <ValueRow title="Platform" value={appInfo ? appInfo.platform + " · " + appInfo.arch : "Unknown"} />
-          <ValueRow title="Protocol" value={"v" + (appInfo?.protocol ?? status?.protocol ?? 1)} />
-          <ValueRow title="Data schema" value={"v" + (appInfo?.dataSchema ?? 1)} />
-          <ValueRow title="Data folder" value={"%APPDATA%\\protonsearch\\v2"} />
-        </div>
-      </section>
+      </div>
     </div>
   );
 }

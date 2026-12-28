@@ -3,8 +3,8 @@
 
 
 .prefs-status {
-  color: var(--ps-ink-3);
-  font-size: 12px;
+  color: var(--ps-ink-2);
+  font-size: var(--ps-text-small);
 }
 
 .prefs-status[data-tone="error"] {
@@ -12,14 +12,35 @@
 }
 
 .prefs-group {
-  margin-top: var(--space-6);
+  margin-top: var(--ps-app-section-gap);
 }
 
-.prefs-group-title {
-  margin: 0 0 var(--space-2);
-  color: var(--ps-ink-2);
-  font-size: 12px;
-  font-weight: 600;
+/* Rows sit on one sheet; inside a panel, which is a sheet already, they don't. */
+.prefs-rows {
+  padding: 2px var(--ps-app-card-pad);
+  border-radius: var(--ps-radius-window);
+  background: var(--ps-surface);
+}
+
+.panel .prefs-rows {
+  padding: 0;
+  background: none;
+}
+
+.prefs-rows + .prefs-rows {
+  margin-top: var(--space-3);
+}
+
+/* Groups of settings sit side by side as soon as two fit. */
+.settings-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
+  align-items: start;
+  gap: var(--ps-app-section-gap) clamp(16px, 2vw, 32px);
+}
+
+.settings-columns .prefs-group:first-child {
+  margin-top: 0;
 }
 
 .prefs-row {
@@ -28,8 +49,8 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2) var(--space-4);
-  min-height: 52px;
-  padding: var(--space-3) 0;
+  min-height: 60px;
+  padding: 12px 0;
   border-bottom: var(--ps-border) solid var(--ps-line-soft);
 }
 
@@ -68,6 +89,12 @@
   margin-left: auto;
 }
 
+.prefs-row-control > form {
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
 .prefs-row-value {
   color: var(--ps-ink-2);
   font-size: 13px;
@@ -76,21 +103,12 @@
 }
 
 .prefs-range {
-  width: 180px;
+  width: min(180px, 100%);
   accent-color: var(--ps-accent);
 }
 
-/* Cards & order */
-
-/* Responsive: the section list becomes a row above the content. */
-
-/* Workflows page reuses the settings rows. */
-.prefs-rows + .prefs-rows {
-  border-top: 0;
-}
-
 .prefs-row-control .input {
-  width: 280px;
+  width: min(280px, 100%);
 }
 
 .prefs-row-desc {
@@ -103,7 +121,7 @@
 }
 
 .prefs-select {
-  width: 280px;
+  width: min(280px, 100%);
 }
 
 /* Plugins page */
@@ -126,71 +144,128 @@
   font-size: var(--ps-text-meta);
 }
 
-/* Plugins and the Store: one card each, photo on top */
+/* Heading on the left, what you can do on the right; they stack when the window is narrow. */
 .plugin-heading {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-2);
-  margin-bottom: var(--space-5);
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: clamp(20px, 2vw, 32px);
 }
 
 .plugin-heading .page-head {
-  flex: 1;
   margin: 0;
 }
 
+.page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+/* One plugin: its island card on its own backdrop, name and switch below. */
 .plugin-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  grid-auto-flow: dense;
-  gap: var(--space-4);
-  margin: var(--space-4) 0 0;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(224px, 15.4vw, 400px)), 1fr));
+  gap: clamp(22px, 2.4vw, 40px) clamp(14px, 1.7vw, 30px);
+  margin: clamp(22px, 2.2vw, 36px) 0 0;
   padding: 0;
   list-style: none;
 }
 
 .plugin-card {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: 6px;
   min-width: 0;
-  overflow: hidden;
-  padding: var(--space-4);
-  border: var(--ps-border) solid var(--ps-line);
-  border-radius: var(--ps-radius-window);
-  background: var(--ps-surface);
 }
 
 .plugin-photo {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 340 / 190;
-  margin: calc(-1 * var(--space-4)) calc(-1 * var(--space-4)) var(--space-2);
+  --tint: #7d8793;
+  container-type: inline-size;
+  position: relative;
+  aspect-ratio: 10 / 7.5;
+  margin-bottom: 8px;
   overflow: hidden;
-  transition: filter var(--ps-dur-panel) var(--ps-ease-out);
+  border-radius: clamp(16px, 1.4vw, 26px);
+  background: radial-gradient(130% 110% at 50% -10%, color-mix(in oklch, var(--tint) 45%, #fff), var(--tint) 78%);
+  transition:
+    filter 300ms var(--ps-ease-out),
+    opacity 300ms var(--ps-ease-out);
 }
 
-.plugin-photo img {
+/* The real card, whole, hanging from the top edge as it does on screen. */
+.plugin-photo-card {
+  display: block;
+  width: 84%;
+  height: auto;
+  margin: 0 auto;
+  filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.28));
+  transform-origin: top;
+  transition: transform 420ms cubic-bezier(0.3, 1.35, 0.5, 1);
+}
+
+/* A plugin that brings its own picture. */
+.plugin-photo-own {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
 }
 
-.plugin-photo .is-logo {
-  width: 72px;
-  height: 72px;
+/* No picture: the card's shape with the plugin's logo and name in it. */
+.plugin-photo-blank {
+  --s: 5cqw;
+  --r: 7cqw;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 3cqw;
+  width: 76%;
+  height: 72%;
+  color: #fff;
+  font-size: max(12px, 5cqw);
+  font-weight: 650;
+  background: #000;
+  clip-path: shape(
+    from 0 0,
+    curve to var(--s) var(--s) with calc(var(--s) * 0.68) 0 / var(--s) calc(var(--s) * 0.32),
+    vline to calc(100% - var(--r)),
+    curve to calc(var(--s) + var(--r)) 100% with var(--s) calc(100% - var(--r) * 0.36) / calc(var(--s) + var(--r) * 0.36) 100%,
+    hline to calc(100% - var(--s) - var(--r)),
+    curve to calc(100% - var(--s)) calc(100% - var(--r)) with calc(100% - var(--s) - var(--r) * 0.36) 100% / calc(100% - var(--s)) calc(100% - var(--r) * 0.36),
+    vline to var(--s),
+    curve to 100% 0 with calc(100% - var(--s)) calc(var(--s) * 0.32) / calc(100% - var(--s) * 0.68) 0,
+    close
+  );
 }
 
-.plugin-card.is-off .plugin-photo {
-  filter: grayscale(0.75) brightness(0.7);
+.plugin-photo-blank img {
+  width: 18cqw;
+}
+
+/* Pointing at a card pulls it a little further out of the edge. */
+.plugin-card:hover .plugin-photo-card {
+  transform: scale(1.035);
+}
+
+/* Off: the whole card, without its colour until you point at it. */
+.is-off .plugin-photo {
+  filter: grayscale(1);
+  opacity: 0.55;
+}
+
+.is-off.plugin-card:hover .plugin-photo {
+  filter: none;
+  opacity: 1;
 }
 
 .plugin-card-head {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: 11px;
 }
 
 .plugin-logo {
@@ -198,7 +273,9 @@
   width: 36px;
   height: 36px;
   border-radius: 9px;
-  box-shadow: 0 0 0 1px var(--ps-line);
+  /* White logos keep an edge on white. */
+  outline: 1px solid rgba(0, 0, 0, 0.1);
+  outline-offset: -1px;
 }
 
 .plugin-name {
@@ -206,14 +283,21 @@
   min-width: 0;
   overflow: hidden;
   color: var(--ps-ink);
+  font-size: calc(var(--ps-text-body) + 1px);
+  font-weight: 650;
+  letter-spacing: -0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .plugin-store-toolbar {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 12rem);
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+.plugin-store-toolbar select {
+  flex: 0 1 12rem;
 }
 
 .plugin-store-toolbar .input {
@@ -222,6 +306,8 @@
 
 .plugin-store-search {
   position: relative;
+  flex: 1 1 240px;
+  max-width: 480px;
   min-width: 0;
 }
 
@@ -245,21 +331,12 @@
 }
 
 .plugin-card .confirm-bar {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
+  margin: 4px 0 0;
 }
 
 .plugin-store-catalog .confirm-actions {
   flex-wrap: wrap;
   justify-content: flex-end;
-}
-
-@media (max-width: 700px) {
-  .plugin-store-toolbar {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 /* Updates */
@@ -289,22 +366,11 @@
   color: var(--ps-ink-3);
 }
 
-/* A plugin's card opens its page: the name's button covers the card, its switch sits above. */
-.plugin-card.is-link {
-  position: relative;
-  transition: border-color var(--ps-dur-panel) var(--ps-ease-out);
-}
-
-.plugin-card.is-link:hover {
-  border-color: var(--ps-ink-3);
-}
-
+/* The name's button covers the whole card; the switch sits above it. */
 .plugin-open {
   padding: 0;
   border: 0;
   background: none;
-  font: inherit;
-  font-weight: 600;
   text-align: left;
   cursor: pointer;
 }
@@ -312,7 +378,7 @@
 .plugin-open::after {
   position: absolute;
   inset: 0;
-  border-radius: var(--ps-radius-window);
+  border-radius: clamp(16px, 1.4vw, 26px);
   content: "";
 }
 
@@ -325,56 +391,48 @@
   outline-offset: 2px;
 }
 
-.plugin-card.is-link .switch,
-.plugin-card.is-link .confirm-bar {
+.plugin-card .switch,
+.plugin-card .confirm-bar {
   position: relative;
   z-index: 1;
 }
 
 .plugin-group-title {
-  margin: var(--space-7) 0 0;
-  color: var(--ps-ink);
-  font-size: var(--ps-text-lead);
-  font-weight: 600;
+  margin-top: clamp(36px, 4vw, 64px);
 }
 
-/* The order, on a notch hanging from the top of a small screen. */
+/* The island's order: every logo in one row that shrinks before it scrolls. */
 .island-order {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
-  overflow: hidden;
-  padding: 0 var(--space-4) var(--space-3);
-  border: var(--ps-border) solid var(--ps-line);
-  border-radius: var(--ps-radius-window);
-  background: var(--ps-surface-raised);
+  gap: var(--space-2) var(--space-4);
 }
 
 .island-order-notch {
   display: flex;
-  gap: var(--space-2);
+  gap: clamp(5px, 0.7vw, 10px);
   max-width: 100%;
   margin: 0;
   overflow-x: auto;
-  padding: var(--space-3) var(--space-5);
-  border-radius: 0 0 26px 26px;
-  background: #000;
+  padding: 9px 11px;
+  border-radius: 20px;
+  background: var(--ps-surface);
   list-style: none;
   scrollbar-width: none;
 }
 
 .island-order-notch li {
   position: relative;
-  flex: 0 1 36px;
-  min-width: 24px;
+  flex: 0 1 clamp(32px, 2.6vw, 42px);
+  min-width: 26px;
 }
 
 .island-order-notch button {
   display: block;
   padding: 0;
   border: 0;
-  border-radius: 9px;
+  border-radius: 25%;
   background: none;
   cursor: grab;
 }
@@ -383,15 +441,11 @@
   cursor: grabbing;
 }
 
-.island-order-notch button:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 2px;
-}
-
 .island-order-notch img {
+  display: block;
   width: 100%;
   height: auto;
-  box-shadow: none;
+  border-radius: 25%;
   pointer-events: none;
 }
 
@@ -401,55 +455,82 @@
   font-size: var(--ps-text-meta);
 }
 
-/* A plugin's own page */
-.plugin-page {
-  max-width: 760px;
+/* A plugin's own page: the plugin on the left, its settings on the right, stacked when narrow. */
+.plugin-back {
+  gap: 6px;
+  margin: 0 0 var(--space-3) -15px;
 }
 
-.plugin-back {
-  margin: 0 0 var(--space-3) calc(-1 * var(--space-3));
+.plugin-page-columns {
+  display: grid;
+  grid-template-columns: minmax(280px, 5fr) minmax(0, 7fr);
+  align-items: start;
+  gap: clamp(28px, 4vw, 72px);
 }
 
 .plugin-hero {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-5);
+  position: sticky;
+  top: calc(var(--ps-topbar) + 20px);
 }
 
 .plugin-hero .plugin-photo {
-  flex: 0 1 320px;
-  margin: 0;
-  border-radius: var(--ps-radius-window);
-}
-
-.plugin-hero.is-off .plugin-photo {
-  filter: grayscale(0.75) brightness(0.7);
-}
-
-.plugin-hero-copy {
-  flex: 1 1 260px;
-  min-width: 0;
+  margin-bottom: var(--space-5);
 }
 
 .plugin-hero-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
 }
 
 .plugin-hero-head .page-head {
+  flex: 1;
+  min-width: min-content;
   margin: 0;
 }
 
-.plugin-hero-desc {
-  margin: var(--space-3) 0 0;
-  color: var(--ps-ink);
-  font-size: var(--ps-text-body);
+.plugin-hero-head h1 {
+  font-size: clamp(26px, 1.2vw + 17px, 42px);
 }
 
-.plugin-hero-switch {
-  margin-top: var(--space-4);
+.plugin-hero-head .plugin-logo {
+  width: clamp(40px, 3.2vw, 56px);
+  height: auto;
+  border-radius: 25%;
+}
+
+.plugin-hero-desc {
+  margin: var(--space-4) 0 var(--space-2);
+  color: var(--ps-ink);
+  font-size: var(--ps-text-lead);
+  line-height: 1.45;
+}
+
+.plugin-page-settings {
+  min-width: 0;
+}
+
+.plugin-page-settings > :first-child {
+  margin-top: 0;
+}
+
+@media (max-width: 899px) {
+  .plugin-page-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .plugin-hero {
+    position: static;
+    display: grid;
+    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+    align-items: center;
+    gap: clamp(18px, 3.4vw, 32px);
+  }
+
+  .plugin-hero .plugin-photo {
+    margin: 0;
+  }
 }
 
 .plugin-tabs + .view {
@@ -457,10 +538,12 @@
 }
 
 .plugin-tabs {
-  margin-top: var(--space-6);
+  margin-top: var(--ps-app-section-gap);
 }
 
 .plugin-city {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--space-2);
 }
