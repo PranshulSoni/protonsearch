@@ -137,6 +137,8 @@ type Bridge = {
   pluginLogError(id: string, message: string): Promise<void>;
   aiApps(): Promise<AiApp[]>;
   aiConnect(id: string, on: boolean): Promise<AiApp[]>;
+  /** Starts Swoop's MCP server as an AI app does; rejects when it does not answer. */
+  aiTest(): Promise<void>;
   /** Swoop's MCP server as other AI apps write it down. */
   aiSetup(): Promise<string>;
   pluginStoreList(): Promise<PluginStoreListing[]>;
@@ -223,6 +225,7 @@ const tauriBridge: Bridge = {
   pluginLogError: (id, message) => invoke<void>("plugin_log_error", { id, message }),
   aiApps: () => invoke<AiApp[]>("ai_apps"),
   aiConnect: (id, on) => invoke<AiApp[]>("ai_connect", { id, on }),
+  aiTest: () => invoke<void>("ai_test"),
   aiSetup: () => invoke<string>("ai_setup"),
   pluginStoreList: () => invoke<PluginStoreListing[]>("plugin_store_list"),
   pluginStoreInstall: (id, approval) => invoke<PluginInfo[]>("plugin_store_install", { id, approval }),

@@ -647,6 +647,7 @@
 
 /* New card: one list, one button each. */
 .connect-lead {
+  text-wrap: pretty;
   margin: var(--space-3) 0 var(--space-6);
   line-height: 1.5;
 }
@@ -703,6 +704,10 @@
   color: var(--ps-ink-2);
   font-size: var(--ps-text-meta);
   font-weight: 400;
+}
+
+.connect-app .progress {
+  width: min(200px, 40%);
 }
 
 .connect-on {

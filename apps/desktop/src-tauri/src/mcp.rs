@@ -10,7 +10,7 @@ use std::path::Path;
 
 use serde_json::{json, Value};
 
-use crate::{plugin_program, plugins};
+use crate::{plugin_program, plugins, shot};
 
 const VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -43,17 +43,28 @@ fn handle(data_dir: &Path, message: &Value) -> Option<Value> {
                 "protocolVersion": if VERSIONS.contains(&asked) { asked } else { VERSIONS[0] },
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": "swoop", "version": env!("CARGO_PKG_VERSION")},
-                "instructions": "Swoop is the user's Windows Dynamic Island and launcher. You extend it with plugins: Swoop provides the frame, the UI kit and the rules, you build everything else. Call plugin_guide first and follow its UI rules, then create_plugin. If it is refused, fix every reason and send it again. When a plugin doesn't work, plugin_status says why.",
+                "instructions": "Swoop is the user's Windows Dynamic Island and launcher. You extend it with plugins: Swoop provides the frame, the UI kit and the rules, you build everything else. Call plugin_guide first and follow its UI rules, then create_plugin. Swoop checks the plugin, takes its picture and shows it to you: look at it, and if it is refused, or could look better, fix it and send it again. When a plugin doesn't work, plugin_status says why.",
             })
         }
         "ping" => json!({}),
         "tools/list" => tools(),
         "tools/call" => {
-            let (text, failed) = match call(data_dir, params["name"].as_str().unwrap_or(""), &params["arguments"]) {
-                Ok(text) => (text, false),
-                Err(text) => (text, true),
+            let name = params["name"].as_str().unwrap_or("");
+            let (answer, failed) = if name == "create_plugin" {
+                match create(data_dir, &params["arguments"]) {
+                    Ok(answer) => (answer, false),
+                    Err(refused) => (refused, true),
+                }
+            } else {
+                let result = call(data_dir, name, &params["arguments"]);
+                let failed = result.is_err();
+                (result.unwrap_or_else(|text| text).into(), failed)
             };
-            json!({"content": [{"type": "text", "text": text}], "isError": failed})
+            let mut content = vec![json!({"type": "text", "text": answer.text})];
+            if let Some((_, image)) = answer.photo.as_deref().and_then(|photo| photo.split_once(',')) {
+                content.push(json!({"type": "image", "data": image, "mimeType": "image/webp"}));
+            }
+            json!({"content": content, "isError": failed})
         }
         _ => return Some(json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "Method not found"}})),
     };
@@ -82,7 +93,7 @@ fn tools() -> Value {
         },
         {
             "name": "create_plugin",
-            "description": "Creates a plugin in the user's Swoop, or updates the one with the same id. A new plugin is switched off until the user turns it on in Swoop > Plugins.",
+            "description": "Creates a plugin in the user's Swoop, or updates the one with the same id. Returns the picture Swoop took of it, which is also what the user and the Store see: look at it. A new plugin is switched off until the user turns it on in Swoop > Plugins.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -147,38 +158,41 @@ fn call(data_dir: &Path, tool: &str, args: &Value) -> Result<String, String> {
             Ok(json!({"manifest": manifest, "files": files}).to_string())
         }
         "plugin_status" => Ok(plugin_program::status(data_dir, args["id"].as_str().unwrap_or(""))?.to_string()),
-        "create_plugin" => {
-            // The first start decides which built-in plugins are on; don't get ahead of it.
-            if !data_dir.join("index.db").exists() {
-                return Err("Swoop hasn't been set up on this PC yet. Ask the user to open it once, then try again.".into());
-            }
-            let (manifest, files) = match args["folder"].as_str() {
-                Some(folder) => plugins::read_folder(Path::new(folder))?,
-                None => {
-                    let manifest: plugins::Manifest =
-                        serde_json::from_value(args["manifest"].clone()).map_err(|e| format!("The manifest isn't valid: {e}. See plugin_guide."))?;
-                    let files: BTreeMap<String, String> =
-                        serde_json::from_value(args["files"].clone()).map_err(|e| format!("files must map file names to text: {e}."))?;
-                    (manifest, files)
-                }
-            };
-            let plugin = plugins::save_from_agent(data_dir, &manifest, &files)?;
-            let name = &manifest.name;
-            let mut text = if plugin.enabled {
-                format!("Updated \"{name}\". It is on, and Swoop is using the new version.")
-            } else {
-                format!("Saved \"{name}\", switched off. Swoop is asking the user to add it, on their island; it is also in Swoop > Plugins.")
-            };
-            if !plugin.enabled && plugin.issues.is_empty() {
-                plugins::note_made(data_dir, &manifest.id);
-            }
-            if !plugin.issues.is_empty() {
-                text += &format!(" It can't run yet: {}", plugin.issues.join(" "));
-            }
-            Ok(text)
-        }
         _ => Err(format!("Unknown tool \"{tool}\".")),
     }
+}
+
+/// Saves a plugin and answers with its picture.
+fn create(data_dir: &Path, args: &Value) -> Result<shot::Answer, shot::Answer> {
+    // The first start decides which built-in plugins are on; don't get ahead of it.
+    if !data_dir.join("index.db").exists() {
+        return Err("Swoop hasn't been set up on this PC yet. Ask the user to open it once, then try again.".to_string().into());
+    }
+    let (manifest, files) = match args["folder"].as_str() {
+        Some(folder) => plugins::read_folder(Path::new(folder))?,
+        None => {
+            let manifest: plugins::Manifest =
+                serde_json::from_value(args["manifest"].clone()).map_err(|e| format!("The manifest isn't valid: {e}. See plugin_guide."))?;
+            let files: BTreeMap<String, String> =
+                serde_json::from_value(args["files"].clone()).map_err(|e| format!("files must map file names to text: {e}."))?;
+            (manifest, files)
+        }
+    };
+    let plugin = shot::save(data_dir, manifest, &files, |manifest, files| shot::ask(data_dir, manifest, files))?;
+    let name = &plugin.manifest.name;
+    let mut text = if plugin.enabled {
+        format!("Updated \"{name}\". It is on, and Swoop is using the new version.")
+    } else {
+        format!("Saved \"{name}\", switched off. Swoop is asking the user to add it, on their island; it is also in Swoop > Plugins.")
+    };
+    if !plugin.enabled && plugin.issues.is_empty() {
+        plugins::note_made(data_dir, &plugin.manifest.id);
+    }
+    if !plugin.issues.is_empty() {
+        text += &format!(" It can't run yet: {}", plugin.issues.join(" "));
+    }
+    text += " This is its picture. Check it against the UI rules: is the answer the biggest thing, is anything cut off, crowded or empty? If it could look better, improve it and send it again with a higher version.";
+    Ok(shot::Answer { text, photo: plugin.manifest.photo })
 }
 
 #[cfg(test)]
@@ -190,6 +204,17 @@ mod tests {
         let data = std::env::temp_dir().join(format!("swoop-mcp-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&data);
         std::fs::create_dir_all(&data).unwrap();
+        // The running app, as far as the server can tell.
+        let app = data.clone();
+        std::thread::spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            shot::answer(&app, |manifest, _| {
+                let problems = if manifest.name == "Ugly" { vec!["The card is blank.".into()] } else { vec![] };
+                Ok(shot::Shot { photo: "data:image/webp;base64,AAAA".into(), problems })
+            });
+        });
+        let icon = crate::plugin_rules::ICON;
+        let sample = json!({"query": "hi", "results": [{"title": "Hi"}]});
         let ask = |lines: &[Value]| -> Vec<Value> {
             let input = lines.iter().map(|l| format!("{l}\n")).collect::<String>();
             let mut out = Vec::new();
@@ -197,7 +222,7 @@ mod tests {
             String::from_utf8(out).unwrap().lines().map(|l| serde_json::from_str(l).unwrap()).collect()
         };
         let create = json!({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "create_plugin", "arguments": {
-            "manifest": {"id": "hi", "name": "Hi", "version": "1.0.0", "apiVersion": 1, "main": "main.js", "description": "Type hi.", "icon": "data:image/svg+xml,x"},
+            "manifest": {"id": "hi", "name": "Hi", "version": "1.0.0", "apiVersion": 1, "main": "main.js", "description": "Type hi.", "icon": icon, "sample": sample},
             "files": {"main.js": "swoop.onSearch(() => []);\n"},
         }}});
 
@@ -214,15 +239,24 @@ mod tests {
 
         std::fs::write(data.join("index.db"), "").unwrap();
         let read = json!({"jsonrpc": "2.0", "id": "r", "method": "tools/call", "params": {"name": "read_plugin", "arguments": {"id": "hi"}}});
+        let mut ugly = create.clone();
+        ugly["params"]["arguments"]["manifest"]["name"] = "Ugly".into();
+        let refused = &ask(&[ugly])[0]["result"];
+        assert_eq!(refused["isError"], true);
+        assert!(refused["content"][0]["text"].as_str().unwrap().contains("- The card is blank."));
+        assert_eq!(refused["content"][1]["type"], "image", "the agent sees what is wrong");
+        assert!(plugins::list(&data).iter().all(|p| p.manifest.id != "hi"));
         let replies = ask(&[create, read]);
         assert_eq!(replies[0]["result"]["isError"], false, "{}", replies[0]);
+        assert_eq!(replies[0]["result"]["content"][1]["data"], "AAAA");
+        assert!(replies[1]["result"]["content"][0]["text"].as_str().unwrap().contains("data:image/webp;base64,AAAA"), "Swoop's picture is kept");
         assert!(replies[1]["result"]["content"][0]["text"].as_str().unwrap().contains("swoop.onSearch"));
         assert!(!plugins::list(&data).iter().find(|p| p.manifest.id == "hi").unwrap().enabled);
 
         // From a folder, as an editor or PowerShell saves it (with a byte order mark).
         let folder = data.join("work");
         std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("manifest.json"), "\u{feff}{\"id\":\"two\",\"name\":\"Two\",\"version\":\"1.0.0\",\"apiVersion\":1,\"main\":\"main.js\",\"description\":\"Two.\",\"icon\":\"data:image/svg+xml,x\"}").unwrap();
+        std::fs::write(folder.join("manifest.json"), format!("\u{feff}{}", json!({"id": "two", "name": "Two", "version": "1.0.0", "apiVersion": 1, "main": "main.js", "description": "Two.", "icon": icon, "sample": sample}))).unwrap();
         std::fs::write(folder.join("main.js"), "swoop.onSearch(() => []);").unwrap();
         let tool = |name: &str, args: Value| ask(&[json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}})])[0]["result"].clone();
         assert_eq!(tool("create_plugin", json!({"folder": folder}))["isError"], false);

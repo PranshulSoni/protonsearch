@@ -3,7 +3,8 @@
 ## Unreleased
 
 - Donna and her voice are gone. The Swoop card is a typed agent that can use the whole app, make new cards and edit existing ones.
-- New card: one page that finds the AI apps on your PC and connects each with a click. A card they make pops up on the island with an Add card button.
+- New card: one page that finds the AI apps on your PC and connects each with a click, tests the connection and says when the app has found Swoop. A card they make pops up on the island with an Add card button.
+- Swoop takes a picture of every card an AI makes, checks its design in dark and light, and shows it to the AI, which has to fix what is wrong.
 - Publish a plugin you made to the Plugin Store, or keep it on your PC. Swoop checks it, packs it and opens the page to send it for review.
 - Plugin versions: pick any version in the Store, go back to an older one, and choose per plugin whether you want betas. Installs show each step.
 - Make any card yours, plugins included: name, colours, background, size, font, corners and which parts show.

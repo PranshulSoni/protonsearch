@@ -1,0 +1,63 @@
+<script>
+  // Added after a card while Swoop takes its picture (src/shot.rs): the design rules a text
+  // check can't see. Answers {check: background colour} with what is wrong, in plain words.
+  addEventListener("message", (event) => {
+    if (event.source !== parent || !event.data.check) return;
+    const found = new Set();
+    const pen = Object.assign(document.createElement("canvas"), { width: 1, height: 1 }).getContext("2d", { willReadFrequently: true });
+    const read = (color) => {
+      pen.clearRect(0, 0, 1, 1);
+      pen.fillStyle = color;
+      pen.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = pen.getImageData(0, 0, 1, 1).data;
+      return [r, g, b, a / 255];
+    };
+    const over = ([r, g, b, a], under) => [r, g, b].map((part, i) => part * a + under[i] * (1 - a));
+    const light = (color) => {
+      const [r, g, b] = color.map((part) => ((part /= 255) <= 0.04 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4));
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (a, b) => {
+      const [x, y] = [light(a), light(b)].sort((m, n) => n - m);
+      return (x + 0.05) / (y + 0.05);
+    };
+    const quote = (text) => `"${text.trim().replace(/\s+/g, " ").slice(0, 30)}"`;
+    const shown = (element) => element.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && element.getClientRects().length;
+    const all = [...document.body.querySelectorAll("*")].filter((element) => !element.closest("script, style, #swoop-toast, #swoop-error, .skeleton, sw-chart .tip, option") && shown(element));
+
+    if (!all.length || (!document.body.innerText.trim() && !document.body.querySelector("svg, img, canvas"))) found.add("The card is blank.");
+    const width = document.documentElement.clientWidth;
+    const wide = all.find((element) => element.getBoundingClientRect().right > width + 1 && !element.closest(".strip, svg, sw-chart") && !element.parentElement.closest("[style*=overflow]"));
+    if (wide) found.add(`Something is wider than the card and gets cut off: <${wide.localName}> ${quote(wide.textContent)}.`);
+    const height = document.body.getBoundingClientRect().height;
+    if (height > 700) found.add(`The card is ${Math.round(height)} px tall. Aim for under 350, and put long content in a list.`);
+    if (all.filter((element) => element.matches("button.primary")).length > 1) found.add("Only one button can be primary.");
+
+    for (const element of all) {
+      const text = [...element.childNodes].filter((node) => node.nodeType === 3).map((node) => node.data).join("").trim();
+      const css = getComputedStyle(element);
+      if (text && !element.closest("svg")) {
+        const size = parseFloat(css.fontSize);
+        if (size < 11) found.add(`${quote(text)} is ${size} px. Text must be at least 11 px.`);
+        const chain = [];
+        for (let at = element; at; at = at.parentElement) chain.unshift(getComputedStyle(at));
+        // Text on a picture or gradient can't be judged this way.
+        if (!element.closest(":disabled") && chain.every((one) => one.backgroundImage === "none")) {
+          let under = read(event.data.check).slice(0, 3);
+          for (const one of chain) under = over(read(one.backgroundColor), under);
+          const ratio = contrast(over(read(css.color), under), under);
+          const large = size >= 24 || (size >= 18.6 && Number(css.fontWeight) >= 700);
+          if (ratio < (large ? 3 : 4.5) - 0.05) found.add(`${quote(text)} is hard to read in ${css.colorScheme} mode: contrast ${ratio.toFixed(1)}, and it needs ${large ? 3 : 4.5}.`);
+        }
+      }
+      if (element.matches("button, input, select, textarea, [role=button]")) {
+        const name = element.ariaLabel || element.title || element.labels?.[0]?.textContent || (element.matches("button, [role=button]") ? element.textContent : element.getAttribute("aria-labelledby"));
+        if (!name?.trim()) found.add(`A <${element.localName}> has no name. Add an aria-label.`);
+        const box = element.getBoundingClientRect();
+        const target = element.closest("label")?.getBoundingClientRect() ?? box;
+        if (Math.min(target.width, target.height) < 20) found.add(`${quote(name || element.localName)} is only ${Math.round(target.width)}x${Math.round(target.height)} px. Controls are at least 34 px high.`);
+      }
+    }
+    parent.postMessage({ swoop: 0, op: "check", args: { found: [...found].slice(0, 8) } }, "*");
+  });
+</script>

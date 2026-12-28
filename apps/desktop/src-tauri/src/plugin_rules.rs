@@ -64,11 +64,59 @@ fn small_text(html: &str) -> bool {
     })
 }
 
+/// The SVG inside a data URI, percent- or base64-encoded.
+pub fn svg(icon: &str) -> Option<String> {
+    let (kind, body) = icon.strip_prefix("data:image/svg+xml")?.split_once(',')?;
+    if kind.contains("base64") {
+        use base64::Engine;
+        return String::from_utf8(base64::engine::general_purpose::STANDARD.decode(body.trim()).ok()?).ok();
+    }
+    let (mut bytes, mut rest) = (Vec::new(), body.as_bytes());
+    while let [first, tail @ ..] = rest {
+        let code = (*first == b'%').then(|| tail.get(..2).and_then(|hex| u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok())).flatten();
+        bytes.push(code.unwrap_or(*first));
+        rest = if code.is_some() { &tail[2..] } else { tail };
+    }
+    String::from_utf8(bytes).ok()
+}
+
+/// What keeps a logo from looking right next to the others, at 20 px as well as at 48.
+fn icon_problems(icon: &str) -> Vec<&'static str> {
+    let Some(svg) = svg(icon).map(|svg| svg.to_lowercase().replace('\'', "\"")).filter(|svg| svg.contains("<svg") && svg.contains("</svg>")) else {
+        return vec!["The icon must be an SVG: data:image/svg+xml, plus the URL-encoded SVG. See \"Logo\" in plugin_guide."];
+    };
+    let mut found = Vec::new();
+    if svg.len() > 12 * 1024 {
+        found.push("The icon is over 12 KB. Draw it with a few simple shapes.");
+    }
+    if !svg.contains("xmlns=\"http://www.w3.org/2000/svg\"") {
+        found.push("The icon needs xmlns=\"http://www.w3.org/2000/svg\", or it doesn't show.");
+    }
+    if !svg.contains("viewbox=\"0 0 48 48\"") {
+        found.push("The icon needs viewBox=\"0 0 48 48\".");
+    }
+    if !svg.split("<rect").skip(1).any(|rect| {
+        let rect = rect.split('>').next().unwrap_or("");
+        rect.contains(" rx=\"") && (rect.contains(" width=\"48\"") || rect.contains(" width=\"100%\""))
+    }) {
+        found.push("The icon needs a full background: <rect width=\"48\" height=\"48\" rx=\"11\" fill=\"...\"/>.");
+    }
+    if ["<text", "<image", "<foreignobject", "<script", "<style"].iter().any(|bad| svg.contains(bad)) {
+        found.push("Draw the icon with shapes only: no text, letters, pictures or styles.");
+    }
+    let shapes: usize = ["<rect", "<path", "<circle", "<ellipse", "<polygon", "<polyline", "<line "].iter().map(|shape| svg.matches(shape).count()).sum();
+    if !(2..=9).contains(&shapes) {
+        found.push("The icon needs one clear symbol on its background, in at most a few shapes.");
+    }
+    found
+}
+
 /// Every rule the plugin breaks, in plain words; empty when it is fine.
 pub fn problems(manifest: &Manifest, files: &BTreeMap<String, String>) -> Vec<&'static str> {
     let mut found = Vec::new();
-    if manifest.icon.is_none() {
-        found.push("Add an icon: every plugin has its own logo.");
+    match &manifest.icon {
+        None => found.push("Add an icon: every plugin has its own logo. See \"Logo\" in plugin_guide."),
+        Some(icon) => found.extend(icon_problems(icon)),
     }
     if manifest.description.trim().is_empty() || manifest.description.chars().count() > 80 {
         found.push("Write a description of one short line (up to 80 characters) that says what to do.");
@@ -79,6 +127,13 @@ pub fn problems(manifest: &Manifest, files: &BTreeMap<String, String>) -> Vec<&'
     found.extend(CARD_CALLS.iter().filter(|(bad, _)| uses(&card, bad)).map(|(_, why)| *why));
     if small_text(&card) {
         found.push("Text must be at least 11px.");
+    }
+    let sample = manifest.sample.clone().unwrap_or_default();
+    if card.contains("swoop.onshow") && sample["show"].is_null() {
+        found.push("Add example data for the picture Swoop takes: \"sample\": {\"show\": {...}} in the manifest, as swoop.onShow gets it.");
+    }
+    if manifest.card.is_none() && (sample["query"].as_str().is_none_or(str::is_empty) || !sample["results"].as_array().is_some_and(|rows| rows.iter().any(|row| row["title"].is_string()))) {
+        found.push("Add an example for the picture Swoop takes: \"sample\": {\"query\": \"flip\", \"results\": [{\"title\": \"Heads\", \"subtitle\": \"...\"}]} in the manifest.");
     }
     if card.contains("swoop.call") && manifest.run.is_empty() && !main.contains("swoop.oncall") {
         found.push("The card uses swoop.call, so main.js must answer with swoop.onCall.");
@@ -118,13 +173,35 @@ pub fn problems(manifest: &Manifest, files: &BTreeMap<String, String>) -> Vec<&'
     found
 }
 
+/// A logo that follows the rules, for tests.
+#[cfg(test)]
+pub const ICON: &str = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='11' fill='%233a4fd0'/%3E%3Ccircle cx='24' cy='24' r='12' fill='%23fff'/%3E%3C/svg%3E";
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    #[test]
+    fn logos_follow_the_rules_and_the_guides_own_one_does() {
+        assert!(icon_problems(ICON).is_empty());
+        let example = ps_agent::PLUGIN_GUIDE.split_once("```svg\n").unwrap().1.split("\n```").next().unwrap();
+        use base64::Engine;
+        let encoded = format!("data:image/svg+xml;base64,{}", base64::engine::general_purpose::STANDARD.encode(example));
+        assert_eq!(icon_problems(&encoded), Vec::<&str>::new());
+        for (from, to, word) in [
+            ("viewBox='0 0 48 48'", "viewBox='0 0 24 24'", "viewBox"),
+            (" xmlns='http://www.w3.org/2000/svg'", "", "xmlns"),
+            ("%3Ccircle cx='24' cy='24' r='12' fill='%23fff'/%3E", "%3Ctext%3EA%3C/text%3E", "shapes only"),
+            (" rx='11'", "", "background"),
+        ] {
+            assert!(icon_problems(&ICON.replace(from, to)).iter().any(|why| why.contains(word)), "{to}");
+        }
+        assert_eq!(icon_problems("data:image/png;base64,AAAA").len(), 1);
+    }
+
     fn check(card: &str, main: &str, extra: &str) -> Vec<&'static str> {
         let manifest = serde_json::from_str(&format!(
-            r#"{{"id":"x1","name":"X","version":"1.0.0","apiVersion":1,"main":"main.js","card":"card.html","icon":"data:image/svg+xml,x","description":"Type x."{extra}}}"#
+            r#"{{"id":"x1","name":"X","version":"1.0.0","apiVersion":1,"main":"main.js","card":"card.html","icon":"{ICON}","description":"Type x."{extra}}}"#
         ))
         .unwrap();
         problems(&manifest, &BTreeMap::from([("card.html".into(), card.into()), ("main.js".into(), main.into())]))
@@ -153,7 +230,7 @@ mod tests {
     fn a_program_is_checked_too() {
         let check = |card: &str, code: &str, files: &str| {
             let manifest = serde_json::from_str(&format!(
-                r#"{{"id":"x1","name":"X","version":"1.0.0","apiVersion":1,"card":"card.html","icon":"data:image/svg+xml,x","description":"X.","run":["python","app.py"],"files":[{files}]}}"#
+                r#"{{"id":"x1","name":"X","version":"1.0.0","apiVersion":1,"card":"card.html","icon":"{ICON}","description":"X.","run":["python","app.py"],"files":[{files}],"sample":{{"show":1}}}}"#
             ))
             .unwrap();
             problems(&manifest, &BTreeMap::from([("card.html".into(), card.into()), ("app.py".into(), code.into())]))

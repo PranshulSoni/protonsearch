@@ -221,7 +221,7 @@
       // Bars start at 0, or their heights would mislead. A line may start at its lowest value.
       const low = Number(element.getAttribute("min") ?? Math.min(...values, bars ? 0 : Infinity));
       const y = (value) => 96 - ((value - low) / (high - low || 1)) * 90;
-      const x = (index) => (bars ? ((index + 0.5) * 100) / values.length : values.length > 1 ? (index * 100) / (values.length - 1) : 50);
+      const x = (index) => (bars ? ((index + 0.5) * 100) / values.length : values.length > 1 ? 1 + (index * 98) / (values.length - 1) : 50);
       const line = values.map((value, index) => `${x(index)},${y(value)}`).join(" ");
       const width = Math.min(12, 70 / values.length);
       element.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${bars

@@ -426,6 +426,8 @@ export interface AiApp {
   id: string;
   name: string;
   connected: boolean;
+  /** It has started Swoop's server since it was connected. */
+  used: boolean;
   /** What the user does once it is connected. */
   next: string;
 }

@@ -19,7 +19,9 @@ The island calendar's entries are kept in the app's own browser profile on your 
 (`%LOCALAPPDATA%\com.protonssearch.v2`).
 
 If you connect an AI app, Swoop adds its own entry to that app's settings file and changes nothing else in it.
-**Disconnect** in **Plugins > Connect your AI** takes it out again.
+**Disconnect** in **Plugins > New card** takes it out again. Swoop also keeps an empty file per app that has started it, to show you the connection works.
+
+When an AI makes a plugin, Swoop takes a picture of its card with made-up example data and gives it to that AI. Nothing of yours is in the picture.
 
 Uninstalling Swoop removes the app. To remove your data too, delete that folder.
 
@@ -32,6 +34,7 @@ Uninstalling Swoop removes the app. To remove your data too, delete that folder.
 | Weather card | When the card shows weather | The city you set (or its coordinates) | Open-Meteo |
 | Update check | When you check for updates, or once after each start if you turn on automatic checks | A request for the latest release | GitHub |
 | Plugin Store | When you open it or install a plugin | Requests for the catalog and the plugin | GitHub |
+| Publishing a plugin | Only when you press **Continue on GitHub** and send the form there | The plugin's code, logo, picture and the name you type; it becomes public. Your settings for it stay on your PC. | GitHub |
 | Plugins with the "network" permission | When you use them | Whatever that plugin sends; you approve the permission before installing | The plugin's own services |
 | OCR engines | Only when you choose to download one | A download request | Hugging Face or GitHub, and PyPI for the runtime they share |
 | Installing Pi or Tesseract | Only when you choose to install them | A package download request (Pi from the npm registry, Tesseract through winget) | npm or Microsoft winget sources |

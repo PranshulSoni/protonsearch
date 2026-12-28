@@ -21,7 +21,7 @@ import type {
 
 const params = new URLSearchParams(typeof location !== "undefined" ? location.search : "");
 let mockAiApps = [["claude", "Claude"], ["codex", "Codex"], ["cursor", "Cursor"], ["copilot", "VS Code (Copilot)"], ["antigravity", "Antigravity"], ["opencode", "OpenCode"]].map(
-  ([id, name]) => ({ id, name, connected: id === "cursor", next: `Restart ${name}, then ask for a card.` }),
+  ([id, name]) => ({ id, name, connected: id === "cursor", used: id === "cursor", next: `Restart ${name}, then ask for a card.` }),
 );
 const mockVersion = (version: string, notes = "") => ({
   version, beta: version.includes("-beta"), notes, permissions: ["network"], approval: version, newer: false, issue: null,
@@ -650,8 +650,13 @@ export const mockBridge = {
     return mockAiApps;
   },
   async aiConnect(id: string, on: boolean) {
-    mockAiApps = mockAiApps.map((app) => (app.id === id ? { ...app, connected: on } : app));
+    mockAiApps = mockAiApps.map((app) => (app.id === id ? { ...app, connected: on, used: false } : app));
     return mockAiApps;
+  },
+  async aiTest() {
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    // Later the app restarts and finds Swoop.
+    setTimeout(() => (mockAiApps = mockAiApps.map((app) => ({ ...app, used: app.connected }))), 4000);
   },
   async aiSetup() {
     return '{ "mcpServers": { "swoop": { "command": "Swoop.exe", "args": ["--mcp"] } } }';

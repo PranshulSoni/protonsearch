@@ -14,6 +14,7 @@ mod plugin_net;
 mod plugin_program;
 mod plugin_rules;
 mod plugin_store;
+mod shot;
 mod plugins;
 mod hover;
 use std::path::{Path, PathBuf};
@@ -2034,6 +2035,15 @@ fn plugin_source(state: tauri::State<'_, AppState>, id: String, file: String) ->
 /// strict policy: inline script and style only, no network, no other origins. The island
 /// shows it in an iframe sandboxed without same-origin, so it can't reach the app.
 fn plugin_card_response(app: &AppHandle, path: &str) -> tauri::http::Response<Vec<u8>> {
+    if path == "/-/shot" {
+        // A plugin being photographed: nothing it can reach, not even pictures from the web.
+        return tauri::http::Response::builder()
+            .header("Content-Type", "text/html; charset=utf-8")
+            .header("Cache-Control", "no-store")
+            .header("Content-Security-Policy", "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:; media-src data:")
+            .body(shot::page().into_bytes())
+            .unwrap();
+    }
     let mut parts = path.trim_start_matches('/').splitn(2, '/');
     let (id, file) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
     let page = if file.ends_with(".html") {
@@ -2097,7 +2107,7 @@ fn plugin_install(app: AppHandle, state: tauri::State<'_, AppState>, folder: Str
 }
 
 /// Saves a plugin an in-app agent wrote, after the user clicked its button.
-#[tauri::command]
+#[tauri::command(async)]
 fn plugin_create(
     app: AppHandle,
     state: tauri::State<'_, AppState>,
@@ -2110,7 +2120,9 @@ fn plugin_create(
         (None, Some(manifest), Some(files)) => (manifest, files),
         _ => return Err("The plugin arrived incomplete. Ask again to retry.".into()),
     };
-    let result = plugins::save_from_agent(&state.data_dir, &manifest, &files).map(|_| plugins::list(&state.data_dir));
+    let result = shot::save(&state.data_dir, manifest, &files, |manifest, files| shot::take(&app, manifest, files))
+        .map(|_| plugins::list(&state.data_dir))
+        .map_err(|refused| refused.text);
     plugins_changed(&app, result)
 }
 
@@ -2167,15 +2179,21 @@ fn card_edit(
 
 /// The AI apps on this PC, and which can already use Swoop (see connect.rs).
 #[tauri::command]
-fn ai_apps() -> Result<Vec<connect::AiApp>, String> {
-    Ok(connect::list(&connect::Places::of_user()?, &own_path()?))
+fn ai_apps(state: tauri::State<'_, AppState>) -> Result<Vec<connect::AiApp>, String> {
+    Ok(connect::list(&connect::Places::of_user()?, &state.data_dir, &own_path()?))
 }
 
 /// Adds Swoop's MCP server to an AI app's settings, or takes it out.
 #[tauri::command]
-fn ai_connect(id: String, on: bool) -> Result<Vec<connect::AiApp>, String> {
-    connect::set(&connect::Places::of_user()?, &id, &own_path()?, on)?;
-    ai_apps()
+fn ai_connect(state: tauri::State<'_, AppState>, id: String, on: bool) -> Result<Vec<connect::AiApp>, String> {
+    connect::set(&connect::Places::of_user()?, &state.data_dir, &id, &own_path()?, on)?;
+    ai_apps(state)
+}
+
+/// Whether the setup an AI app was given really works.
+#[tauri::command(async)]
+fn ai_test() -> Result<(), String> {
+    connect::test(&own_path()?)
 }
 
 /// The setup to paste into any other AI app.
@@ -2845,7 +2863,11 @@ async fn opensky_snapshot(
 
 fn main() {
     if std::env::args().any(|arg| arg == "--mcp") {
-        mcp::serve(&ps_core::paths::v2_data_dir(), std::io::stdin().lock(), std::io::stdout().lock());
+        let data_dir = ps_core::paths::v2_data_dir();
+        if let Some(id) = std::env::args().skip_while(|arg| arg != "--mcp").nth(1) {
+            connect::seen(&data_dir, &id);
+        }
+        mcp::serve(&data_dir, std::io::stdin().lock(), std::io::stdout().lock());
         return;
     }
     tauri::Builder::default()
@@ -3006,6 +3028,7 @@ dispatch_window_action(app, show_primary_launcher);
                 loop {
                     std::thread::sleep(std::time::Duration::from_secs(2));
                     programs.sweep(plugin_app.get_webview_window("island").is_some_and(|win| win.is_visible().unwrap_or(false)));
+                    shot::answer(&data_dir, |manifest, files| shot::take(&plugin_app, manifest, files));
                     let now = plugins::folder_stamp(&data_dir);
                     if now != seen {
                         seen = now;
@@ -3092,6 +3115,7 @@ dispatch_window_action(app, show_primary_launcher);
             plugin_log_error,
             ai_apps,
             ai_connect,
+            ai_test,
             ai_setup,
             card_edits,
             card_edit,

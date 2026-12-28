@@ -1,0 +1,69 @@
+<!doctype html>
+<meta charset="utf-8" />
+<title>…</title>
+<style>
+  /* The picture of a plugin's card: the island hanging from the top edge (see src/shot.rs). */
+  :root { color-scheme: dark; }
+  body { width: 680px; height: 420px; margin: 0; overflow: hidden; font: 14px/1.4 "Inter Variable", "Segoe UI Variable Text", "Segoe UI", sans-serif; }
+  #island { position: relative; width: 500px; margin: 0 auto; border-radius: 0 0 32px 32px; background: #000; color: #f5f5f7; transform-origin: top; box-shadow: 0 18px 40px rgb(0 0 0 / 0.35); }
+  #island::before, #island::after { content: ""; position: absolute; top: 0; width: 18px; height: 18px; }
+  #island::before { right: 100%; background: radial-gradient(circle at 0 100%, transparent 17.5px, #000 18px); }
+  #island::after { left: 100%; background: radial-gradient(circle at 100% 100%, transparent 17.5px, #000 18px); }
+  header { display: flex; align-items: center; gap: 12px; padding: 16px 16px 12px; font-size: 16px; font-weight: 600; letter-spacing: -0.015em; }
+  header img { width: 36px; height: 36px; border-radius: 9px; }
+  iframe { display: block; width: calc(100% - 32px); height: 120px; margin: 0 16px; border: 0; background: transparent; }
+  #island > div { height: 20px; }
+</style>
+<div id="island"><header><img alt="" /><span></span></header><div></div></div>
+<script>
+  const data = /*DATA*/ null;
+  const problems = new Set(data.problems);
+  const light = { theme: "light", vars: { "--fg": "#1c1c1e", "--fg-2": "#48484d", "--fg-3": "#5c5c62", "--raised": "#ffffff", "--hover": "#ececf0", "--line": "#d6d6db", "--swoop-accent": "#0a5fd0" }, css: "", on: "#f3f5f7" };
+  // Emptied values go back to the kit's own.
+  const dark = { theme: "dark", vars: Object.fromEntries(Object.keys(light.vars).map((name) => [name, ""])), css: "", on: "#000000" };
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  const island = document.getElementById("island");
+  island.querySelector("img").src = data.icon;
+  island.querySelector("span").textContent = data.name;
+
+  const frame = document.createElement("iframe");
+  frame.setAttribute("sandbox", "allow-scripts");
+  frame.name = JSON.stringify({ ...dark, config: data.config });
+  frame.srcdoc = data.card;
+  const sample = data.sample ?? {};
+  const { calls = {}, storage = {} } = sample;
+  let checked;
+  addEventListener("message", ({ source, data: message }) => {
+    if (source !== frame.contentWindow || !message || typeof message !== "object") return;
+    const { swoop, op, args = {} } = message;
+    const answer = (value) => source.postMessage({ swoop, value }, "*");
+    if (op === "height") frame.style.height = `${Math.min(350, Math.ceil(args.px))}px`;
+    else if (op === "error") problems.add(`The card has an error: ${String(args.message).slice(0, 200)}`);
+    else if (op === "check") checked?.(args.found);
+    else if (op === "call") {
+      if (Object.hasOwn(calls, args.name)) answer(calls[args.name]);
+      else problems.add(`The card called swoop.call("${args.name}"). Add an example answer to the manifest: "sample": {"calls": {"${args.name}": ...}}.`);
+    } else if (op === "storage.get") answer(Object.hasOwn(storage, args.key) ? storage[args.key] : undefined);
+    else answer(undefined);
+  });
+  const check = async (look) => {
+    frame.contentWindow.postMessage({ look }, "*");
+    await wait(250);
+    const found = new Promise((done) => (checked = done));
+    frame.contentWindow.postMessage({ check: look.on }, "*");
+    for (const problem of await Promise.race([found, wait(1500).then(() => ["The card stopped answering. Look for a loop that never ends."])])) problems.add(problem);
+  };
+  frame.onload = async () => {
+    frame.onload = null;
+    if ("show" in sample) frame.contentWindow.postMessage({ show: sample.show }, "*");
+    // Time for the answers to arrive and small animations to end.
+    await wait(900);
+    await check(light);
+    await check(dark);
+    // A small card is shown larger, a tall one smaller.
+    island.style.transform = `scale(${Math.min(1.12, 352 / island.offsetHeight)})`;
+    await wait(150);
+    document.title = "done:" + JSON.stringify([...problems].slice(0, 8));
+  };
+  island.lastElementChild.before(frame);
+</script>

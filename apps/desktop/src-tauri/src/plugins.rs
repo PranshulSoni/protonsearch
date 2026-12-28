@@ -157,6 +157,10 @@ pub struct Manifest {
     /// Parts of the card the user may hide: its data-part names to what they are called.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub parts: BTreeMap<String, String>,
+    /// Example data for the plugin's picture (see shot.rs): {show, calls, storage, config}, or
+    /// {query, results} for a plugin without a card.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sample: Option<serde_json::Value>,
     /// Other plugin id to minimum version, e.g. {"unit-converter": "1.0.0"}.
     #[serde(default)]
     pub dependencies: BTreeMap<String, String>,
@@ -521,6 +525,7 @@ pub fn list(data_dir: &Path) -> Vec<PluginInfo> {
                             photo: None,
                             config: Vec::new(),
                             parts: BTreeMap::new(),
+                            sample: None,
                             dependencies: BTreeMap::new(),
                         },
                         false,
@@ -612,15 +617,22 @@ pub fn package(data_dir: &Path, id: &str) -> Result<(Manifest, BTreeMap<String, 
     Ok((plugin.manifest, files))
 }
 
-/// Creates or updates a plugin written by an AI agent. The user switches it on: an agent's
+/// The rules an agent's plugin breaks, all at once.
+pub fn check_from_agent(manifest: &Manifest, files: &BTreeMap<String, String>) -> Result<(), String> {
+    let mut broken: Vec<String> = problems(manifest);
+    broken.extend(manifest.config.iter().filter_map(ConfigField::problem));
+    broken.extend(crate::plugin_rules::problems(manifest, files).into_iter().map(String::from));
+    if broken.is_empty() {
+        return Ok(());
+    }
+    Err(format!("The plugin breaks these rules. Fix them all and send it again:\n- {}", broken.join("\n- ")))
+}
+
+/// Creates or updates a plugin written by an AI agent (shot.rs adds its picture). The user switches it on: an agent's
 /// input can carry injected instructions. Only an update to an agent's own plugin that asks
 /// for no new permission stays on.
 pub fn save_from_agent(data_dir: &Path, manifest: &Manifest, files: &BTreeMap<String, String>) -> Result<PluginInfo, String> {
-    let mut broken: Vec<String> = manifest.config.iter().filter_map(ConfigField::problem).collect();
-    broken.extend(crate::plugin_rules::problems(manifest, files).into_iter().map(String::from));
-    if !broken.is_empty() {
-        return Err(format!("The plugin breaks these rules. Fix them all and send it again:\n- {}", broken.join("\n- ")));
-    }
+    check_from_agent(manifest, files)?;
     let id = manifest.id.as_str();
     let find = |list: Vec<PluginInfo>| list.into_iter().find(|p| p.manifest.id == id);
     let old = find(list(data_dir));
@@ -958,13 +970,14 @@ pub fn uninstall(data_dir: &Path, id: &str) -> Result<Vec<PluginInfo>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plugin_rules::ICON;
 
     #[test]
     fn an_agents_plugin_waits_for_the_user_and_again_when_it_wants_more() {
         let data = temp("agent");
         let make = |id: &str, permissions: &str| -> Manifest {
             serde_json::from_str(&format!(
-                r#"{{"id":"{id}","name":"X","version":"1.0.0","apiVersion":1,"main":"main.js","description":"Type x.","icon":"data:image/svg+xml,x","permissions":[{permissions}]}}"#
+                r#"{{"id":"{id}","name":"X","version":"1.0.0","apiVersion":1,"main":"main.js","description":"Type x.","icon":"{ICON}","sample":{{"query":"x","results":[{{"title":"X"}}]}},"permissions":[{permissions}]}}"#
             ))
             .unwrap()
         };
@@ -996,7 +1009,7 @@ mod tests {
         let data = temp("program");
         let make = |run: &str, files: &str| -> Manifest {
             serde_json::from_str(&format!(
-                r#"{{"id":"cpu","name":"X","version":"1.0.0","apiVersion":1,"card":"card.html","description":"X.","icon":"data:image/svg+xml,x","run":{run},"files":{files}}}"#
+                r#"{{"id":"cpu","name":"X","version":"1.0.0","apiVersion":1,"card":"card.html","description":"X.","icon":"{ICON}","sample":{{"show":1}},"run":{run},"files":{files}}}"#
             ))
             .unwrap()
         };

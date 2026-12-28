@@ -628,7 +628,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         let data = std::env::temp_dir().join(format!("swoop-guide-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&data);
         let manifest = serde_json::from_value(json!({
-            "id": "guide", "name": "Guide", "version": "1.0.0", "apiVersion": 1, "card": "card.html", "icon": "data:image/svg+xml,x",
+            "id": "guide", "name": "Guide", "version": "1.0.0", "apiVersion": 1, "card": "card.html", "icon": crate::plugin_rules::ICON, "sample": {"show": {}},
             "description": "From the guide.", "run": ["powershell", "app.ps1"], "files": ["app.ps1"],
         }))
         .unwrap();

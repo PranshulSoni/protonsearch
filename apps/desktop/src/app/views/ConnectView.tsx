@@ -6,6 +6,7 @@ import { api } from "../../bridge/api";
 import type { AiApp } from "../../bridge/types";
 import { runPaiAction } from "../paiActions";
 import { Icon, RouteHeading, StateNotice } from "../ui";
+import { Progress } from "./Progress";
 import swoopLogo from "../../assets/plugins/swoop.svg";
 import "./settings.css";
 
@@ -14,8 +15,8 @@ const LOGOS = import.meta.glob<string>("../../assets/ai/*.svg", { query: "?url",
 export default function ConnectView({ onBack }: { onBack: () => void }) {
   const [apps, setApps] = useState<AiApp[] | null>(null);
   const [agentReady, setAgentReady] = useState<boolean | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  /** Apps connected just now: they need one more step, so it is shown under their name. */
+  const [busy, setBusy] = useState<{ id: string; step: "Adding Swoop" | "Testing it" | "Removing Swoop"; percent: number } | null>(null);
+  /** Apps connected just now, until they have found Swoop: what is left to do is under their name. */
   const [fresh, setFresh] = useState<string[]>([]);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,11 +29,23 @@ export default function ConnectView({ onBack }: { onBack: () => void }) {
     api.agentStatus().then((status) => setAgentReady(status.state !== "not_configured"), () => setAgentReady(false));
   }, []);
 
+  const waiting = (apps ?? []).some((app) => app.connected && !app.used && fresh.includes(app.id));
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => void api.aiApps().then(setApps, () => undefined), 2000);
+    return () => clearInterval(timer);
+  }, [waiting]);
+
   const set = async (id: string, on: boolean) => {
     setError(null);
-    setBusy(id);
+    setBusy({ id, step: on ? "Adding Swoop" : "Removing Swoop", percent: 30 });
     try {
-      setApps(await api.aiConnect(id, on));
+      const next = await api.aiConnect(id, on);
+      if (on) {
+        setBusy({ id, step: "Testing it", percent: 75 });
+        await api.aiTest().finally(() => setApps(next));
+      }
+      setApps(next);
       setFresh((now) => (on ? [...now, id] : now.filter((other) => other !== id)));
     } catch (reason) {
       setError(String(reason));
@@ -91,9 +104,13 @@ export default function ConnectView({ onBack }: { onBack: () => void }) {
             </span>
             <span className="connect-copy" aria-live="polite">
               {app.name}
-              {app.connected && fresh.includes(app.id) ? <small>{app.next}</small> : null}
+              {busy?.id !== app.id && app.connected && fresh.includes(app.id) ? (
+                <small>{app.used ? `${app.name} found Swoop. Ask it for a card.` : app.next}</small>
+              ) : null}
             </span>
-            {app.connected ? (
+            {busy?.id === app.id ? (
+              <Progress label={busy.step} percent={busy.percent} />
+            ) : app.connected ? (
               <>
                 <span className="connect-on">
                   <Icon name="check" size={14} /> Connected
@@ -104,7 +121,7 @@ export default function ConnectView({ onBack }: { onBack: () => void }) {
               </>
             ) : (
               <button type="button" className="btn" aria-label={`Connect ${app.name}`} disabled={busy !== null} onClick={() => void set(app.id, true)}>
-                {busy === app.id ? "Connecting…" : "Connect"}
+                Connect
               </button>
             )}
           </li>

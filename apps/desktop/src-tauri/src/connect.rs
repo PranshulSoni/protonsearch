@@ -1,7 +1,10 @@
 //! One-click setup of Swoop's MCP server (mcp.rs) in the AI apps on this PC: each app keeps
 //! its servers in a settings file, and Swoop adds or removes only its own entry there.
 
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::Duration;
 
 use serde::Serialize;
 use serde_json::{json, Map, Value};
@@ -38,6 +41,8 @@ pub struct AiApp {
     id: &'static str,
     name: &'static str,
     connected: bool,
+    /// It has started Swoop's server since it was connected.
+    used: bool,
     next: &'static str,
 }
 
@@ -90,7 +95,7 @@ impl Places {
     }
 }
 
-pub fn list(places: &Places, exe: &str) -> Vec<AiApp> {
+pub fn list(places: &Places, data_dir: &Path, exe: &str) -> Vec<AiApp> {
     places
         .apps()
         .into_iter()
@@ -99,27 +104,74 @@ pub fn list(places: &Places, exe: &str) -> Vec<AiApp> {
             id: app.id,
             name: app.name,
             next: app.next,
-            connected: app.files.iter().all(|file| read(file).is_ok_and(|text| edit(app.format, &text, Some(exe)).is_ok_and(|new| new.is_none()))),
+            used: seen_file(data_dir, app.id).exists(),
+            connected: app.files.iter().all(|file| read(file).is_ok_and(|text| edit(&app, &text, Some(exe)).is_ok_and(|new| new.is_none()))),
         })
         .collect()
 }
 
 /// Adds Swoop to an app, or takes it out.
-pub fn set(places: &Places, id: &str, exe: &str, on: bool) -> Result<(), String> {
+pub fn set(places: &Places, data_dir: &Path, id: &str, exe: &str, on: bool) -> Result<(), String> {
     let app = places.apps().into_iter().find(|app| app.id == id && !app.files.is_empty()).ok_or("That app isn't on this PC.")?;
     for file in &app.files {
         let unreadable = |reason: String| format!("Swoop left {}'s settings alone: {reason} Use \"Copy setup\" instead.", app.name);
         let text = read(file).map_err(unreadable)?;
-        if let Some(new) = edit(app.format, &text, on.then_some(exe)).map_err(unreadable)? {
+        if let Some(new) = edit(&app, &text, on.then_some(exe)).map_err(unreadable)? {
             write(file, &new).map_err(|error| format!("Couldn't save {}'s settings: {error}", app.name))?;
         }
     }
+    let _ = std::fs::remove_file(seen_file(data_dir, app.id));
     Ok(())
+}
+
+fn seen_file(data_dir: &Path, id: &str) -> PathBuf {
+    data_dir.join("ai-seen").join(id)
+}
+
+/// Called by the server itself (`--mcp <app>`): that app has found Swoop.
+pub fn seen(data_dir: &Path, id: &str) {
+    if id.bytes().all(|b| b.is_ascii_lowercase() || b == b'-') {
+        let file = seen_file(data_dir, id);
+        let _ = file.parent().map(std::fs::create_dir_all);
+        let _ = std::fs::write(file, "");
+    }
+}
+
+/// Starts Swoop's server the way an AI app does, and asks it for its tools.
+pub fn test(exe: &str) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let failed = |reason: String| format!("It's added, but Swoop didn't answer a test: {reason}");
+    let mut server = Command::new(exe)
+        .arg("--mcp")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+        .spawn()
+        .map_err(|error| failed(error.to_string()))?;
+    let (mut input, output) = (server.stdin.take(), server.stdout.take());
+    let (send, answers) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        for line in output.into_iter().flat_map(|output| BufReader::new(output).lines()).map_while(Result::ok) {
+            let _ = send.send(line);
+        }
+    });
+    let mut ask = |message: Value| -> Result<Value, String> {
+        writeln!(input.as_mut().ok_or("it closed.")?, "{message}").map_err(|error| error.to_string())?;
+        let answer = answers.recv_timeout(Duration::from_secs(10)).map_err(|_| "it took too long.")?;
+        serde_json::from_str(&answer).map_err(|error| error.to_string())
+    };
+    let result = ask(json!({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "swoop-test", "version": "1"}}}))
+        .and_then(|_| ask(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})))
+        .and_then(|answer| answer["result"]["tools"].as_array().filter(|tools| !tools.is_empty()).map(|_| ()).ok_or("it has no tools.".into()));
+    let _ = server.kill();
+    let _ = server.wait();
+    result.map_err(failed)
 }
 
 /// The setup any other MCP app accepts.
 pub fn snippet(exe: &str) -> String {
-    pretty(&json!({"mcpServers": {NAME: entry(Format::Servers, exe)}}))
+    pretty(&json!({"mcpServers": {NAME: entry(Format::Servers, exe, None)}}))
 }
 
 fn read(file: &Path) -> Result<String, String> {
@@ -148,16 +200,20 @@ fn pretty(value: &Value) -> String {
     serde_json::to_string_pretty(value).unwrap_or_default()
 }
 
-fn entry(format: Format, exe: &str) -> Value {
+/// `id` tells the server which app started it; entries from before that are still fine.
+fn entry(format: Format, exe: &str, id: Option<&str>) -> Value {
+    let command: Vec<&str> = [exe, "--mcp"].into_iter().chain(id).collect();
+    let args = &command[1..];
     match format {
-        Format::OpenCode => json!({"type": "local", "command": [exe, "--mcp"]}),
-        Format::Copilot => json!({"type": "stdio", "command": exe, "args": ["--mcp"], "tools": ["*"]}),
-        _ => json!({"command": exe, "args": ["--mcp"]}),
+        Format::OpenCode => json!({"type": "local", "command": command}),
+        Format::Copilot => json!({"type": "stdio", "command": exe, "args": args, "tools": ["*"]}),
+        _ => json!({"command": exe, "args": args}),
     }
 }
 
 /// The settings with Swoop's entry pointing at `exe`, or without it; None when nothing changes.
-fn edit(format: Format, text: &str, exe: Option<&str>) -> Result<Option<String>, String> {
+fn edit(app: &App, text: &str, exe: Option<&str>) -> Result<Option<String>, String> {
+    let format = app.format;
     if format == Format::Codex {
         return edit_toml(text, exe);
     }
@@ -182,10 +238,10 @@ fn edit(format: Format, text: &str, exe: Option<&str>) -> Result<Option<String>,
     }
     match exe {
         Some(exe) => {
-            let wanted = entry(format, exe);
+            let wanted = entry(format, exe, Some(app.id));
             let command = |entry: &Value| (entry["command"].clone(), entry["args"].clone());
             // Fields the app or the user added to the entry are fine.
-            if servers.get(NAME).is_some_and(|old| command(old) == command(&wanted) && old["enabled"] != false && old["disabled"] != true) {
+            if servers.get(NAME).is_some_and(|old| [&wanted, &entry(format, exe, None)].iter().any(|fine| command(old) == command(fine)) && old["enabled"] != false && old["disabled"] != true) {
                 return Ok(None);
             }
             servers.insert(NAME.into(), wanted);
@@ -220,11 +276,11 @@ fn edit_toml(text: &str, exe: Option<&str>) -> Result<Option<String>, String> {
     // A JSON string is also a valid TOML string.
     let command = format!("command = {}", json!(exe));
     let has = |wanted: &str| old.lines().any(|line| line.trim() == wanted);
-    if has(&command) && has("args = [\"--mcp\"]") && !has("enabled = false") {
+    if has(&command) && (has("args = [\"--mcp\"]") || has("args = [\"--mcp\", \"codex\"]")) && !has("enabled = false") {
         return Ok(None);
     }
     let gap = if kept.is_empty() || kept.ends_with("\n\n") { "" } else if kept.ends_with('\n') { "\n" } else { "\n\n" };
-    Ok(Some(format!("{kept}{gap}[mcp_servers.{NAME}]\n{command}\nargs = [\"--mcp\"]\n")))
+    Ok(Some(format!("{kept}{gap}[mcp_servers.{NAME}]\n{command}\nargs = [\"--mcp\", \"codex\"]\n")))
 }
 
 #[cfg(test)]
@@ -233,12 +289,17 @@ mod tests {
 
     const EXE: &str = r"C:\Program Files\Swoop\Swoop.exe";
 
+    fn edit(format: Format, text: &str, exe: Option<&str>) -> Result<Option<String>, String> {
+        super::edit(&App { id: "x", name: "X", format, next: "", files: vec![] }, text, exe)
+    }
+
     #[test]
     fn json_settings_keep_everything_else() {
         let old = r#"{"zoom": 1.5, "mcpServers": {"notion": {"url": "https://x.y"}}, "a": [1, null]}"#;
         let new = edit(Format::Servers, old, Some(EXE)).unwrap().unwrap();
         let value: Value = serde_json::from_str(&new).unwrap();
-        assert_eq!(value["mcpServers"]["swoop"], json!({"command": EXE, "args": ["--mcp"]}));
+        assert_eq!(value["mcpServers"]["swoop"], json!({"command": EXE, "args": ["--mcp", "x"]}));
+        assert_eq!(edit(Format::Servers, &new.replace(",\n        \"x\"", ""), Some(EXE)).unwrap(), None, "connected by an older Swoop");
         assert!(new.find("zoom").unwrap() < new.find("mcpServers").unwrap() && new.find("notion").unwrap() < new.find("swoop").unwrap(), "same order");
         assert_eq!(edit(Format::Servers, &new, Some(EXE)).unwrap(), None, "already connected");
         assert!(edit(Format::Servers, &new, Some("D:\\Swoop.exe")).unwrap().is_some(), "Swoop moved");
@@ -254,7 +315,7 @@ mod tests {
     #[test]
     fn opencode_follows_the_files_own_version() {
         let first = edit(Format::OpenCode, r#"{"mcp": {"x": {"type": "local", "command": ["x"]}}}"#, Some(EXE)).unwrap().unwrap();
-        assert_eq!(serde_json::from_str::<Value>(&first).unwrap()["mcp"]["swoop"]["command"], json!([EXE, "--mcp"]));
+        assert_eq!(serde_json::from_str::<Value>(&first).unwrap()["mcp"]["swoop"]["command"], json!([EXE, "--mcp", "x"]));
         let second = edit(Format::OpenCode, "{}", Some(EXE)).unwrap().unwrap();
         assert_eq!(serde_json::from_str::<Value>(&second).unwrap()["mcp"]["servers"]["swoop"]["type"], "local");
         assert_eq!(edit(Format::OpenCode, &second, Some(EXE)).unwrap(), None);
@@ -264,7 +325,7 @@ mod tests {
     fn codex_settings_keep_comments_and_order() {
         let old = "# mine\nmodel = \"x\"\n\n[mcp_servers.a]\ncommand = \"a\"\n\n[profiles.b]\nz = 1\n";
         let new = edit(Format::Codex, old, Some(EXE)).unwrap().unwrap();
-        assert_eq!(new, format!("{old}\n[mcp_servers.swoop]\ncommand = \"C:\\\\Program Files\\\\Swoop\\\\Swoop.exe\"\nargs = [\"--mcp\"]\n"));
+        assert_eq!(new, format!("{old}\n[mcp_servers.swoop]\ncommand = \"C:\\\\Program Files\\\\Swoop\\\\Swoop.exe\"\nargs = [\"--mcp\", \"codex\"]\n"));
         assert_eq!(edit(Format::Codex, &new, Some(EXE)).unwrap(), None);
         assert_eq!(edit(Format::Codex, &new, None).unwrap().unwrap().trim_end(), old.trim_end());
         let moved = new.replace("[profiles.b]", "[mcp_servers.swoop.env]\nA = \"1\"\n\n[profiles.b]");
@@ -277,20 +338,25 @@ mod tests {
         let root = std::env::temp_dir().join(format!("swoop-connect-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let places = Places { home: root.join("home"), roaming: root.join("roaming"), local: root.join("local") };
-        assert!(list(&places, EXE).is_empty());
+        assert!(list(&places, &root, EXE).is_empty());
         for dir in ["home/.cursor", "home/.codex", "roaming/Code", "local/Packages/AnthropicPBC.Claude_x/LocalCache/Roaming/Claude"] {
             std::fs::create_dir_all(root.join(dir)).unwrap();
         }
-        let state = || list(&places, EXE).iter().map(|app| (app.id, app.connected)).collect::<Vec<_>>();
+        let state = || list(&places, &root, EXE).iter().map(|app| (app.id, app.connected)).collect::<Vec<_>>();
         assert_eq!(state(), [("claude", false), ("codex", false), ("cursor", false), ("copilot", false)]);
         for id in ["claude", "codex", "cursor", "copilot"] {
-            set(&places, id, EXE, true).unwrap();
+            set(&places, &root, id, EXE, true).unwrap();
         }
         assert!(state().iter().all(|(_, connected)| *connected));
+        let used = || list(&places, &root, EXE).iter().filter(|app| app.used).map(|app| app.id).collect::<Vec<_>>();
+        seen(&root, "cursor");
+        seen(&root, "../out");
+        assert_eq!(used(), ["cursor"]);
         assert!(root.join("home/.copilot/mcp-config.json").exists());
-        set(&places, "cursor", EXE, false).unwrap();
+        set(&places, &root, "cursor", EXE, false).unwrap();
         assert_eq!(state()[2], ("cursor", false));
-        assert!(set(&places, "windsurf", EXE, true).is_err());
+        assert!(used().is_empty() && !root.join("out").exists());
+        assert!(set(&places, &root, "windsurf", EXE, true).is_err());
         std::fs::remove_dir_all(root).unwrap();
     }
 }

@@ -45,9 +45,34 @@ A plugin can't send notifications or work while Swoop is closed. If the request 
 - `config`: the plugin's settings, shown on its page in Swoop. See "Settings". Ask for API keys here; never put one in the code.
 - `parts`: parts of the card people may hide, as data-part name to label: `{"chart": "Chart"}` for `<div data-part="chart">`. Name every part that isn't essential.
 - `icon`: the logo. See "Logo". Always include one.
-- `photo`: the picture at the top of the plugin's card, 16:9 (340x190), as a `data:image/...` URI. An SVG that shows the plugin in use works well. Leave it out and Swoop draws the island card's shape with your logo and name. The whole manifest must stay under 512 KiB.
+- `sample`: example data for the plugin's picture. Always include it. See "The picture". Leave `photo` out: Swoop takes it. The whole manifest must stay under 512 KiB.
 - `description`: one short line (up to 80 characters) that says what to do, such as "Type flip to toss a coin."
 - `dependencies` (optional): other plugin id to minimum version.
+
+## The picture
+
+When you call `create_plugin`, Swoop draws the plugin with the example data in `sample`, checks it against the UI rules in dark and light, takes a picture and gives it back to you. That picture is the plugin's photo in Swoop and in the Store. If a rule is broken, nothing is saved: fix every reason and send it again.
+
+**Look at the picture**, even when the plugin was saved. Does it look like something Apple would ship? Is it clear in one second what it shows? If text is cut off, a space is empty or things don't line up, improve it and send it again.
+
+For a card:
+
+```json
+"sample": {
+  "calls": { "forecast": { "now": 24, "sky": "Partly cloudy" } },
+  "storage": { "city": "Lisbon" },
+  "config": { "units": "Metric" },
+  "show": { "city": "Lisbon" }
+}
+```
+
+- `calls`: for each `swoop.call(name)` the card makes as it opens, what it answers.
+- `storage`, `config` and `show`: what `swoop.storage.get`, `swoop.config` and `swoop.onShow` give the card.
+- Only what the card uses is needed. main.js and `run` don't run for the picture, and the card has no internet there.
+
+For a plugin that only adds to Search: `"sample": { "query": "flip", "results": [{ "title": "Heads", "subtitle": "Enter copies" }] }`.
+
+Make up realistic data that shows the plugin at its best. Never use the user's own data, names or files: the picture may be published.
 
 ## Settings
 
