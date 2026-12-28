@@ -485,6 +485,7 @@ x86_64-pc-windows-msvc and the non-development packages in apps/desktop/package-
 | @floating-ui/react-dom | 2.1.9 | MIT |
 | @floating-ui/utils | 0.2.12 | MIT |
 | @fontsource-variable/inter | 5.3.0 | OFL-1.1 |
+| @fontsource-variable/mona-sans | 6.0.1 | OFL-1.1 |
 | @radix-ui/number | 1.1.3 | MIT |
 | @radix-ui/primitive | 1.2.0 | MIT |
 | @radix-ui/react-accessible-icon | 1.2.0 | MIT |

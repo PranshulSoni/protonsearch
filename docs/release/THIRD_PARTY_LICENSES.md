@@ -63,16 +63,18 @@ fields (npm 11.19.0).
 | ISC | 2 |
 | BSD-3-Clause | 2 |
 | BlueOak-1.0.0 | 1 (lru-cache) |
-| OFL-1.1 | 1 (@fontsource-variable/inter) |
+| OFL-1.1 | 2 (@fontsource-variable/inter, @fontsource-variable/mona-sans) |
 
 Runtime dependencies bundled into the app: react 19.3.1 MIT, react-dom 19.3.1 MIT,
-@tauri-apps/api 2.12.4 Apache-2.0 OR MIT, and the Inter font (OFL-1.1). Dev-only tooling
+@tauri-apps/api 2.12.4 Apache-2.0 OR MIT, and the Inter and Mona Sans fonts (OFL-1.1). Dev-only tooling
 (vite, vitest, typescript, Tauri CLI, transitive lightningcss) is not shipped as app code but
 is used to build the bundle; confirm what the Tauri bundler embeds at G7.
 
-## 3. Fonts — Inter (OFL-1.1)
+## 3. Fonts — Inter and Mona Sans (OFL-1.1)
 
 - Package: @fontsource-variable/inter 5.3.0 (npm), license field OFL-1.1.
+- Package: @fontsource-variable/mona-sans 6.0.1 (npm), OFL-1.1, "Copyright 2022 The Mona Sans Project
+  Authors (https://github.com/github/mona-sans), with Reserved Font Name "Mona"".
 - Licence text: apps/desktop/node_modules/@fontsource-variable/inter/LICENSE
   ("Copyright 2016 The Inter Project Authors (https://github.com/rsms/inter) ... SIL OPEN FONT
   LICENSE Version 1.1"). Distributed .woff2 files are emitted into apps/desktop/dist/assets/.
