@@ -375,11 +375,10 @@
 .page-head h1 {
   margin: 0;
   color: var(--ps-ink);
-  font-size: var(--ps-text-display);
-  font-weight: 720;
-  font-stretch: 116%;
-  letter-spacing: -0.035em;
-  line-height: var(--ps-leading-display);
+  font-size: 30px;
+  font-weight: 650;
+  letter-spacing: -0.025em;
+  line-height: 1.2;
   overflow-wrap: break-word;
 }
 

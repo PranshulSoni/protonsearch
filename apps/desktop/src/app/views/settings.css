@@ -89,10 +89,13 @@
   margin-left: auto;
 }
 
+.prefs-row-control > form .input {
+  flex: 1;
+}
+
 .prefs-row-control > form {
   min-width: 0;
   max-width: 100%;
-  flex-wrap: wrap;
 }
 
 .prefs-row-value {
@@ -167,8 +170,8 @@
 /* One plugin: its island card on its own backdrop, name and switch below. */
 .plugin-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(240px, 19vw, 420px)), 1fr));
-  gap: clamp(20px, 2vw, 34px) clamp(14px, 1.4vw, 26px);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(280px, 24vw, 460px)), 1fr));
+  gap: clamp(28px, 2.6vw, 44px) clamp(18px, 1.8vw, 32px);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -194,11 +197,11 @@
   box-shadow: 0 24px 48px rgba(0, 0, 0, 0.3);
 }
 
-/* Off, or inside Search: one line, no picture. */
+/* Off, or in Search: one line, no picture. */
 .plugin-rows {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
-  gap: 10px;
+  gap: 8px clamp(18px, 1.8vw, 32px);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -206,9 +209,7 @@
 
 .plugin-card--row {
   justify-content: center;
-  padding: 12px 14px;
-  border-radius: 18px;
-  background: var(--ps-surface);
+  min-height: 48px;
 }
 
 .plugin-card--row .plugin-open::after {
@@ -223,13 +224,14 @@
   margin-bottom: 12px;
   overflow: hidden;
   border-radius: clamp(16px, 1.3vw, 24px);
-  background: radial-gradient(130% 110% at 50% -10%, color-mix(in oklch, var(--tint) 45%, #fff), var(--tint) 78%);
+  /* A hint of the plugin's colour, so a page of them stays calm. */
+  background: color-mix(in oklab, var(--tint) 16%, var(--ps-surface));
 }
 
 /* The real card, hanging from the top edge as it does on screen; a tall one runs off the bottom. */
 .plugin-photo-card {
   display: block;
-  width: 86%;
+  width: 92%;
   height: auto;
   margin: 0 auto;
   filter: drop-shadow(0 14px 18px rgba(0, 0, 0, 0.28));
@@ -281,15 +283,9 @@
   transform: scale(1.035);
 }
 
-/* Off: the picture on its page loses its colour. */
-.is-off .plugin-photo {
-  filter: grayscale(1);
-  opacity: 0.55;
-}
-
 .plugin-card-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 11px;
 }
 
@@ -319,9 +315,9 @@
 
 .plugin-logo {
   flex: none;
-  width: 36px;
-  height: 36px;
-  border-radius: 9px;
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
   /* White logos keep an edge on white. */
   outline: 1px solid rgba(0, 0, 0, 0.1);
   outline-offset: -1px;
@@ -339,41 +335,6 @@
   white-space: nowrap;
 }
 
-.plugin-store-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-bottom: var(--space-5);
-}
-
-.plugin-store-toolbar select {
-  flex: 0 1 12rem;
-}
-
-.plugin-store-toolbar .input {
-  padding-block: 0;
-}
-
-.plugin-store-search {
-  position: relative;
-  flex: 1 1 240px;
-  max-width: 480px;
-  min-width: 0;
-}
-
-.plugin-store-search > svg {
-  position: absolute;
-  inset-inline-start: var(--space-3);
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--ps-ink-3);
-  pointer-events: none;
-}
-
-.plugin-store-search > .input {
-  padding-inline-start: calc(var(--space-3) + 16px + var(--space-2));
-}
-
 .plugin-store-status {
   margin: var(--space-4) 0 0;
   color: var(--ps-ink-2);
@@ -382,11 +343,6 @@
 
 .plugin-card .confirm-bar {
   margin: 4px 0 0;
-}
-
-.plugin-store-catalog .confirm-actions {
-  flex-wrap: wrap;
-  justify-content: flex-end;
 }
 
 /* Updates */
@@ -451,214 +407,8 @@
   margin-top: clamp(40px, 4vw, 64px);
 }
 
-.plugin-group-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 14px;
-  margin-bottom: 14px;
-}
-
-.plugin-group-head > .prefs-group-title {
-  flex: 1;
-  margin: 0;
-}
-
-.plugin-group-head > .plugin-group-title {
-  margin: 0;
-}
-
 .plugin-group > .plugin-group-title {
   margin-bottom: 14px;
-}
-
-.plugin-group-hint {
-  flex: 1;
-  margin: 0;
-  color: var(--ps-ink-2);
-  font-size: var(--ps-text-meta);
-}
-
-/* Connect your AI: one row per app, two to a line when they fit. */
-.connect-lead {
-  margin: 0;
-  color: var(--ps-ink-2);
-}
-
-.connect-apps {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
-  gap: 10px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.connect-app {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-height: 76px;
-  padding: 12px 16px 12px 14px;
-  border-radius: var(--ps-radius-window);
-  background: var(--ps-surface);
-}
-
-.connect-logo {
-  flex: none;
-  width: 44px;
-  height: 44px;
-}
-
-/* Brand marks keep their own colours, so they sit on white in both themes. */
-.connect-logo--tile {
-  display: grid;
-  place-items: center;
-  border-radius: 11px;
-  background: #fff;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
-}
-
-.connect-logo--tile img {
-  width: 26px;
-  height: 26px;
-}
-
-.connect-copy {
-  display: grid;
-  flex: 1;
-  gap: 2px;
-  min-width: 0;
-}
-
-.connect-name {
-  font-weight: var(--ps-fw-semibold);
-}
-
-.connect-state {
-  color: var(--ps-ink-2);
-  font-size: var(--ps-text-meta);
-  line-height: 1.4;
-}
-
-.connect-state.is-on {
-  color: var(--ps-positive);
-}
-
-.connect-other {
-  margin-top: 10px;
-}
-
-/* What an install is doing, one line per step. */
-.steps {
-  display: grid;
-  gap: 8px;
-  margin: var(--space-2) 0;
-  padding: 0;
-  list-style: none;
-  font-size: var(--ps-text-small);
-}
-
-.step {
-  display: grid;
-  grid-template-columns: 20px 1fr;
-  align-items: center;
-  gap: 6px 10px;
-  transition: color 160ms ease;
-}
-
-.step.is-waiting {
-  color: var(--ps-ink-3);
-}
-
-.step.is-failed {
-  color: var(--ps-danger);
-}
-
-.step-mark {
-  display: grid;
-  place-items: center;
-  width: 20px;
-  height: 20px;
-  border: 2px solid var(--ps-line-strong);
-  border-radius: 50%;
-  color: #fff;
-}
-
-.step.is-busy .step-mark {
-  border-top-color: var(--ps-accent);
-  animation: step-spin 800ms linear infinite;
-}
-
-.step.is-done .step-mark {
-  border-color: transparent;
-  background: var(--ps-positive);
-}
-
-.step.is-failed .step-mark {
-  border-color: transparent;
-  background: var(--ps-danger);
-}
-
-.step progress {
-  grid-column: 2;
-  width: 100%;
-  height: 6px;
-  accent-color: var(--ps-accent);
-}
-
-@keyframes step-spin {
-  to {
-    transform: rotate(1turn);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .step.is-busy .step-mark {
-    animation: none;
-  }
-}
-
-.store-install-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
-  margin-bottom: var(--space-2);
-  font-size: var(--ps-text-meta);
-}
-
-.store-install-beta {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.plugin-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 6px;
-  margin: 6px 0 0 47px;
-  color: var(--ps-ink-3);
-  font-size: var(--ps-text-meta);
-}
-
-.link-btn {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--ps-accent);
-  font: inherit;
-  cursor: pointer;
-}
-
-.link-btn:hover {
-  text-decoration: underline;
-}
-
-.publish .plugin-photo {
-  max-width: 340px;
 }
 
 .config-range {
@@ -692,82 +442,297 @@
   cursor: pointer;
 }
 
-/* A plugin's own page: the plugin on the left, its settings on the right, stacked when narrow. */
+.plugin-state {
+  color: var(--ps-ink-3);
+  font-size: var(--ps-text-meta);
+}
+
+.plugin-state.is-new {
+  color: var(--ps-accent);
+  font-weight: var(--ps-fw-semibold);
+}
+
+.plugin-store-toolbar {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.plugin-store-toolbar .input {
+  width: 180px;
+  height: var(--ps-field-height);
+  padding-block: 0;
+}
+
+/* One plugin, or New card: a single calm column. */
+.plugin-page {
+  width: 100%;
+  max-width: 640px;
+  margin-inline: auto;
+}
+
 .plugin-back {
   gap: 6px;
   margin: 0 0 var(--space-3) -15px;
 }
 
-.plugin-page-columns {
-  display: grid;
-  grid-template-columns: minmax(280px, 5fr) minmax(0, 7fr);
-  align-items: start;
-  gap: clamp(28px, 4vw, 72px);
-}
-
-.plugin-hero {
-  position: sticky;
-  top: calc(var(--ps-topbar) + 20px);
-}
-
-.plugin-hero .plugin-photo {
+.plugin-page .plugin-photo {
   margin-bottom: var(--space-5);
 }
 
 .plugin-hero-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
 }
 
 .plugin-hero-head .page-head {
   flex: 1;
-  min-width: min-content;
+  min-width: 0;
   margin: 0;
 }
 
-.plugin-hero-head h1 {
-  font-size: clamp(26px, 1.2vw + 17px, 42px);
-}
-
 .plugin-hero-head .plugin-logo {
-  width: clamp(40px, 3.2vw, 56px);
-  height: auto;
-  border-radius: 25%;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
 }
 
 .plugin-hero-desc {
-  margin: var(--space-4) 0 var(--space-2);
+  margin: var(--space-3) 0 0;
   color: var(--ps-ink);
-  font-size: var(--ps-text-lead);
-  line-height: 1.45;
+  line-height: 1.5;
 }
 
-.plugin-page-settings {
+.plugin-hero-desc span,
+.connect-lead {
+  color: var(--ps-ink-2);
+}
+
+.plugin-page .prefs-group {
+  margin-top: var(--space-8);
+}
+
+/* Everything rarer, closed until it is wanted. */
+.more {
+  margin-top: var(--space-6);
+}
+
+.more > summary {
+  width: fit-content;
+  padding: 8px 0;
+  color: var(--ps-ink-2);
+  font-size: var(--ps-text-small);
+  font-weight: var(--ps-fw-semibold);
+  cursor: pointer;
+}
+
+.more > summary:hover {
+  color: var(--ps-ink);
+}
+
+.more > :not(summary, .more-title) {
+  margin-top: var(--space-3);
+}
+
+.more-title {
+  margin: var(--space-6) 0 var(--space-2);
+  color: var(--ps-ink-2);
+  font-size: var(--ps-text-meta);
+  font-weight: var(--ps-fw-semibold);
+}
+
+.more .page-actions,
+.publish-sent .page-actions {
+  margin-top: var(--space-3);
+}
+
+.publish-sent {
+  padding: var(--space-4) var(--ps-app-card-pad);
+  border-radius: var(--ps-radius-window);
+  background: var(--ps-surface);
+}
+
+.prefs-row-control .input-version {
+  width: 90px;
+}
+
+.plugin-uninstall {
+  margin-left: -15px;
+  color: var(--ps-negative);
+}
+
+.card-look {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  margin-bottom: var(--space-3);
+}
+
+.swatches {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.swatch,
+.swatches .card-colour {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.swatch[aria-pressed="true"] {
+  outline: 2px solid var(--ps-ink);
+  outline-offset: 2px;
+}
+
+/* Any colour: a small wheel. */
+.swatches .card-colour {
+  appearance: none;
+  background: conic-gradient(#ff5f57, #ffcc00, #34c759, #30b0a0, #4ea1ff, #a78bfa, #ff5fa2, #ff5f57);
+}
+
+.swatches .card-colour::-webkit-color-swatch-wrapper {
+  display: none;
+}
+
+/* Installing: one line of text over one bar. */
+.progress {
+  display: grid;
+  gap: 8px;
+  color: var(--ps-ink-2);
+  font-size: var(--ps-text-small);
+}
+
+.progress-bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--ps-line);
+}
+
+.progress-bar span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--ps-accent);
+  transition: width 240ms ease-out;
+}
+
+.store-install {
+  display: grid;
+  gap: var(--space-5);
+  margin-top: var(--space-5);
+}
+
+.store-install-action {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  min-height: 38px;
+}
+
+.store-install-action .plugin-desc {
+  margin: 0;
+}
+
+.plugin-desc.is-error {
+  color: var(--ps-negative);
+}
+
+/* New card: one list, one button each. */
+.connect-lead {
+  margin: var(--space-3) 0 var(--space-6);
+  line-height: 1.5;
+}
+
+.connect-apps {
+  margin: 0;
+  padding: 4px 8px 4px 16px;
+  border-radius: var(--ps-radius-window);
+  background: var(--ps-surface);
+  list-style: none;
+}
+
+.connect-app {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 60px;
+  padding: 8px 8px 8px 0;
+}
+
+.connect-app + .connect-app {
+  border-top: var(--ps-border) solid var(--ps-line-soft);
+}
+
+.connect-logo {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+
+/* Brand marks keep their own colours, so they sit on white in both themes. */
+.connect-logo--tile {
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+
+.connect-logo--tile img {
+  width: 20px;
+  height: 20px;
+}
+
+.connect-copy {
+  display: grid;
+  flex: 1;
+  gap: 2px;
   min-width: 0;
+  font-weight: var(--ps-fw-semibold);
 }
 
-.plugin-page-settings > :first-child {
-  margin-top: 0;
+.connect-copy small {
+  color: var(--ps-ink-2);
+  font-size: var(--ps-text-meta);
+  font-weight: 400;
 }
 
-@media (max-width: 899px) {
-  .plugin-page-columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.connect-on {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ps-positive);
+  font-size: var(--ps-text-meta);
+}
 
-  .plugin-hero {
-    position: static;
-    display: grid;
-    grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
-    align-items: center;
-    gap: clamp(18px, 3.4vw, 32px);
-  }
+.connect-other {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: var(--space-4) 0 0;
+}
 
-  .plugin-hero .plugin-photo {
-    margin: 0;
-  }
+.link-btn {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--ps-ink-2);
+  font: inherit;
+  font-size: var(--ps-text-small);
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  color: var(--ps-ink);
+  text-decoration: underline;
 }
 
 .plugin-tabs + .view {

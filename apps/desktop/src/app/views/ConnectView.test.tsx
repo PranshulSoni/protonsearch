@@ -12,7 +12,7 @@ afterEach(async () => {
   vi.restoreAllMocks();
 });
 
-it("connects every AI app it found, and says which one refused", async () => {
+it("connects an AI app with one click, and says when one refuses", async () => {
   let apps: AiApp[] = ["cursor", "codex"].map((id) => ({ id, name: id === "cursor" ? "Cursor" : "Codex", connected: false, next: `Restart ${id}.` }));
   vi.spyOn(api, "aiApps").mockImplementation(async () => apps);
   const connect = vi.spyOn(api, "aiConnect").mockImplementation(async (id, on) => {
@@ -24,9 +24,10 @@ it("connects every AI app it found, and says which one refused", async () => {
   await act(async () => root.render(<ConnectView onBack={vi.fn()} />));
   const button = (label: string) => [...container.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === label);
 
-  await act(async () => button("Connect all")!.click());
-  expect(connect.mock.calls).toEqual([["cursor", true], ["codex", true]]);
+  await act(async () => button("Connect Cursor")!.click());
   expect(container.textContent).toContain("Restart cursor.");
+  await act(async () => button("Connect Codex")!.click());
+  expect(connect.mock.calls).toEqual([["cursor", true], ["codex", true]]);
   expect(container.querySelector('[role="alert"]')!.textContent).toContain("Swoop left Codex's settings alone.");
   expect(button("Connect Codex")).toBeTruthy();
 

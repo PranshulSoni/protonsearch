@@ -145,22 +145,21 @@ describe("desktop app shell smoke", () => {
       category.dispatchEvent(new Event("change", { bubbles: true }));
     });
     expect(container.textContent).not.toContain("Unit Tool");
-    await act(async () => button("Update").click());
+    await act(async () => button("Dictionary").click());
     expect(install).not.toHaveBeenCalled();
     expect(container.textContent).toContain("may be sent online");
     const versions = () => [...container.querySelectorAll(".store-install option")].map((option) => option.textContent);
     expect(versions()).toEqual(["1.2.0", "1.1.0 (installed)"]);
-    await act(async () => button("Update 1.2.0").click());
+    await act(async () => button("Update").click());
     expect(install).toHaveBeenCalledWith("dictionary", "approved-1.2.0");
     expect(container.querySelector('[role="alert"]')?.textContent).toContain("integrity check");
-    expect(container.querySelector(".step.is-failed")).not.toBeNull();
     // Betas only show up for people who want them.
     await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Beta versions of Dictionary"]')!.click());
     expect(beta).toHaveBeenCalledWith("dictionary", true);
     expect(versions()[0]).toBe("1.3.0 beta 1");
-    await act(async () => button("Update 1.3.0 beta 1").click());
+    await act(async () => button("Update").click());
     expect(install).toHaveBeenLastCalledWith("dictionary", "approved-1.3.0-beta.1");
-    expect([...container.querySelectorAll(".step.is-done")].at(-1)?.textContent).toBe("Installed");
+    expect(container.textContent).toContain("Installed.");
     expect(button("Update")).toBeUndefined();
     expect(button("Open")).toBeDefined();
   });

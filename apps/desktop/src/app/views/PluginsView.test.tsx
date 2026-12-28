@@ -109,7 +109,7 @@ describe("Plugins page", () => {
     ]);
     await show();
     expect([...container.querySelectorAll(".plugin-grid .plugin-open")].map((b) => b.textContent)).toEqual(["My Chat"]);
-    expect(container.querySelector('[aria-label="Turned off"]')!.textContent).toContain("My Chat is shown instead.");
+    expect(container.querySelector('[aria-label="Off"]')!.textContent).toContain("My Chat is shown instead.");
   });
 
   it("edits one of Swoop's own cards on its page", async () => {

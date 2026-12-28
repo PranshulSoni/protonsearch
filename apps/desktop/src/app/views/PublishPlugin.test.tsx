@@ -38,7 +38,7 @@ it("stays private until the user fills in the form, then hands over to GitHub", 
   await act(async () => container.querySelector("form")!.requestSubmit());
   expect(publish).toHaveBeenCalledWith("moon", { author: "Mira", category: "Fun", version: "1.0.0-beta.1", notes: "" });
   expect(opened.mock.calls.map(([action]) => action.type)).toEqual(["open_url", "reveal_path"]);
-  expect(container.querySelector(".step.is-busy")?.textContent).toContain("Drag the file");
+  expect(container.querySelector('[role="status"]')?.textContent).toContain("Drag the file");
 });
 
 it("says why a plugin with its own program can't be published", async () => {

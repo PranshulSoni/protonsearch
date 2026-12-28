@@ -7,11 +7,10 @@ import { useApp } from "../../App";
 import { api } from "../../bridge/api";
 import type { PluginInfo } from "../../bridge/types";
 import { clearPluginStorage } from "../../lib/plugins";
-import { displayHotkey } from "../hotkey";
 import { ReorderGrid } from "../../components/ReorderGrid";
 import { useCardEdits } from "../../lib/cardEdits";
 import { cardOf, mergeOrder, placeOf, replacedCard, setCardEnabled, sortByOrder } from "../islandLogic";
-import { onPai, runPaiAction } from "../paiActions";
+import { onPai } from "../paiActions";
 import type { Page } from "../sections";
 import { RouteHeading, StateNotice, Switch } from "../ui";
 import { useIslandSettings } from "../useIslandSettings";
@@ -23,7 +22,6 @@ export default function PluginsView({ open, onNavigate }: { open: string | null;
   const { settings } = useApp();
   const [loaded, setPlugins] = useState<PluginInfo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [approving, setApproving] = useState<string | null>(null);
   const onIslandSaved = useCallback((ok: boolean) => setError(ok ? null : "Couldn't save that change."), []);
   const { island, saveIsland } = useIslandSettings(onIslandSaved);
@@ -35,22 +33,15 @@ export default function PluginsView({ open, onNavigate }: { open: string | null;
     return onPai("plugins:changed", load);
   }, []);
 
-  const run = async (action: () => Promise<PluginInfo[]>, done?: string) => {
+  const run = async (action: () => Promise<PluginInfo[]>) => {
     setError(null);
-    setNotice(null);
     try {
       setPlugins(await action());
-      if (done) setNotice(done);
       return true;
     } catch (reason) {
       setError(String(reason));
       return false;
     }
-  };
-
-  const install = async () => {
-    const folder = await api.pickFolder().catch(() => null);
-    if (folder) await run(() => api.pluginInstall(folder), "Plugin added.");
   };
 
   const edits = useCardEdits();
@@ -92,7 +83,7 @@ export default function PluginsView({ open, onNavigate }: { open: string | null;
   const toggle = (plugin: PluginInfo) => {
     const { manifest } = plugin;
     // The island always opens on Search.
-    if (manifest.nativeCard === "search") return <span className="badge badge-quiet">Always on</span>;
+    if (manifest.nativeCard === "search") return null;
     const on = isOn(plugin);
     return (
       <Switch
@@ -114,16 +105,8 @@ export default function PluginsView({ open, onNavigate }: { open: string | null;
       />
     ) : null;
 
-  const messages = (
-    <>
-      {error ? <StateNotice role="alert" title="That didn't work." body={error} /> : null}
-      {notice ? (
-        <p className="inline-note" role="status">
-          {notice}
-        </p>
-      ) : null}
-    </>
-  );
+  const messages =
+    error ? <StateNotice role="alert" title="That didn't work." body={error} /> : null;
 
   if (open) {
     const plugin = plugins.find((item) => item.manifest.id === open);
@@ -144,9 +127,8 @@ export default function PluginsView({ open, onNavigate }: { open: string | null;
         plugin={plugin}
         defaultName={(loaded ?? []).find((item) => item.manifest.id === open)!.manifest.name}
         edit={edits[card ?? ""] ?? {}}
-        on={isOn(plugin)}
         toggle={toggle(plugin)}
-        place={{ order: shown.map((item) => cardOf(item.manifest)!), card, onOrder: setOrder }}
+        card={card}
         onBack={() => onNavigate("plugins")}
         onConfig={(values) => run(() => api.pluginSetConfig(plugin.manifest.id, values))}
         onRemove={async () => {
@@ -180,11 +162,7 @@ export default function PluginsView({ open, onNavigate }: { open: string | null;
               </button>
               {manifest.stage === "beta" ? <span className="badge badge-warn">Beta</span> : null}
             </div>
-            {stand ? (
-              <p className="plugin-desc">{stand.manifest.name} is shown instead.</p>
-            ) : manifest.description ? (
-              <p className="plugin-desc">{manifest.description}</p>
-            ) : null}
+            {stand ? <p className="plugin-desc">{stand.manifest.name} is shown instead.</p> : null}
           </div>
           {toggle(plugin)}
         </div>
@@ -216,28 +194,13 @@ export default function PluginsView({ open, onNavigate }: { open: string | null;
     <div className="view">
       <div className="plugin-heading">
         <RouteHeading>Plugins</RouteHeading>
-        <div className="page-actions">
-          <button type="button" className="btn" onClick={() => onNavigate("connect")}>
-            Connect your AI
-          </button>
-          <button type="button" className="btn" onClick={() => void install()}>
-            Add from folder
-          </button>
-          <button type="button" className="btn btn-primary" onClick={() => void runPaiAction({ do: "card", card: "swoop" })}>
-            Make a card
-          </button>
-        </div>
+        <button type="button" className="btn btn-primary" onClick={() => onNavigate("connect")}>
+          New card
+        </button>
       </div>
       {messages}
       {shown.length ? (
         <section className="plugin-group">
-          <div className="plugin-group-head">
-            <h2 className="plugin-group-title">On your island</h2>
-            <p className="plugin-group-hint">Drag a card to move it</p>
-            <button type="button" className="btn btn-ghost" onClick={() => void api.showIsland().catch(() => undefined)}>
-              Open island <span className="kbd">{displayHotkey(settings.hotkey)}</span>
-            </button>
-          </div>
           <ReorderGrid
             ids={[...byCard.keys()]}
             label="On your island"
@@ -249,8 +212,8 @@ export default function PluginsView({ open, onNavigate }: { open: string | null;
           />
         </section>
       ) : null}
-      {rows(off, "Turned off")}
-      {rows(inSearch, "Inside Search")}
+      {rows(off, "Off")}
+      {rows(inSearch, "In Search")}
     </div>
   );
 }

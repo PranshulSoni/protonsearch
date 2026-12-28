@@ -171,7 +171,7 @@ export default function DesktopApp() {
           {page === "connect" ? <ConnectView onBack={() => navigate("plugins")} /> : null}
           {section === "plugins" && page !== "connect" ? <PluginsView open={pluginOf(page)} onNavigate={navigate} /> : null}
           {section === "appearance" ? <AppearanceView /> : null}
-          {section === "plugin-store" ? <PluginStoreView onManage={() => navigate("plugins")} onOpen={(id) => navigate(`plugin:${id}`)} /> : null}
+          {section === "plugin-store" ? <PluginStoreView onOpen={(id) => navigate(`plugin:${id}`)} /> : null}
           {section === "preferences" ? <PreferencesView /> : null}
         </motion.div>
       </main>

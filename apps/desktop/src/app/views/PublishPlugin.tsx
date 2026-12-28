@@ -6,9 +6,7 @@ import { useState } from "react";
 import { api } from "../../bridge/api";
 import type { PluginInfo } from "../../bridge/types";
 import { SegmentedControl, StateNotice } from "../ui";
-import { PluginPhoto } from "./pluginLook";
 import { PrefRow } from "./PrefRow";
-import { Steps } from "./Steps";
 
 /** Also in src-tauri/src/plugin_store.rs. */
 const CATEGORIES = ["Productivity", "Information", "Media", "Developer", "System", "Home", "Fun", "Other"];
@@ -45,102 +43,100 @@ export function PublishPlugin({ plugin }: { plugin: PluginInfo }) {
     }
   };
 
-  return (
-    <section className="prefs-group">
-      <h2 className="prefs-group-title">Share</h2>
-      {!open ? (
-        <div className="prefs-rows">
-          <PrefRow
-            title="Only on this PC"
-            description={program ? "Plugins with their own program can't be in the Store yet." : "Nobody else can see it. You can put it in the Plugin Store for everyone."}
+  if (!open) {
+    return (
+      <div className="prefs-rows">
+        <PrefRow title="Only on this PC" description={program ? "Plugins with their own program can't be in the Store yet." : undefined}>
+          <button type="button" className="btn" disabled={program} onClick={() => setOpen(true)}>
+            Publish
+          </button>
+        </PrefRow>
+      </div>
+    );
+  }
+  if (sent) {
+    return (
+      <div className="publish-sent">
+        <strong>One step left</strong>
+        <p className="plugin-desc" role="status">
+          Drag the file from your Downloads into the GitHub page and press Create. It&apos;s in the Store after a review.
+        </p>
+        {error ? <StateNotice tone="error" role="alert" title="That didn't work." body={error} /> : null}
+        <div className="page-actions">
+          <button type="button" className="btn btn-primary" onClick={() => void show({ type: "open_url", url: sent.url })}>
+            Open GitHub
+          </button>
+          <button type="button" className="btn" onClick={() => void show({ type: "reveal_path", path: sent.file })}>
+            Show the file
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => {
+              setSent(null);
+              setOpen(false);
+            }}
           >
-            <button type="button" className="btn" disabled={program} onClick={() => setOpen(true)}>
-              Publish
-            </button>
-          </PrefRow>
+            Done
+          </button>
         </div>
-      ) : sent ? (
-        <div className="confirm-bar publish">
-          <Steps
-            label="Publishing"
-            steps={[
-              { label: "Checked and saved in your Downloads", state: "done" },
-              { label: "Drag the file into the GitHub page", state: "busy" },
-              { label: "Press Create there. After a review it's in the Store.", state: "waiting" },
-            ]}
+      </div>
+    );
+  }
+  return (
+    <form
+      aria-label={`Publish ${manifest.name}`}
+      onSubmit={(event) => {
+        event.preventDefault();
+        void prepare();
+      }}
+    >
+      <h3 className="more-title">Publish to the Plugin Store</h3>
+      <div className="prefs-rows">
+        <PrefRow title="Your name">
+          <input className="input" aria-label="Your name" required maxLength={40} value={author} onChange={(event) => setAuthor(event.target.value)} />
+        </PrefRow>
+        <PrefRow title="Category">
+          <select className="input" aria-label="Category" required value={category} onChange={(event) => setCategory(event.target.value)}>
+            <option value="" disabled>
+              Choose
+            </option>
+            {CATEGORIES.map((name) => (
+              <option key={name}>{name}</option>
+            ))}
+          </select>
+        </PrefRow>
+        <PrefRow title="Version">
+          <input
+            className="input input-version"
+            aria-label="Version"
+            required
+            pattern="\d+\.\d+\.\d+"
+            title="Three numbers, such as 1.0.0"
+            value={version}
+            onChange={(event) => setVersion(event.target.value)}
           />
-          {error ? <StateNotice tone="error" role="alert" title="That didn't work." body={error} /> : null}
-          <div className="confirm-actions">
-            <button type="button" className="btn btn-ghost" onClick={() => { setSent(null); setOpen(false); }}>
-              Done
-            </button>
-            <button type="button" className="btn" onClick={() => void show({ type: "reveal_path", path: sent.file })}>
-              Show the file
-            </button>
-            <button type="button" className="btn" onClick={() => void show({ type: "open_url", url: sent.url })}>
-              Open GitHub
-            </button>
-          </div>
-        </div>
-      ) : (
-        <form
-          className="confirm-bar publish"
-          aria-label={`Publish ${manifest.name}`}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void prepare();
-          }}
-        >
-          <PluginPhoto manifest={manifest} />
-          <div className="prefs-rows">
-            <PrefRow title="Your name" description="Shown as its author.">
-              <input className="input" aria-label="Your name" required maxLength={40} value={author} onChange={(event) => setAuthor(event.target.value)} />
-            </PrefRow>
-            <PrefRow title="Category">
-              <select className="input" aria-label="Category" required value={category} onChange={(event) => setCategory(event.target.value)}>
-                <option value="" disabled>
-                  Choose
-                </option>
-                {CATEGORIES.map((name) => (
-                  <option key={name}>{name}</option>
-                ))}
-              </select>
-            </PrefRow>
-            <PrefRow title="Release" description={channel === "beta" ? "Only people who turn on betas get it." : "Everyone gets it."}>
-              <SegmentedControl
-                label="Release"
-                value={channel}
-                options={[{ value: "stable", label: "Stable" }, { value: "beta", label: "Beta" }]}
-                onChange={setChannel}
-              />
-            </PrefRow>
-            <PrefRow title="Version" description="Higher than the last one you published.">
-              <input
-                className="input"
-                aria-label="Version"
-                required
-                pattern="\d+\.\d+\.\d+"
-                title="Three numbers, such as 1.0.0"
-                value={version}
-                onChange={(event) => setVersion(event.target.value)}
-              />
-            </PrefRow>
-            <PrefRow title="What's new">
-              <textarea className="input" aria-label="What's new" maxLength={500} rows={2} value={notes} onChange={(event) => setNotes(event.target.value)} />
-            </PrefRow>
-          </div>
-          <p className="confirm-text">Its code, logo and picture become public. Your settings for it don&apos;t. You need a free GitHub account.</p>
-          {error ? <StateNotice tone="error" role="alert" title="Not ready yet." body={error} /> : null}
-          <div className="confirm-actions">
-            <button type="button" className="btn btn-ghost" onClick={() => setOpen(false)}>
-              Keep it private
-            </button>
-            <button type="submit" className="btn btn-primary" disabled={busy}>
-              {busy ? "Checking…" : "Continue on GitHub"}
-            </button>
-          </div>
-        </form>
-      )}
-    </section>
+          <SegmentedControl
+            label="Release"
+            value={channel}
+            options={[{ value: "stable", label: "Stable" }, { value: "beta", label: "Beta" }]}
+            onChange={setChannel}
+          />
+        </PrefRow>
+        <PrefRow title="What's new">
+          <input className="input" aria-label="What's new" maxLength={500} value={notes} onChange={(event) => setNotes(event.target.value)} />
+        </PrefRow>
+      </div>
+      <p className="plugin-desc">Its code, logo and picture become public. Your settings stay here. You need a free GitHub account.</p>
+      {error ? <StateNotice tone="error" role="alert" title="Not ready yet." body={error} /> : null}
+      <div className="page-actions">
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {busy ? "Checking…" : "Continue on GitHub"}
+        </button>
+        <button type="button" className="btn btn-ghost" onClick={() => setOpen(false)}>
+          Keep it private
+        </button>
+      </div>
+    </form>
   );
 }
