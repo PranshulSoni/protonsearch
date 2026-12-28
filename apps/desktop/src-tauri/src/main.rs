@@ -8,6 +8,7 @@
 
 mod mcp;
 mod updater;
+mod plugin_log;
 mod plugin_net;
 mod plugin_program;
 mod plugin_rules;
@@ -1982,9 +1983,15 @@ fn plugin_install(app: AppHandle, state: tauri::State<'_, AppState>, folder: Str
 fn plugin_create(
     app: AppHandle,
     state: tauri::State<'_, AppState>,
-    manifest: plugins::Manifest,
-    files: std::collections::BTreeMap<String, String>,
+    folder: Option<PathBuf>,
+    manifest: Option<plugins::Manifest>,
+    files: Option<std::collections::BTreeMap<String, String>>,
 ) -> Result<Vec<plugins::PluginInfo>, String> {
+    let (manifest, files) = match (folder, manifest, files) {
+        (Some(folder), _, _) => plugins::read_folder(&folder)?,
+        (None, Some(manifest), Some(files)) => (manifest, files),
+        _ => return Err("The plugin arrived incomplete. Ask again to retry.".into()),
+    };
     let result = plugins::save_from_agent(&state.data_dir, &manifest, &files).map(|_| plugins::list(&state.data_dir));
     plugins_changed(&app, result)
 }
@@ -2001,6 +2008,18 @@ async fn plugin_program_open(state: tauri::State<'_, AppState>, id: String, rest
 async fn plugin_program_call(state: tauri::State<'_, AppState>, id: String, name: String, args: serde_json::Value) -> Result<serde_json::Value, String> {
     let programs = state.programs.clone();
     run_blocking(move || programs.call(&id, &name, args)).await?
+}
+
+/// Installs Python or Node for a plugin that needs it, after the user clicked Install.
+#[tauri::command]
+async fn plugin_install_language(name: String) -> Result<(), String> {
+    run_blocking(move || plugin_program::install_language(&name)).await?
+}
+
+/// An error on a plugin's card or in its main.js, kept for the agent that fixes it.
+#[tauri::command(async)]
+fn plugin_log_error(state: tauri::State<'_, AppState>, id: String, message: String) -> Result<(), String> {
+    plugin_log::from_app(&state.data_dir, &id, &message)
 }
 
 /// `swoop.fetch` for a running plugin; its permissions are checked in plugin_net.
@@ -2890,6 +2909,8 @@ dispatch_window_action(app, show_primary_launcher);
             plugin_fetch,
             plugin_program_open,
             plugin_program_call,
+            plugin_install_language,
+            plugin_log_error,
             plugin_mcp_command,
             index_command,
             set_launcher_geometry,

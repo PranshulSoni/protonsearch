@@ -252,6 +252,8 @@ impl PiAgentClient {
             "{}
 
 Plugin guide: {}
+Installed plugins: {}
+Plugin logs: {}
 
 Memory file: {}
 {memory_rule}
@@ -259,6 +261,8 @@ What you remember about the user:
 {}",
             pi_safety_preamble(config.allow_writes),
             guide_path.display(),
+            config.data_dir.join("plugins").display(),
+            config.data_dir.join("plugin-logs").display(),
             memory_path.display(),
             if memory.trim().is_empty() { "(nothing yet)" } else { memory.trim() },
         );

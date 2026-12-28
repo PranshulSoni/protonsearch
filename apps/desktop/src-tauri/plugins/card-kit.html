@@ -85,6 +85,7 @@
       copy: (text) => ask("copy", { text }),
     });
     const failed = (message) => {
+      tell("error", { message });
       const box = document.getElementById("swoop-error") ?? document.body?.appendChild(Object.assign(document.createElement("p"), { id: "swoop-error", className: "error" }));
       box?.setAttribute("role", "alert");
       if (box) box.textContent = message;

@@ -87,7 +87,7 @@ export function describePai(action: PaiAction): string {
     case "plugin":
       return "Plugin: " + v("command");
     case "create_plugin":
-      return "Add plugin: " + String((action.manifest as { name?: unknown } | undefined)?.name ?? "");
+      return "Add plugin: " + String((action.manifest as { name?: unknown } | undefined)?.name ?? v("folder").split(/[\\/]/).filter(Boolean).pop() ?? "");
     default:
       return action.do;
   }
@@ -251,7 +251,7 @@ export async function runPaiAction(action: PaiAction): Promise<void> {
     }
     case "create_plugin":
       // Saved switched off; the Plugins page is where the user reviews it and turns it on.
-      await api.pluginCreate(action.manifest, action.files);
+      await api.pluginCreate({ folder: action.folder, manifest: action.manifest, files: action.files });
       return runPaiAction({ do: "app", page: "plugins" });
     case "launcher": {
       await api.showLauncher();

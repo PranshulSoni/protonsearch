@@ -50,7 +50,21 @@ export function PluginCard({ plugin }: { plugin: PluginInfo | undefined }) {
   const file = plugin?.manifest.card;
   const runs = Boolean(plugin?.manifest.run?.length);
   const [stopped, setStopped] = useState<string | null>(null);
+  const [installing, setInstalling] = useState(false);
   const shows = useRef(0);
+  // The two languages Swoop can install (see plugin_program.rs).
+  const missing = stopped?.match(/^This plugin needs (Python|Node),/)?.[1];
+  const install = async (language: string) => {
+    setInstalling(true);
+    try {
+      await api.pluginInstallLanguage(language);
+      await openProgram(true);
+    } catch (reason) {
+      setStopped(reason instanceof Error ? reason.message : String(reason));
+    } finally {
+      setInstalling(false);
+    }
+  };
 
   // The plugin's own program runs while its card is on screen; what it shows goes to the card.
   const openProgram = useCallback(
@@ -112,6 +126,7 @@ export function PluginCard({ plugin }: { plugin: PluginInfo | undefined }) {
       if (!frame || event.source !== frame || !event.data || typeof event.data !== "object") return;
       const { swoop, op, args } = event.data as { swoop: number; op: string; args?: Record<string, unknown> };
       if (op === "height") return setHeight(Math.max(40, Math.min(MAX_CONTENT, Math.ceil(Number(args?.px) || 0))));
+      if (op === "error") return void api.pluginLogError(plugin.manifest.id, `Card: ${String(args?.message)}`).catch(() => undefined);
       if (op === "escape") return void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       try {
         frame.postMessage({ swoop, value: await pluginHost(plugin, op, args ?? {}) }, "*");
@@ -136,9 +151,12 @@ export function PluginCard({ plugin }: { plugin: PluginInfo | undefined }) {
       </header>
       {stopped !== null ? (
         <div className="flex flex-col items-center gap-3 pb-2">
-          <CardEmpty title="This plugin stopped" hint={stopped} />
-          <button type="button" className="rounded-lg bg-raised px-3 py-1.5 text-[13px] text-fg hover:bg-hover" onClick={() => void openProgram(true)}>
-            Try again
+          <CardEmpty
+            title={missing ? `This plugin needs ${missing}` : "This plugin stopped"}
+            hint={installing ? "Installing. This can take a few minutes." : missing ? "Swoop can install it for you." : stopped}
+          />
+          <button type="button" className="rounded-lg bg-raised px-3 py-1.5 text-[13px] text-fg hover:bg-hover disabled:opacity-50" disabled={installing} onClick={() => void (missing ? install(missing) : openProgram(true))}>
+            {missing ? `Install ${missing}` : "Try again"}
           </button>
         </div>
       ) : look ? (

@@ -31,7 +31,8 @@ describe("create_plugin action", () => {
     expect(autoRunnable(actions)).toEqual([]);
     const create = vi.spyOn(api, "pluginCreate").mockResolvedValue([]);
     await runPaiAction(actions[0]);
-    expect(create).toHaveBeenCalledWith(plugin.manifest, plugin.files);
+    expect(create).toHaveBeenCalledWith({ manifest: plugin.manifest, files: plugin.files });
+    expect(describePai({ do: "create_plugin", folder: "C:\\work\\my-pc" })).toBe("Add plugin: my-pc");
   });
 
   it("says so when the code arrives cut off", () => {

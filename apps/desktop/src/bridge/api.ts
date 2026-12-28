@@ -115,12 +115,16 @@ type Bridge = {
   /** Installs or updates a plugin from a folder holding its manifest.json. */
   pluginInstall(folder: string): Promise<PluginInfo[]>;
   /** Saves a plugin an AI agent wrote. A new one starts switched off. */
-  pluginCreate(manifest: unknown, files: unknown): Promise<PluginInfo[]>;
+  pluginCreate(plugin: { folder?: unknown; manifest?: unknown; files?: unknown }): Promise<PluginInfo[]>;
   /** swoop.fetch: the answer's body is base64. */
   pluginFetch(id: string, request: unknown): Promise<PluginResponse>;
   /** Starts a plugin's program; returns what it last showed, if anything. */
   pluginProgramOpen(id: string, restart: boolean): Promise<unknown>;
   pluginProgramCall(id: string, name: string, args: unknown): Promise<unknown>;
+  /** Installs the language a plugin's program is missing. */
+  pluginInstallLanguage(name: string): Promise<void>;
+  /** Keeps an error for the agent that fixes the plugin. */
+  pluginLogError(id: string, message: string): Promise<void>;
   /** The command that connects Claude Code to Swoop's MCP server. */
   pluginMcpCommand(): Promise<string>;
   pluginStoreList(): Promise<PluginStoreListing[]>;
@@ -194,10 +198,12 @@ const tauriBridge: Bridge = {
   pluginSetEnabled: (id, enabled) => invoke<PluginInfo[]>("plugin_set_enabled", { id, enabled }),
   pluginSetConfig: (id, values) => invoke<PluginInfo[]>("plugin_set_config", { id, values }),
   pluginInstall: (folder) => invoke<PluginInfo[]>("plugin_install", { folder }),
-  pluginCreate: (manifest, files) => invoke<PluginInfo[]>("plugin_create", { manifest, files }),
+  pluginCreate: ({ folder, manifest, files }) => invoke<PluginInfo[]>("plugin_create", { folder, manifest, files }),
   pluginFetch: (id, request) => invoke<PluginResponse>("plugin_fetch", { id, request }),
   pluginProgramOpen: (id, restart) => invoke<unknown>("plugin_program_open", { id, restart }),
   pluginProgramCall: (id, name, args) => invoke<unknown>("plugin_program_call", { id, name, args: args ?? null }),
+  pluginInstallLanguage: (name) => invoke<void>("plugin_install_language", { name }),
+  pluginLogError: (id, message) => invoke<void>("plugin_log_error", { id, message }),
   pluginMcpCommand: () => invoke<string>("plugin_mcp_command"),
   pluginStoreList: () => invoke<PluginStoreListing[]>("plugin_store_list"),
   pluginStoreInstall: (id, approval) => invoke<PluginInfo[]>("plugin_store_install", { id, approval }),

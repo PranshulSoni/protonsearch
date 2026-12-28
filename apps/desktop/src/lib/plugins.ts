@@ -145,11 +145,16 @@ function stop(entry: Running) {
   running = running.filter((r) => r !== entry);
 }
 
+/** Notes an error in main.js for the agent that fixes it. */
+const report = (plugin: PluginInfo, message: string) => void api.pluginLogError(plugin.manifest.id, `main.js: ${message}`).catch(() => undefined);
+
 async function start(plugin: PluginInfo, generation: number): Promise<void> {
   if (!plugin.manifest.main) return;
   const code = await api.pluginSource(plugin.manifest.id, plugin.manifest.main);
   if (generation !== loadGeneration) return;
-  const url = URL.createObjectURL(new Blob([prelude(plugin), "\n", code], { type: "text/javascript" }));
+  const before = prelude(plugin) + "\n";
+  const preludeLines = before.split("\n").length - 1;
+  const url = URL.createObjectURL(new Blob([before, code], { type: "text/javascript" }));
   const worker = new Worker(url);
   URL.revokeObjectURL(url);
   const entry: Running = { plugin, worker, failures: 0, seq: 0, pending: new Map() };
@@ -166,13 +171,17 @@ async function start(plugin: PluginInfo, generation: number): Promise<void> {
     }
     const resolve = entry.pending.get(event.data.id);
     entry.pending.delete(event.data.id);
-    if (event.data.error !== undefined) entry.failures += 1;
+    if (event.data.error !== undefined) {
+      entry.failures += 1;
+      report(plugin, event.data.error);
+    }
     resolve?.(event.data.error !== undefined ? null : event.data);
     if (entry.failures >= MAX_FAILURES) stop(entry);
   };
   // A script error (syntax, top-level throw) stops the plugin; the window carries on.
   worker.onerror = (event) => {
     event.preventDefault();
+    report(plugin, `${event.message} (line ${event.lineno - preludeLines})`);
     stop(entry);
   };
   running.push(entry);

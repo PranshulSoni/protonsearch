@@ -457,11 +457,25 @@ pub fn set_config(data_dir: &Path, id: &str, values: BTreeMap<String, serde_json
 /// Copies a plugin folder in (install or update). The manifest must be valid and the
 /// version must not be older than what is installed.
 pub fn install(data_dir: &Path, folder: &Path) -> Result<Vec<PluginInfo>, String> {
+    let (manifest, files) = read_folder(folder)?;
+    install_files(data_dir, &manifest, &files, false)
+}
+
+/// The plugin in a folder that isn't installed yet: its manifest.json and the files it names.
+pub fn read_folder(folder: &Path) -> Result<(Manifest, BTreeMap<String, String>), String> {
+    if !folder.is_absolute() {
+        return Err("folder must be a full path, such as C:\\Users\\me\\my-plugin.".into());
+    }
+    let read = |file: &str| {
+        let bytes = std::fs::read(folder.join(file)).map_err(|e| format!("{file} can't be read: {e}"))?;
+        let text = String::from_utf8(bytes).map_err(|_| format!("{file} must be saved as UTF-8 text."))?;
+        Ok::<_, String>(text.trim_start_matches(BOM).to_owned())
+    };
     let path = folder.join("manifest.json");
     if std::fs::metadata(&path).map_err(|_| "That folder has no manifest.json.")?.len() > MAX_FILE_BYTES {
         return Err("manifest.json is too large.".into());
     }
-    let text = std::fs::read_to_string(path).map_err(|_| "Couldn't read manifest.json.")?;
+    let text = read("manifest.json")?;
     let manifest: Manifest =
         serde_json::from_str(&text).map_err(|e| format!("manifest.json can't be read: {e}"))?;
     validate_install(&manifest)?;
@@ -475,11 +489,10 @@ pub fn install(data_dir: &Path, folder: &Path) -> Result<Vec<PluginInfo>, String
             {
                 return Err(format!("{file} is too large."));
             }
-            let body = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-            Ok((file.to_owned(), body))
+            Ok((file.to_owned(), read(file)?))
         })
         .collect::<Result<BTreeMap<_, _>, String>>()?;
-    install_files(data_dir, &manifest, &files, false)
+    Ok((manifest, files))
 }
 
 pub fn validate_install(manifest: &Manifest) -> Result<(), String> {
@@ -621,6 +634,7 @@ pub fn uninstall(data_dir: &Path, id: &str) -> Result<Vec<PluginInfo>, String> {
     }
     std::fs::remove_dir_all(plugins_dir(data_dir).join(id)).map_err(|e| e.to_string())?;
     let _ = std::fs::remove_dir_all(program_data(data_dir, id));
+    let _ = std::fs::remove_file(crate::plugin_log::path(data_dir, id));
     let mut state = load_state(data_dir);
     state.disabled.retain(|d| d != id);
     state.config.remove(id);
@@ -675,7 +689,7 @@ mod tests {
             .unwrap()
         };
         let with = make(r#"["powershell","app.ps1"]"#, r#"["app.ps1"]"#);
-        let files = BTreeMap::from([("card.html".to_string(), "<p>1</p>".to_string()), ("app.ps1".to_string(), "'21°'".to_string())]);
+        let files = BTreeMap::from([("card.html".to_string(), "<script>swoop.onShow(() => {})</script>".to_string()), ("app.ps1".to_string(), "'21°'".to_string())]);
         let on = || list(&data).iter().any(|p| p.manifest.id == "cpu" && p.enabled);
 
         install_files(&data, &with, &files, false).unwrap();

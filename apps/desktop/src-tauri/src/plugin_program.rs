@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+use crate::plugin_log;
 use crate::plugins::{self, PluginInfo};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(if cfg!(test) { 3 } else { 15 });
@@ -41,6 +42,9 @@ struct Program {
     started: Instant,
     stopping: AtomicBool,
     background: bool,
+    /// Setting values the log must not show.
+    private: Vec<(String, String)>,
+    pid: u32,
     /// Changes when the plugin's files, manifest or settings do.
     key: String,
     job: job::Job,
@@ -94,7 +98,15 @@ impl Programs {
         let sent = lock(&program.input).as_ref().is_some_and(|input| input.send(json!({"id": call, "call": name, "args": args}).to_string()).is_ok());
         let answer = if sent { receive.recv_timeout(CALL_TIMEOUT).ok() } else { Some(Err("The plugin is stopping. Try again.".into())) };
         lock(&program.waiting).remove(&call);
-        answer.unwrap_or_else(|| Err("This is taking too long. Try again.".into()))
+        let answer = answer.unwrap_or_else(|| Err("This is taking too long. Try again.".into()));
+        if let Err(error) = &answer {
+            self.log(id, &program, &format!("Call \"{name}\" failed: {error}"));
+        }
+        answer
+    }
+
+    fn log(&self, id: &str, program: &Program, text: &str) {
+        plugin_log::write(&self.data_dir, id, &program.private, text);
     }
 
     /// The user asked to try again after it kept stopping.
@@ -188,13 +200,17 @@ impl Programs {
         if state.crashes.get(id).is_some_and(|(crashed, count)| *crashed == key && *count >= MAX_CRASHES) {
             return Err(format!("{} keeps stopping.", plugin.manifest.name));
         }
-        let mut child = command(&self.data_dir, &plugin)?.spawn().map_err(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                format!("This plugin needs {}, which isn't on this PC.", plugin.manifest.run[0])
-            } else {
-                format!("The plugin's program couldn't start: {e}.")
-            }
-        })?;
+        let private = plugin_log::private(&plugin);
+        let spawned = command(&self.data_dir, &plugin).and_then(|mut command| {
+            command.spawn().map_err(|e| {
+                if e.kind() == std::io::ErrorKind::NotFound {
+                    format!("This plugin needs {}, which isn't on this PC.", plugin.manifest.run[0])
+                } else {
+                    format!("The plugin's program couldn't start: {e}.")
+                }
+            })
+        });
+        let mut child = spawned.inspect_err(|error| plugin_log::write(&self.data_dir, id, &private, error))?;
         // ponytail: a child it starts in its first instant could miss the job; creating it
         // suspended would close that gap.
         let job = job::Job::holding(&child).inspect_err(|_| drop(child.kill()))?;
@@ -218,16 +234,20 @@ impl Programs {
             started: Instant::now(),
             stopping: AtomicBool::new(false),
             background: plugin.manifest.background,
+            private,
+            pid: child.id(),
             key,
             job,
         });
         state.running.insert(id.to_owned(), program.clone());
+        let _ = std::fs::write(pid_file(&self.data_dir, id), program.pid.to_string());
+        self.log(id, &program, &format!("Program started (process {}).", program.pid));
         if let Some(errors) = child.stderr.take() {
-            let program = program.clone();
+            let (programs, id, program) = (self.clone(), id.to_owned(), program.clone());
             std::thread::spawn(move || {
                 let mut errors = BufReader::new(errors);
                 while let Some(line) = read_line(&mut errors) {
-                    program.note(line);
+                    programs.note(&id, &program, line);
                 }
             });
         }
@@ -243,7 +263,7 @@ impl Programs {
             let mut output = BufReader::new(output);
             while let Some(line) = read_line(&mut output) {
                 let Ok(Value::Object(mut message)) = serde_json::from_str::<Value>(&line) else {
-                    program.note(line);
+                    self.note(id, program, line);
                     continue;
                 };
                 if let Some(call) = message.get("id").and_then(Value::as_u64) {
@@ -256,7 +276,9 @@ impl Programs {
                     }
                 }
                 if let Some(data) = message.remove("show") {
-                    *lock(&program.shown) = Some(data.clone());
+                    if lock(&program.shown).replace(data.clone()).is_none() {
+                        self.log(id, program, &format!("First data shown: {data}"));
+                    }
                     // A program that floods Swoop is slowed down instead.
                     std::thread::sleep(Duration::from_millis(33).saturating_sub(told.elapsed()));
                     told = Instant::now();
@@ -267,7 +289,11 @@ impl Programs {
         // Its output is closed: let it finish, then make sure nothing is left.
         program.job.wait_empty(Duration::from_secs(1));
         program.job.kill();
-        let clean = child.wait().is_ok_and(|status| status.success());
+        let status = child.wait();
+        let clean = status.as_ref().is_ok_and(|status| status.success());
+        if std::fs::read_to_string(pid_file(&self.data_dir, id)).is_ok_and(|pid| pid == program.pid.to_string()) {
+            let _ = std::fs::remove_file(pid_file(&self.data_dir, id));
+        }
         let mut state = lock(&self.state);
         if state.running.get(id).is_some_and(|current| Arc::ptr_eq(current, program)) {
             state.running.remove(id);
@@ -277,9 +303,12 @@ impl Programs {
             for waiting in unanswered {
                 let _ = waiting.send(Err("The plugin stopped.".into()));
             }
+            self.log(id, program, "Program stopped by Swoop.");
             return;
         }
         let failed = !clean || !unanswered.is_empty();
+        let code = status.ok().and_then(|status| status.code()).unwrap_or(-1);
+        self.log(id, program, &format!("Program ended by itself with exit code {code}{}.", if unanswered.is_empty() { "" } else { " while the card waited for an answer" }));
         let count = match state.crashes.remove(id) {
             // Running well for a while makes up for earlier crashes.
             Some((key, count)) if key == program.key && program.started.elapsed() < STABLE_AFTER => count,
@@ -299,6 +328,69 @@ impl Programs {
             std::thread::sleep(Duration::from_secs(2));
             let _ = self.start(id);
         }
+    }
+}
+
+/// Holds the process id while a plugin's program runs, for `status` in another process.
+fn pid_file(data_dir: &Path, id: &str) -> PathBuf {
+    plugins::program_data(data_dir, id).with_extension("pid")
+}
+
+fn running(data_dir: &Path, id: &str) -> Option<u32> {
+    let pid = std::fs::read_to_string(pid_file(data_dir, id)).ok()?.parse().ok()?;
+    job::alive(pid).then_some(pid)
+}
+
+/// How a plugin is doing, for the agent that wrote it. Also works from `Swoop.exe --mcp`: an
+/// approved program that isn't running is started for a few seconds to see what it does.
+pub fn status(data_dir: &Path, id: &str) -> Result<Value, String> {
+    let plugin = plugins::list(data_dir).into_iter().find(|p| p.manifest.id == id).ok_or("Unknown plugin.")?;
+    let has_program = !plugin.manifest.run.is_empty();
+    let mut answer = json!({"id": id, "version": plugin.manifest.version, "enabled": plugin.enabled, "issues": plugin.issues});
+    if has_program {
+        let was_running = running(data_dir, id).is_some();
+        answer["running"] = json!(was_running);
+        if plugin.enabled && plugin.runnable && !was_running {
+            let programs = Programs::new(data_dir.to_owned(), Box::new(|_, _, _| {}));
+            let mut result = "It ran, but showed no data within 8 seconds.".to_owned();
+            match programs.start(id) {
+                Err(error) => result = error,
+                Ok(program) => {
+                    let until = Instant::now() + Duration::from_secs(8);
+                    while Instant::now() < until {
+                        std::thread::sleep(Duration::from_millis(100));
+                        if let Some(data) = lock(&program.shown).as_ref() {
+                            result = format!("It ran and showed {}", data.to_string().chars().take(500).collect::<String>());
+                            break;
+                        }
+                        if !lock(&programs.state).running.contains_key(id) {
+                            result = "It ended by itself. See the log.".into();
+                            break;
+                        }
+                    }
+                    programs.stop(id);
+                    // Its last log line is written as it ends.
+                    std::thread::sleep(Duration::from_millis(200));
+                }
+            }
+            programs.close();
+            answer["test_run"] = json!(result);
+        }
+    }
+    if !plugin.enabled {
+        answer["next"] = json!("It is off, so it can't run yet. The user turns it on in Swoop > Plugins.");
+    }
+    answer["log"] = json!(plugin_log::tail(data_dir, id, 40));
+    Ok(answer)
+}
+
+impl Programs {
+    /// Output that isn't a message: errors, warnings, debugging.
+    fn note(&self, id: &str, program: &Program, line: String) {
+        self.log(id, program, &format!("Output: {line}"));
+        // A program that floods the log is slowed down instead.
+        std::thread::sleep(Duration::from_millis(5));
+        program.note(line);
     }
 }
 
@@ -328,8 +420,66 @@ fn read_line(from: &mut impl BufRead) -> Option<String> {
     Some(String::from_utf8_lossy(&line).trim_start_matches('\u{feff}').trim_end().to_owned())
 }
 
-fn on_path(name: &str) -> Option<PathBuf> {
-    std::env::split_paths(&std::env::var_os("PATH")?).map(|dir| dir.join(name)).find(|path| path.is_file())
+/// An installed program: on the path, or where its installer puts it (`(variable, folder)`),
+/// since a path that changed while Swoop runs isn't seen until Swoop restarts.
+fn find(name: &str, places: &[(&str, &str)]) -> Option<PathBuf> {
+    let known = places.iter().filter_map(|(variable, folder)| Some(Path::new(&std::env::var_os(variable)?).join(folder)));
+    std::env::split_paths(&std::env::var_os("PATH")?).chain(known).map(|dir| dir.join(name)).find(|path| path.is_file())
+}
+
+/// Python and the arguments before a script. uv comes first: it fetches Python and the
+/// packages a script lists at its top.
+fn python() -> Option<(PathBuf, &'static [&'static str])> {
+    if let Some(uv) = find("uv.exe", &[("USERPROFILE", ".local/bin"), ("LOCALAPPDATA", "Microsoft/WinGet/Links")]) {
+        return Some((uv, &["run", "--quiet", "--no-project"]));
+    }
+    if let Some(py) = find("py.exe", &[]) {
+        return Some((py, &["-3"]));
+    }
+    // Not the stand-in Windows puts on the path, which only opens the Microsoft Store.
+    find("python.exe", &[]).filter(|path| !path.display().to_string().contains("WindowsApps")).map(|path| (path, &[] as &[&str]))
+}
+
+fn node() -> Option<PathBuf> {
+    find("node.exe", &[("ProgramFiles", "nodejs")])
+}
+
+/// The languages a plugin's `run` can name, and whether this PC has them.
+pub fn languages() -> Value {
+    json!({
+        "powershell": "ready",
+        "python": match python() {
+            Some((path, _)) if path.ends_with("uv.exe") => "ready, with packages",
+            Some(_) => "ready, without packages",
+            None => "not installed: Swoop offers to install it on the card",
+        },
+        "node": if node().is_some() { "ready, without packages" } else { "not installed: Swoop offers to install it on the card" },
+    })
+}
+
+/// Installs the language a plugin is missing, after the user clicked Install.
+pub fn install_language(name: &str) -> Result<(), String> {
+    let package = match name {
+        "Python" => "astral-sh.uv",
+        "Node" => "OpenJS.NodeJS.LTS",
+        _ => return Err("Swoop can't install that.".into()),
+    };
+    let mut command = Command::new("winget");
+    command.args(["install", "--id", package, "-e", "--silent", "--accept-package-agreements", "--accept-source-agreements"]).stdin(Stdio::null());
+    no_window(&mut command);
+    let output = command.output().map_err(|_| "Windows' installer (winget) isn't on this PC. Get App Installer from the Microsoft Store.")?;
+    if if name == "Python" { python().is_some() } else { node().is_some() } {
+        return Ok(());
+    }
+    let text = String::from_utf8_lossy(&output.stdout).into_owned();
+    let last = text.lines().map(str::trim).rfind(|line| !line.is_empty()).unwrap_or("no reason given");
+    Err(format!("{name} couldn't be installed: {last}"))
+}
+
+fn no_window(command: &mut Command) {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    command.creation_flags(CREATE_NO_WINDOW);
 }
 
 /// The command line for a plugin's `run`. Its folder for data is the working folder, not the
@@ -351,18 +501,14 @@ fn command(data_dir: &Path, plugin: &PluginInfo) -> Result<Command, String> {
             command.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", &script]);
             command
         }
-        // uv fetches Python and the packages a script lists at its top.
+        // PluginCard.tsx turns these two messages into an Install button.
+        "node" => {
+            let mut command = Command::new(node().ok_or("This plugin needs Node, which isn't on this PC.")?);
+            command.args(&args);
+            command
+        }
         "python" => {
-            let uv = on_path("uv.exe").or_else(|| std::env::var_os("USERPROFILE").map(|home| Path::new(&home).join(".local/bin/uv.exe")).filter(|path| path.is_file()));
-            let (exe, first): (PathBuf, &[&str]) = match (uv, on_path("py.exe")) {
-                (Some(uv), _) => (uv, &["run", "--quiet", "--no-project"]),
-                (None, Some(py)) => (py, &["-3"]),
-                // Not the stand-in Windows puts on the path, which only opens the Microsoft Store.
-                (None, None) => (
-                    on_path("python.exe").filter(|path| !path.display().to_string().contains("WindowsApps")).ok_or("This plugin needs Python, which isn't on this PC.")?,
-                    &[],
-                ),
-            };
+            let (exe, first) = python().ok_or("This plugin needs Python, which isn't on this PC.")?;
             let mut command = Command::new(exe);
             command.args(first).args(&args).env("PYTHONUNBUFFERED", "1").env("PYTHONUTF8", "1");
             command
@@ -376,12 +522,7 @@ fn command(data_dir: &Path, plugin: &PluginInfo) -> Result<Command, String> {
     let folder = plugins::program_data(data_dir, &manifest.id);
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     command.current_dir(&folder).env("SWOOP_DATA", &folder).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
+    no_window(&mut command);
     Ok(command)
 }
 
@@ -393,8 +534,19 @@ mod job {
     use std::time::{Duration, Instant};
 
     use windows::core::PCWSTR;
-    use windows::Win32::Foundation::{CloseHandle, HANDLE};
+    use windows::Win32::Foundation::{CloseHandle, HANDLE, STILL_ACTIVE};
     use windows::Win32::System::JobObjects::*;
+    use windows::Win32::System::Threading::{GetExitCodeProcess, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
+
+    pub fn alive(pid: u32) -> bool {
+        unsafe {
+            let Ok(process) = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) else { return false };
+            let mut code = 0;
+            let alive = GetExitCodeProcess(process, &mut code).is_ok() && code == STILL_ACTIVE.0 as u32;
+            let _ = CloseHandle(process);
+            alive
+        }
+    }
 
     pub struct Job(HANDLE);
 
@@ -469,6 +621,28 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         String::from_utf8_lossy(&out.stdout).contains(&pid.to_string())
     }
 
+    /// The guide's PowerShell example, exactly as agents copy it.
+    #[test]
+    fn the_guides_example_works() {
+        let block = |start: &str| ps_agent::PLUGIN_GUIDE.split_once(start).unwrap().1.split("```").next().unwrap().to_owned();
+        let data = std::env::temp_dir().join(format!("swoop-guide-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        let manifest = serde_json::from_value(json!({
+            "id": "guide", "name": "Guide", "version": "1.0.0", "apiVersion": 1, "card": "card.html", "icon": "data:image/svg+xml,x",
+            "description": "From the guide.", "run": ["powershell", "app.ps1"], "files": ["app.ps1"],
+        }))
+        .unwrap();
+        let files = BTreeMap::from([
+            ("app.ps1".to_owned(), block("```powershell")),
+            ("card.html".to_owned(), block("```html\n<!-- card.html -->\n<div class=\"hero\" role=\"status\"><span id=\"cpu\">")),
+        ]);
+        plugins::save_from_agent(&data, &manifest, &files).unwrap();
+        plugins::set_enabled(&data, "guide", true).unwrap();
+        let answer = status(&data, "guide").unwrap();
+        assert!(answer["test_run"].as_str().unwrap().contains("\"cpu\""), "{answer}");
+        let _ = std::fs::remove_dir_all(&data);
+    }
+
     #[test]
     fn runs_a_real_program_and_never_leaves_it_behind() {
         let data = std::env::temp_dir().join(format!("swoop-program-{}", std::process::id()));
@@ -508,9 +682,19 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
         }
         assert!(programs.open("echo").unwrap_err().contains("keeps stopping"));
         assert_eq!(lock(&events).last().unwrap(), r#"echo stopped "Out of cheese""#);
+        let log = plugin_log::tail(&data, "echo", 40).join("\n");
+        for said in ["Program started", "First data shown", "Output: Out of cheese", "exit code 3", "Call \"bad\" failed: No games are open."] {
+            assert!(log.contains(said), "{said} missing from {log}");
+        }
+        // An agent asking from another process gets a short test run.
+        let answer = status(&data, "echo").unwrap();
+        assert!(answer["test_run"].as_str().unwrap().contains("Pune"), "{answer}");
+        assert_eq!(running(&data, "echo"), None, "the test run is over");
+
         programs.restart("echo").unwrap();
         let last = programs.call("echo", "pid", Value::Null).unwrap().as_u64().unwrap();
         assert!(alive(last));
+        assert_eq!(status(&data, "echo").unwrap()["running"], true);
         programs.close();
         std::thread::sleep(Duration::from_millis(300));
         assert!(!alive(last), "nothing outlives Swoop");

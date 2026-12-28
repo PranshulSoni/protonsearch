@@ -83,6 +83,32 @@ pub fn problems(manifest: &Manifest, files: &BTreeMap<String, String>) -> Vec<&'
     if card.contains("swoop.call") && manifest.run.is_empty() && !main.contains("swoop.oncall") {
         found.push("The card uses swoop.call, so main.js must answer with swoop.onCall.");
     }
+    if manifest.run.is_empty() {
+        if card.contains("swoop.onshow") {
+            found.push("swoop.onShow gets data from the plugin's own program, so the manifest needs run.");
+        }
+    } else {
+        if !card.contains("swoop.onshow") && !card.contains("swoop.call") {
+            found.push("The card never talks to the program. Use swoop.onShow for live data or swoop.call for actions.");
+        }
+        if main.contains("swoop.oncall") {
+            found.push("With run, swoop.call goes to the program, so swoop.onCall in main.js never runs. Remove it.");
+        }
+        let script = |name: &str| [".py", ".ps1", ".js", ".mjs", ".cjs"].iter().any(|end| name.to_lowercase().ends_with(end)) && !name.contains(['/', '\\']);
+        if manifest.run.iter().any(|part| script(part) && !manifest.files.contains(part)) {
+            found.push("Every script named in run must also be listed in the manifest's files.");
+        }
+        for name in manifest.files.iter().filter(|name| script(name)) {
+            let code = files.get(name).map(|body| body.to_lowercase()).unwrap_or_default();
+            let forever = ["while true", "while 1:", "while(true)", "while (true)", "while ($true)", "while($true)", "for (;;)"].iter().any(|start| code.contains(start));
+            if forever && !["sleep", "wait", "readline", "stdin", "select", ".get(", "timeout"].iter().any(|pause| code.contains(pause)) {
+                found.push("A loop that never pauses uses a whole processor core. Sleep in it, or wait for the next message.");
+            }
+            if code.contains("[console]::in.readlineasync") {
+                found.push("[Console]::In.ReadLineAsync() blocks. Read with New-Object IO.StreamReader([Console]::OpenStandardInput()) as in plugin_guide.");
+            }
+        }
+    }
     found.extend(MAIN_CALLS.iter().filter(|(bad, _)| uses(&main, bad)).map(|(_, why)| *why));
     if uses(&main, "fetch(") && !manifest.permissions.iter().any(|p| p == "network" || p == "local-network") {
         found.push("main.js uses fetch, so ask for the \"network\" permission.");
@@ -121,6 +147,23 @@ mod tests {
             assert!(found.len() == 1 && found[0].contains(word), "{card}{main}: {found:?}");
         }
         assert!(check("", "fetch('https://a.b')", r#","permissions":["network"]"#).is_empty());
+    }
+
+    #[test]
+    fn a_program_is_checked_too() {
+        let check = |card: &str, code: &str, files: &str| {
+            let manifest = serde_json::from_str(&format!(
+                r#"{{"id":"x1","name":"X","version":"1.0.0","apiVersion":1,"card":"card.html","icon":"data:image/svg+xml,x","description":"X.","run":["python","app.py"],"files":[{files}]}}"#
+            ))
+            .unwrap();
+            problems(&manifest, &BTreeMap::from([("card.html".into(), card.into()), ("app.py".into(), code.into())]))
+        };
+        let (card, file) = ("<script>swoop.onShow(() => {})</script>", r#""app.py""#);
+        assert_eq!(check(card, "while True:\n  time.sleep(1)", file), Vec::<&str>::new());
+        for (card, code, files, word) in [("<p>x</p>", "", file, "never talks"), (card, "while True:\n  show()", file, "never pauses"), (card, "", "", "listed")] {
+            let found = check(card, code, files);
+            assert!(found.len() == 1 && found[0].contains(word), "{card}{code}: {found:?}");
+        }
     }
 
     #[test]

@@ -4,10 +4,16 @@ Swoop is a Dynamic Island for Windows that people shape with plugins. **Swoop ow
 
 - an **island card** (`card.html`): its own panel in the Dynamic Island, for looking at something or controlling it
 - **launcher results and commands** (`main.js`): answers while the user types
+- **a program of its own** (`run`): any language, any library, anything a program can do on this PC, shown on its card
 
-Pick the card when the user wants to see or adjust something, results when typing is faster, both when both are true. No build step, no packages, no imports: plain JavaScript and HTML.
+Pick the card when the user wants to see or adjust something, results when typing is faster, both when both are true. No build step.
 
-What a plugin can do: call any web API, reach devices on the home network, save data, show live information, pictures and sound, open links and copy text. It can't run programs, read files, send notifications or work while Swoop is closed. If the request needs one of those, say so instead of faking it.
+| The plugin needs | Use |
+|---|---|
+| Web APIs, home devices, saved data, links, copying text | `card.html` with `main.js`: plain JavaScript in a sandbox, no packages |
+| Apps, files, hardware, Windows, another language or its libraries, live data | `card.html` with `run` |
+
+A plugin can't send notifications or work while Swoop is closed. If the request needs one of those, say so instead of faking it.
 
 ## Package
 
@@ -31,7 +37,9 @@ What a plugin can do: call any web API, reach devices on the home network, save 
 - `id`: 2-40 lowercase letters, digits or dashes. It can't be a built-in plugin's id.
 - `version`: `major.minor.patch`. An update keeps the id and never lowers the version.
 - `apiVersion`: always `1`.
-- `main` (a `.js` name) and `card` (a `.html` name): include at least one. `files` holds exactly the files named here, each at most 512 KiB.
+- `main` (a `.js` name) and `card` (a `.html` name): include at least one.
+- The package's `files` holds the text of exactly the files the manifest names, each at most 512 KiB. Or skip the package: put `manifest.json` (only the manifest) and those files in a folder and give `create_plugin` its full path as `folder`.
+- `run`, `files` and `background` in the manifest: see "run" below.
 - `permissions`: only what is needed. `network` allows `fetch` to the internet in main.js, and `https:` pictures and sound in the card; `local-network` allows `fetch` to this PC and its network (Home Assistant, Ollama, a printer); `clipboard` allows copying text; `pai` lets the assistant Donna see its results and run its commands.
 - `config`: settings shown on the plugin's card in Swoop. `type` is `text`, `number` or `boolean`. Ask for API keys here; never put one in the code.
 - `icon`: the logo, a square SVG with a 48x48 viewBox and a full-size rounded background, as `data:image/svg+xml,` plus the URL-encoded SVG. Always include one.
@@ -93,11 +101,124 @@ swoop.onSearch((query) => {
 
 `await swoop.storage.get(key)` and `await swoop.storage.set(key, value)` keep any JSON value on this PC, shared by main.js and the card (about 500,000 characters in total). An unset key gives `undefined`.
 
+## run: a program of its own
+
+For anything on the PC: apps, files, hardware, Windows settings, devices, other languages' libraries. The plugin ships a program in any language, with the user's full access to the PC. You write all of its logic; Swoop starts it, stops it and carries messages between it and the card. Use `main.js` instead when that is enough: a plugin with `run` asks the user for full access.
+
+```json
+{ "card": "card.html", "run": ["powershell", "app.ps1"], "files": ["app.ps1"] }
+```
+
+- `run`: the command as a list. It starts with `powershell` (on every PC, no install), `python`, `node`, or any program on the PC. `list_plugins` says which languages this PC has. Prefer PowerShell when it does the job.
+- `files`: every other file the plugin needs, up to 50 text files and 4 MB in total. Plain names, no folders.
+- `background` (optional, `true`): keep running while the island is closed. Only for timers and watching something; otherwise leave it out.
+
+The program and the card talk in lines of JSON, one object per line, UTF-8:
+
+| Direction | Line | Meaning |
+|---|---|---|
+| to the program | `{"config": {"city": "Pune"}}` | Always the first line: the user's settings |
+| to the program | `{"id": 1, "call": "close", "args": {"name": "Game"}}` | The card called `swoop.call("close", { name: "Game" })` |
+| from the program | `{"id": 1, "value": 3}` or `{"id": 1, "error": "No game is open."}` | The answer, with the same `id`, within 15 seconds |
+| from the program | `{"show": {"cpu": 14}}` | New data for the card, any time. The card gets it in `swoop.onShow((data) => ...)` |
+
+- Swoop keeps the last `show`, so a card that opens again has data at once. Send it when something changes, at most a few times a second.
+- When input ends, exit. The program starts when its card opens and stops a minute after the island closes. After three crashes the card offers "Try again".
+- Save files in the folder named by the `SWOOP_DATA` environment variable, which is also the working folder. The plugin's own folder is replaced by updates; other files of the plugin sit next to the script.
+- Anything printed that isn't a JSON object goes to the plugin's log. Print errors there, never settings: they can hold keys.
+- Errors sent as `error` are shown to the user. Say what happened and what to do.
+- Never delete, send or change something the user didn't ask for by clicking. No admin rights, no hidden or encoded commands, no installers.
+
+### PowerShell
+
+Windows PowerShell 5.1. Read input this way, so waiting for the card and showing live data work together:
+
+```powershell
+# app.ps1
+$in = New-Object IO.StreamReader([Console]::OpenStandardInput())
+$cpu = New-Object Diagnostics.PerformanceCounter('Processor', '% Processor Time', '_Total')
+$config = ($in.ReadLine() | ConvertFrom-Json).config
+$read = $in.ReadLineAsync()
+while ($true) {
+  if ($read.Wait(1000)) {
+    if ($null -eq $read.Result) { exit 0 }
+    $ask = $read.Result | ConvertFrom-Json
+    try {
+      switch ($ask.call) {
+        'tasks' { Start-Process taskmgr; $value = $true }
+        default { throw "This button doesn't work yet." }
+      }
+      @{ id = $ask.id; value = $value } | ConvertTo-Json -Compress -Depth 5
+    } catch {
+      @{ id = $ask.id; error = "$_" } | ConvertTo-Json -Compress
+    }
+    $read = $in.ReadLineAsync()
+  }
+  @{ show = @{ cpu = [math]::Round($cpu.NextValue()) } } | ConvertTo-Json -Compress -Depth 5
+}
+```
+
+```html
+<!-- card.html -->
+<div class="hero" role="status"><span id="cpu">–</span><span>of your processor in use</span></div>
+<progress id="bar" max="100" aria-label="Processor use"></progress>
+<div class="row"><button class="primary" id="tasks">Open Task Manager</button></div>
+<script>
+  swoop.onShow((data) => { cpu.textContent = data.cpu + "%"; bar.value = data.cpu; });
+  tasks.onclick = () => swoop.call("tasks");
+</script>
+```
+
+### Python
+
+Runs through uv, which installs the packages listed at the top of the script. The first start can take a minute, so show a loading state.
+
+```python
+# app.py
+# /// script
+# dependencies = ["psutil"]
+# ///
+import json, sys, threading, time
+import psutil
+
+lock = threading.Lock()
+
+def send(message):
+    with lock:
+        print(json.dumps(message), flush=True)
+
+def live():
+    while True:
+        memory = psutil.virtual_memory()
+        send({"show": {"percent": memory.percent, "free": round(memory.available / 2**30, 1)}})
+        time.sleep(2)
+
+config = json.loads(sys.stdin.readline())["config"]
+threading.Thread(target=live, daemon=True).start()
+for line in sys.stdin:
+    ask = json.loads(line)
+    try:
+        if ask["call"] == "heaviest":
+            apps = sorted(psutil.process_iter(["name", "memory_percent"]), key=lambda p: p.info["memory_percent"] or 0, reverse=True)
+            send({"id": ask["id"], "value": [p.info["name"] for p in apps[:3]]})
+        else:
+            send({"id": ask["id"], "error": "This button doesn't work yet."})
+    except Exception as error:
+        send({"id": ask["id"], "error": f"That didn't work: {error}"})
+```
+
+### Build and fix it
+
+1. Write `manifest.json` and the files in a new folder.
+2. Test the program alone. It must print a `show` and then exit: `'{"config":{}}' | powershell -NoProfile -ExecutionPolicy Bypass -File app.ps1` or `'{"config":{}}' | uv run --no-project app.py`.
+3. Save it with `create_plugin` and the folder's full path.
+4. When it is on, `plugin_status` returns its log: what it printed, how it ended, failed calls and errors on the card. If something is wrong, fix the files in the folder and save again.
+
 ## card.html: an island card
 
 Swoop draws the island, its size and animation, the plugin's logo and name, the colours and the font. **`card.html` is only the content below that header:** no `<html>`, `<head>` or title needed. The card is about 465 px wide, grows with its content, and scrolls past 350 px.
 
-The card runs in a sandbox. It gets data by asking its own main.js:
+The card runs in a sandbox. It gets data by asking its own main.js, or its program if it has `run`:
 
 ```js
 // main.js
@@ -125,7 +246,7 @@ swoop.onCall(async (name, args) => {
 </script>
 ```
 
-In the card, `swoop` has `call(name, args)`, `storage.get/set`, `open(url)` and `copy(text)`. `open` and `copy` only work right after a click. An error nobody catches is shown to the user at the bottom of the card, so throw messages people understand.
+In the card, `swoop` has `call(name, args)`, `onShow(fn)` for live data from its program, `storage.get/set`, `open(url)` and `copy(text)`. `open` and `copy` only work right after a click. An error nobody catches is shown to the user at the bottom of the card, so throw messages people understand.
 
 ### UI kit
 
@@ -170,7 +291,7 @@ Swoop checks many of these when the plugin is saved. A refused plugin comes back
 
 ## Before you hand it over
 
-- Check the logic. With Node: `new Function("swoop", code)({ config: {}, onSearch: (f) => console.log(f("flip")), onCommand() {} })`.
+- Check the logic. For main.js, with Node: `new Function("swoop", code)({ config: {}, onSearch: (f) => console.log(f("flip")), onCommand() {} })`.
 - Read the UI rules once more against your card: is the answer the biggest thing on it, and could any text go?
-- Tell the user what to type, and which permissions it asks for.
-- A new plugin made by an AI agent is saved switched off. The user reviews it and turns it on in Swoop > Plugins. Later updates to it stay on, unless they ask for a new permission.
+- Tell the user what it does, what to type if it has commands, and what it asks for. Say plainly that a plugin with `run` gets full access to their PC.
+- A new plugin made by an AI agent is saved switched off. The user reviews it and turns it on in Swoop > Plugins. Later updates to it stay on, unless they ask for a new permission or add `run`.
