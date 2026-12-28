@@ -9,6 +9,7 @@ import { describePai, parsePai, runPaiActions, type PaiAction } from "../../app/
 import { plainSpeech, speak, stopSpeaking } from "../../lib/paiVoice";
 import { listNotes } from "../../lib/notesStore";
 import { currentAssistantName } from "../islandDims";
+import { CARD, CardError, CardHeader, GLASS_ICON, PLAIN_BUTTON } from "./CardChrome";
 
 /**
  * P.AI: the voice assistant that runs the app. It listens as soon as the card opens, sends
@@ -180,7 +181,7 @@ function SiriWave({
   mode,
   onClick,
   className = "block w-full",
-  canvasClassName = "h-20 w-full",
+  canvasClassName = "h-24 w-full",
 }: {
   bands: RefObject<Bands>;
   mode: WaveMode;
@@ -541,7 +542,7 @@ export function ProtonCard({ onWidth, mini = false }: { onWidth?: (width: number
         <p
           aria-live="polite"
           className={
-            "min-w-0 flex-1 text-[14px] font-semibold leading-snug " +
+            "min-w-0 flex-1 text-[15px] font-semibold leading-snug tracking-[-0.01em] " +
             (error ? "text-danger" : caption ? (fromPai ? "text-fg" : "text-fg-2") : "text-fg-3")
           }
         >
@@ -552,49 +553,44 @@ export function ProtonCard({ onWidth, mini = false }: { onWidth?: (width: number
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-2 p-4">
-      <div className="flex items-center justify-between">
-        <span className="text-[13px] font-semibold text-fg">{currentAssistantName()}</span>
-        <button
-          type="button"
-          onClick={() => {
-            const next = !voice;
-            setVoice(next);
-            localStorage.setItem(VOICE_KEY, next ? "on" : "off");
-            if (!next) stopSpeaking();
-          }}
-          aria-pressed={voice}
-          aria-label="Spoken replies"
-          title={voice ? "Spoken replies on" : "Spoken replies off"}
-          className="grid size-7 place-items-center rounded-full text-fg-3 hover:bg-raised hover:text-fg"
-        >
-          {voice ? <Volume2 size={15} /> : <VolumeX size={15} />}
-        </button>
-      </div>
+    <div className={CARD}>
+      <CardHeader
+        logo="donna"
+        title={currentAssistantName()}
+        subtitle={hint}
+        end={
+          <button
+            type="button"
+            onClick={() => {
+              const next = !voice;
+              setVoice(next);
+              localStorage.setItem(VOICE_KEY, next ? "on" : "off");
+              if (!next) stopSpeaking();
+            }}
+            aria-pressed={voice}
+            aria-label="Spoken replies"
+            title={voice ? "Spoken replies on" : "Spoken replies off"}
+            className={GLASS_ICON}
+          >
+            {voice ? <Volume2 size={16} /> : <VolumeX size={16} />}
+          </button>
+        }
+      />
       <SiriWave bands={bands} mode={mode} onClick={listen} />
       {/* Siri-style live caption: bottom-aligned so the newest words stay in view,
           older lines fade out at the top. */}
       <div
         aria-live="polite"
         className={
-          "flex max-h-[72px] flex-col justify-end overflow-hidden text-center" +
+          "flex max-h-[84px] flex-col justify-end overflow-hidden text-center" +
           (caption.length > 70 ? " [mask-image:linear-gradient(to_bottom,transparent,black_40%)]" : "")
         }
       >
         {caption ? (
-          <p className={"text-[18px] font-semibold leading-snug " + (fromPai ? "text-fg" : "text-fg-2")}>{caption}</p>
-        ) : (
-          <p className="text-[14px] font-medium text-fg-3">{hint}</p>
-        )}
+          <p className={"text-[20px] font-semibold leading-snug tracking-[-0.02em] " + (fromPai ? "text-fg" : "text-fg-2")}>{caption}</p>
+        ) : null}
       </div>
-      {error && !(denied && /microphone/i.test(error)) ? (
-        <p role="alert" className="line-clamp-2 text-center text-[12px] text-danger">
-          {error}
-        </p>
-      ) : null}
-      {phase === "thinking" || (caption && phase === "listening") ? (
-        <p className="text-center text-[12px] text-fg-3">{hint}</p>
-      ) : null}
+      {error && !(denied && /microphone/i.test(error)) ? <CardError>{error}</CardError> : null}
       {done.length ? (
         <div className="flex flex-wrap justify-center gap-1.5">
           {done.map((action, index) => (
@@ -603,7 +599,7 @@ export function ProtonCard({ onWidth, mini = false }: { onWidth?: (width: number
               type="button"
               onClick={() => void runPaiActions([action])}
               title="Run again"
-              className="rounded-full border border-line bg-raised px-2.5 py-1 text-[12px] text-fg-2 hover:text-fg"
+              className={PLAIN_BUTTON + " h-7 px-3 text-[12px]"}
             >
               {describePai(action)}
             </button>

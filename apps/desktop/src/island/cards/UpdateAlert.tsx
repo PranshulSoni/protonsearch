@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ArrowDownToLine, X } from "lucide-react";
 import { api, isTauriRuntime } from "../../bridge/api";
 import type { AvailableUpdate } from "../../bridge/types";
+import { ICON_BUTTON, PLAIN_BUTTON, PRIMARY_BUTTON } from "./CardChrome";
 
 /**
  * The island's update alert: when the automatic check (Settings > Updates)
@@ -43,11 +44,11 @@ export function UpdateAlert({ update, onClose }: { update: AvailableUpdate; onCl
 
   return (
     <div role="alert" className="flex h-full w-full items-center gap-3 px-4">
-      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-hi/20 text-hi">
-        <ArrowDownToLine size={17} />
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-hi/20 text-hi">
+        <ArrowDownToLine size={19} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[14px] font-semibold text-fg">Update to {update.version}</p>
+        <p className="truncate text-[15px] font-semibold tracking-[-0.01em] text-fg">Update to {update.version}</p>
         <p className={"truncate text-[12px] " + (state.kind === "error" ? "text-danger" : "text-fg-3")}>{detail}</p>
       </div>
       {state.kind === "downloading" ? null : (
@@ -55,14 +56,14 @@ export function UpdateAlert({ update, onClose }: { update: AvailableUpdate; onCl
           <button
             type="button"
             onClick={onClose}
-            className="flex h-8 shrink-0 items-center rounded-full bg-raised px-3 text-[12px] text-fg-2 hover:text-fg"
+            className={PLAIN_BUTTON}
           >
             Later
           </button>
           <button
             type="button"
             onClick={install}
-            className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-hi px-3 text-[12px] font-medium text-[#0b0d0e]"
+            className={PRIMARY_BUTTON}
           >
             {state.kind === "error" ? "Try again" : "Update"}
           </button>
@@ -72,9 +73,9 @@ export function UpdateAlert({ update, onClose }: { update: AvailableUpdate; onCl
         type="button"
         aria-label="Dismiss"
         onClick={onClose}
-        className="grid size-7 shrink-0 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg"
+        className={ICON_BUTTON}
       >
-        <X size={14} />
+        <X size={16} />
       </button>
     </div>
   );

@@ -118,7 +118,7 @@ Swoop is built to grow. Every plugin can be turned on or off, and its settings l
 |---|---|
 | **Notes** | Quick notes in the island. `Alt + Shift + N` starts a new one. |
 | **Weather** | Current weather and the forecast for your city. |
-| **Calendar** | A tear-off calendar for pinning notes to dates. |
+| **Calendar** | A month view with the plan for each day. |
 | **Unit Converter** | `10 km to mi`, `72 f in c`, data sizes and more. |
 | **Google Search** | Type `g` and a question to search Google. |
 | **Google Lens** | Select part of your screen and search it as an image. |

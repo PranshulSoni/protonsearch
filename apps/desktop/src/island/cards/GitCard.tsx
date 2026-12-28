@@ -6,7 +6,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { relativeTime } from "../islandData";
 import { HighlightRow } from "../ui/HighlightList";
-import { CardEmpty, CardHeader } from "./CardChrome";
+import { CARD, CardEmpty, CardHeader, CardSkeleton, GROUP, PLAIN_BUTTON, ROW, ROW_DETAIL, ROW_TITLE, RowIcon } from "./CardChrome";
 import { DrillHeader, Pane } from "./controlsShared";
 
 /** Commit subtitles end with the repo path, which the project picker already names. */
@@ -21,9 +21,6 @@ function detail(result: SearchResult): string {
 function headBranch(repo: SearchResult | undefined): string | null {
   return repo?.subtitle.match(/^Repository - (.+)$/)?.[1] ?? null;
 }
-
-const rowClass =
-  "flex w-full min-w-0 items-center gap-3 rounded-[10px] px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-hi";
 
 function Picker({
   icon: Icon,
@@ -43,14 +40,11 @@ function Picker({
       type="button"
       aria-label={`${label}: ${value}`}
       onClick={onClick}
-      className={cn(
-        "flex h-9 min-w-0 items-center gap-2 rounded-[10px] border border-line bg-raised px-2.5 text-[13px] text-fg outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-hi",
-        className,
-      )}
+      className={cn(PLAIN_BUTTON, "h-9 min-w-0 shrink justify-start", className)}
     >
-      <Icon size={15} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-fg-2" />
+      <Icon size={15} aria-hidden="true" className="shrink-0 text-fg-3" />
       <span className="min-w-0 flex-1 truncate text-left">{value}</span>
-      <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-fg-3" />
+      <ChevronDown size={14} aria-hidden="true" className="shrink-0 text-fg-3" />
     </button>
   );
 }
@@ -70,20 +64,20 @@ function Choices({
     <Pane onEscape={onBack}>
       <DrillHeader title={title} onBack={onBack} />
       <ScrollArea className="min-h-0 flex-1">
-        <div role="group" aria-label={title} className="flex flex-col gap-1">
+        <div role="group" aria-label={title} className={cn(GROUP, "flex flex-col gap-0.5")}>
           {items.map((item) => (
             <button
               key={item.id}
               type="button"
               aria-current={item.current || undefined}
               onClick={() => onPick(item.id)}
-              className={cn(rowClass, "hover:bg-hover")}
+              className={cn(ROW, "min-h-11 hover:bg-hover")}
             >
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium text-fg">{item.label}</span>
-                {item.hint ? <span className="block truncate text-[12px] text-fg-3">{item.hint}</span> : null}
+                <span className={ROW_TITLE}>{item.label}</span>
+                {item.hint ? <span className={ROW_DETAIL}>{item.hint}</span> : null}
               </span>
-              {item.current ? <Check size={15} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-hi" /> : null}
+              {item.current ? <Check size={17} strokeWidth={2.5} aria-hidden="true" className="shrink-0 text-hi" /> : null}
             </button>
           ))}
         </div>
@@ -91,14 +85,6 @@ function Choices({
     </Pane>
   );
 }
-
-const skeleton = (
-  <div aria-hidden="true" className="flex flex-col gap-2">
-    {[0, 1, 2].map((row) => (
-      <span key={row} className="h-10 rounded-[10px] bg-raised" />
-    ))}
-  </div>
-);
 
 export function GitCard({
   results,
@@ -180,7 +166,7 @@ export function GitCard({
   if (error) {
     body = <CardEmpty title="This source is unavailable." hint={error} />;
   } else if (pending && results.length === 0) {
-    body = skeleton;
+    body = <CardSkeleton />;
   } else if (!repo) {
     body = <CardEmpty title="No Git activity yet." hint="Turn on reading repositories on the Git plugin's page." />;
   } else if (view === "projects") {
@@ -228,9 +214,9 @@ export function GitCard({
           />
         </div>
         {commits === null ? (
-          skeleton
+          <CardSkeleton />
         ) : rows.length === 0 ? (
-          <p className="px-1 text-[12px] text-fg-3">No commits on this branch.</p>
+          <p className="px-1 pb-3 text-[13px] text-fg-3">No commits on this branch.</p>
         ) : (
           <ScrollArea className="min-h-0 flex-1">
             <div
@@ -239,7 +225,7 @@ export function GitCard({
               aria-label="Git activity"
               tabIndex={0}
               onKeyDown={handleKeyDown}
-              className="flex flex-col gap-1 outline-none"
+              className={cn(GROUP, "flex flex-col outline-none")}
             >
               {rows.map((result, index) => {
                 const time = relativeTime(result.meta?.modified);
@@ -249,7 +235,6 @@ export function GitCard({
                     layoutId="git-highlight"
                     active={index === current}
                     onHover={() => setPicked(index)}
-                    className="rounded-[10px]"
                   >
                     <button
                       type="button"
@@ -257,14 +242,14 @@ export function GitCard({
                         setPicked(index);
                         onOpen(result);
                       }}
-                      className={rowClass}
+                      className={ROW}
                     >
-                      <span className="grid size-8 shrink-0 place-items-center rounded-[10px] border border-line bg-raised text-fg-2">
-                        <GitCommitHorizontal size={15} strokeWidth={1.75} />
-                      </span>
+                      <RowIcon>
+                        <GitCommitHorizontal size={18} aria-hidden="true" />
+                      </RowIcon>
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13px] font-medium text-fg">{result.title}</span>
-                        <span className="block truncate text-[12px] text-fg-3">{detail(result)}</span>
+                        <span className={ROW_TITLE}>{result.title}</span>
+                        <span className={ROW_DETAIL}>{detail(result)}</span>
                       </span>
                       {time ? <span className="shrink-0 text-[12px] tabular-nums text-fg-3">{time}</span> : null}
                     </button>
@@ -279,10 +264,10 @@ export function GitCard({
   }
 
   return (
-    <div className="flex max-h-[460px] min-h-0 flex-1 flex-col gap-3 p-4">
+    <div className={CARD}>
       {view === "commits" || !repo ? (
         <CardHeader
-          icon={GitBranch}
+          logo="git"
           title="Git"
           subtitle={repos.length ? `${repos.length} ${repos.length === 1 ? "project" : "projects"}` : "Recent commits"}
         />

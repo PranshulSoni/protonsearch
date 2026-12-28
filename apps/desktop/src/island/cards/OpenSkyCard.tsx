@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { cn } from "@/lib/utils";
 import { api, isTauriRuntime } from "../../bridge/api";
 import type {
   DesktopSnapshot,
@@ -7,6 +9,7 @@ import type {
   OpenSkyMode,
   OpenSkyStatus,
 } from "../../bridge/types";
+import { CARD, CardError, CardHeader, FIELD, GLASS_BUTTON, GROUP, INPUT, PLAIN_BUTTON, PRIMARY_BUTTON } from "./CardChrome";
 
 const INITIAL_STATUS: OpenSkyStatus = {
   state: "idle",
@@ -155,70 +158,41 @@ export function OpenSkyCard() {
 
   const errorText = localError ?? status.error;
 
+  const notice = "flex items-center justify-between gap-3 rounded-[20px] py-2 pr-2 pl-3.5 text-[13px] text-fg";
+
   return (
-    <section
-      className="island-card opensky-card"
-      aria-label="OpenSky"
-      style={{ display: "flex", flexDirection: "column", gap: 10, padding: "12px 14px", height: "100%" }}
-    >
-      <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <strong style={{ fontSize: 13, letterSpacing: "0.01em" }}>OpenSky</strong>
-          <span
-            role="status"
-            style={{
-              fontSize: 11,
-              padding: "2px 8px",
-              borderRadius: 999,
-              background: isRunning ? "rgba(56, 189, 248, 0.2)" : "rgba(255, 255, 255, 0.08)",
-              color: isRunning ? "#7dd3fc" : "inherit",
-            }}
-          >
-            {stateLabel(status.state)}
-          </span>
-        </div>
+    <section aria-label="OpenSky" className={CARD}>
+      <CardHeader
+        logo="opensky"
+        title="OpenSky"
+        subtitle={stateLabel(status.state)}
+        end={
+          <div className="flex shrink-0 gap-1.5">
+            <button
+              type="button"
+              onClick={() => setMode((m) => (m === "control" ? "guide" : "control"))}
+              disabled={isRunning}
+              title="Switch between full desktop control and visual annotation guidance only"
+              className={GLASS_BUTTON}
+            >
+              {mode === "control" ? "Control" : "Guide only"}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setMouseSpeed((s) => (s === "normal" ? "fastest" : s === "fastest" ? "deliberate" : "normal"))
+              }
+              disabled={isRunning}
+              title="Cursor movement speed"
+              className={GLASS_BUTTON}
+            >
+              Speed: {mouseSpeed}
+            </button>
+          </div>
+        }
+      />
 
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <button
-            type="button"
-            onClick={() => setMode((m) => (m === "control" ? "guide" : "control"))}
-            disabled={isRunning}
-            style={{
-              fontSize: 11,
-              padding: "3px 8px",
-              borderRadius: 8,
-              border: "1px solid rgba(255,255,255,0.14)",
-              background: mode === "guide" ? "rgba(56, 189, 248, 0.22)" : "rgba(255,255,255,0.06)",
-              color: "inherit",
-              cursor: isRunning ? "not-allowed" : "pointer",
-            }}
-            title="Switch between full desktop control and visual annotation guidance only"
-          >
-            {mode === "control" ? "Control" : "Guide only"}
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              setMouseSpeed((s) => (s === "normal" ? "fastest" : s === "fastest" ? "deliberate" : "normal"))
-            }
-            disabled={isRunning}
-            style={{
-              fontSize: 11,
-              padding: "3px 8px",
-              borderRadius: 8,
-              border: "1px solid rgba(255,255,255,0.14)",
-              background: "rgba(255,255,255,0.06)",
-              color: "inherit",
-              cursor: isRunning ? "not-allowed" : "pointer",
-            }}
-            title="Cursor movement speed"
-          >
-            Speed: {mouseSpeed}
-          </button>
-        </div>
-      </header>
-
-      <form onSubmit={(e) => void handleSubmit(e)} style={{ display: "flex", gap: 6 }}>
+      <form onSubmit={(e) => void handleSubmit(e)} className={cn(FIELD, "flex shrink-0 items-center gap-1.5 rounded-[22px] p-1.5")}>
         <input
           type="text"
           value={input}
@@ -231,176 +205,82 @@ export function OpenSkyCard() {
                 : "Tell OpenSky what to do on screen…"
           }
           aria-label="OpenSky instruction"
-          style={{
-            flex: 1,
-            fontSize: 12.5,
-            padding: "7px 10px",
-            borderRadius: 10,
-            border: "1px solid rgba(255,255,255,0.14)",
-            background: "rgba(255,255,255,0.06)",
-            color: "inherit",
-            outline: "none",
-          }}
+          className={cn(INPUT, "h-8 flex-1 px-2.5")}
         />
-        <button
-          type="submit"
-          disabled={busy || !input.trim()}
-          style={{
-            fontSize: 12,
-            fontWeight: 600,
-            padding: "7px 12px",
-            borderRadius: 10,
-            border: "none",
-            background: "#38bdf8",
-            color: "#09111a",
-            cursor: busy || !input.trim() ? "not-allowed" : "pointer",
-            opacity: busy || !input.trim() ? 0.5 : 1,
-          }}
-        >
-          {isRunning ? "Steer" : "Run"}
-        </button>
-        {isRunning && (
+        {isRunning ? (
           <button
             type="button"
             onClick={() => void handleStop()}
-            style={{
-              fontSize: 12,
-              fontWeight: 600,
-              padding: "7px 10px",
-              borderRadius: 10,
-              border: "none",
-              background: "rgba(248, 113, 113, 0.22)",
-              color: "#fca5a5",
-              cursor: "pointer",
-            }}
             title="Stop immediately (or press Esc twice anywhere)"
+            className={cn(PLAIN_BUTTON, "bg-danger/15 text-danger")}
           >
             Stop
           </button>
-        )}
+        ) : null}
+        <button type="submit" disabled={busy || !input.trim()} className={PRIMARY_BUTTON}>
+          {isRunning ? "Steer" : "Run"}
+        </button>
       </form>
 
-      {status.state === "paused_human" && (
-        <div
-          role="alert"
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            padding: "7px 10px",
-            borderRadius: 10,
-            background: "rgba(251, 191, 36, 0.16)",
-            fontSize: 12,
-          }}
-        >
-          <span>You moved the mouse — OpenSky paused.</span>
-          <button type="button" onClick={() => void handleResume()} style={{ fontSize: 11.5, padding: "3px 9px", borderRadius: 7 }}>
+      {status.state === "paused_human" ? (
+        <div role="alert" className={cn(notice, "bg-warn/15")}>
+          <span>You moved the mouse, so OpenSky paused.</span>
+          <button type="button" onClick={() => void handleResume()} className={PRIMARY_BUTTON}>
             Resume
           </button>
         </div>
-      )}
+      ) : null}
 
-      {status.pendingConfirmation && (
-        <div
-          role="alert"
-          style={{
-            display: "flex",
-            flexDirection: "column",
-            gap: 6,
-            padding: "8px 10px",
-            borderRadius: 10,
-            background: "rgba(248, 113, 113, 0.16)",
-            fontSize: 12,
-          }}
-        >
-          <strong>Confirm sensitive action</strong>
-          <span>{status.pendingConfirmation.reason}</span>
-          <div style={{ display: "flex", gap: 6 }}>
-            <button type="button" onClick={() => void handleApprove(true)} style={{ fontSize: 11.5, padding: "4px 10px", borderRadius: 7 }}>
-              Allow
-            </button>
-            <button type="button" onClick={() => void handleApprove(false)} style={{ fontSize: 11.5, padding: "4px 10px", borderRadius: 7 }}>
+      {status.pendingConfirmation ? (
+        <div role="alert" className={cn(notice, "bg-danger/15")}>
+          <span className="min-w-0">
+            <strong className="block font-semibold">Confirm sensitive action</strong>
+            {status.pendingConfirmation.reason}
+          </span>
+          <span className="flex shrink-0 gap-1.5">
+            <button type="button" onClick={() => void handleApprove(false)} className={PLAIN_BUTTON}>
               Skip
             </button>
-          </div>
-        </div>
-      )}
-
-      {errorText && (
-        <div role="alert" style={{ fontSize: 11.5, color: "#fca5a5", padding: "4px 2px" }}>
-          {errorText}
-        </div>
-      )}
-
-      <div style={{ fontSize: 12, opacity: 0.85, lineHeight: 1.4 }}>{status.lastMessage}</div>
-
-      <div
-        style={{
-          flex: 1,
-          minHeight: 72,
-          overflowY: "auto",
-          display: "flex",
-          flexDirection: "column",
-          gap: 4,
-          padding: "6px 8px",
-          borderRadius: 10,
-          background: "rgba(255,255,255,0.04)",
-          fontSize: 11.5,
-        }}
-      >
-        {status.steps.length === 0 ? (
-          <span style={{ opacity: 0.6 }}>
-            Double-press Esc anywhere to stop. Configure local Ollama (fara:7b / qwen2.5vl) or a cloud model in Plugins → OpenSky.
-          </span>
-        ) : (
-          status.steps.map((step, i) => (
-            <div key={`${step.timestampMs}-${i}`} style={{ display: "flex", gap: 6 }}>
-              <span style={{ opacity: 0.55 }}>#{step.step}</span>
-              <span>{step.summary}</span>
-            </div>
-          ))
-        )}
-      </div>
-
-      <footer style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, fontSize: 11 }}>
-        <div style={{ display: "flex", gap: 6 }}>
-          <button
-            type="button"
-            onClick={() => void handleSnapshot()}
-            style={{
-              fontSize: 11,
-              padding: "3px 8px",
-              borderRadius: 8,
-              border: "1px solid rgba(255,255,255,0.12)",
-              background: "rgba(255,255,255,0.05)",
-              color: "inherit",
-              cursor: "pointer",
-            }}
-          >
-            Test vision + UIA
-          </button>
-          {status.overlayActive && (
-            <button
-              type="button"
-              onClick={() => void handleClearOverlay()}
-              style={{
-                fontSize: 11,
-                padding: "3px 8px",
-                borderRadius: 8,
-                border: "1px solid rgba(255,255,255,0.12)",
-                background: "rgba(255,255,255,0.05)",
-                color: "inherit",
-                cursor: "pointer",
-              }}
-            >
-              Clear overlay ({status.annotations.length})
+            <button type="button" onClick={() => void handleApprove(true)} className={PRIMARY_BUTTON}>
+              Allow
             </button>
+          </span>
+        </div>
+      ) : null}
+
+      {errorText ? <CardError>{errorText}</CardError> : null}
+
+      <ScrollArea className="min-h-0 flex-1">
+        <div className={cn(GROUP, "px-3.5 py-2.5 text-[13px] leading-[19px]")}>
+          <p className="text-fg">{status.lastMessage}</p>
+          {status.steps.length === 0 ? (
+            <p className="mt-1 text-fg-3">Pick the model it uses on the OpenSky plugin's page.</p>
+          ) : (
+            <ol className="mt-1.5 flex flex-col gap-1">
+              {status.steps.map((step, i) => (
+                <li key={`${step.timestampMs}-${i}`} className="flex gap-2.5 text-fg-2">
+                  <span className="w-4 shrink-0 text-right tabular-nums text-fg-3">{step.step}</span>
+                  <span>{step.summary}</span>
+                </li>
+              ))}
+            </ol>
           )}
         </div>
-        <span style={{ opacity: 0.6 }}>
-          {snap
-            ? `${snap.elements.length} UIA · ${snap.captureMs + snap.uiaMs} ms`
-            : "Esc×2 kill switch"}
+      </ScrollArea>
+
+      <footer className="flex items-center justify-between gap-2 text-[12px] text-fg-3">
+        <div className="flex gap-1.5">
+          <button type="button" onClick={() => void handleSnapshot()} className={cn(PLAIN_BUTTON, "h-7 px-3 text-[12px]")}>
+            Test what it sees
+          </button>
+          {status.overlayActive ? (
+            <button type="button" onClick={() => void handleClearOverlay()} className={cn(PLAIN_BUTTON, "h-7 px-3 text-[12px]")}>
+              Clear overlay ({status.annotations.length})
+            </button>
+          ) : null}
+        </div>
+        <span className="pr-1 tabular-nums">
+          {snap ? `${snap.elements.length} controls found · ${snap.captureMs + snap.uiaMs} ms` : "Esc×2 kill switch"}
         </span>
       </footer>
     </section>

@@ -1,16 +1,16 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowLeft, ArrowUp, Bot, Brain, Check, ChevronDown, FilePen, Globe, SquareTerminal, Pause, Pencil, Play, Trash2 } from "lucide-react";
+import { ArrowUp, Brain, Check, ChevronDown, ChevronLeft, FilePen, Globe, SquareTerminal, Pause, Pencil, Play, Trash2, X } from "lucide-react";
 import { api } from "../../bridge/api";
-import type { AgentModel, AgentStatus, AgentTask, AgentTaskRuntime, AgentTaskState } from "../../bridge/types";
+import type { AgentModel, AgentStatus, AgentTask, AgentTaskState } from "../../bridge/types";
 import { buildAgentRunRequest, createAgentRunId, DEFAULT_AGENT_MODEL, THINKING_LEVELS } from "../../app/agentRun";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { HighlightRow } from "../ui/HighlightList";
-import { CardEmpty, CardHeader } from "./CardChrome";
+import { CARD, CardEmpty, CardError, CardHeader, FIELD, GLASS_ICON, GROUP, ICON_BUTTON, INPUT, PLAIN_BUTTON, PRIMARY_BUTTON, ROW, ROW_DETAIL, ROW_TITLE } from "./CardChrome";
 // Markdown pulls in react-markdown + KaTeX; load it only when an answer is shown.
 const Markdown = lazy(() => import("./Markdown").then((m) => ({ default: m.Markdown })));
 import { autoRunnable, describePai, parsePai, runPaiAction, runPaiActions } from "../../app/paiActions";
-import { Pane, iconButton } from "./controlsShared";
+import { Pane } from "./controlsShared";
 
 // Red = failed, pulsing orange = working, green = done.
 const STATE: Record<AgentTaskState, { label: string; dot: string }> = {
@@ -22,15 +22,36 @@ const STATE: Record<AgentTaskState, { label: string; dot: string }> = {
   offline: { label: "Offline", dot: "bg-fg-3" },
 };
 
-const RUNTIME_TILE: Record<AgentTaskRuntime, string> = {
-  pi: "Pi",
-  pydantic: "Py",
-  unknown: "?",
-};
-
 function StatusDot({ state }: { state: AgentTaskState }) {
   const { label, dot } = STATE[state];
   return <span role="img" aria-label={label} title={label} className={cn("size-2 shrink-0 rounded-full", dot)} />;
+}
+
+/** The state of an agent in the list: a turning ring while it works, then a tick or a mark. */
+function StateIcon({ state }: { state: AgentTaskState }) {
+  const { label } = STATE[state];
+  const working = state === "queued" || state === "running";
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className={cn(
+        "grid size-8 shrink-0 place-items-center rounded-full",
+        state === "completed" ? "bg-ok/15 text-ok" : state === "failed" ? "bg-danger/15 text-danger" : "bg-active text-fg-3",
+      )}
+    >
+      {working ? (
+        <span className="size-[18px] animate-spin rounded-full border-2 border-hi/25 border-t-hi motion-reduce:animate-none" />
+      ) : state === "completed" ? (
+        <Check size={17} strokeWidth={2.5} />
+      ) : state === "failed" ? (
+        <X size={17} strokeWidth={2.5} />
+      ) : (
+        <Pause size={15} />
+      )}
+    </span>
+  );
 }
 
 /** A thread is the task that started it plus the follow-ups sent from its chat, oldest first. */
@@ -122,21 +143,21 @@ function Composer({
     if (value && !busy && (await onSend(value))) setText("");
   };
   const chip =
-    "flex h-7 shrink-0 items-center gap-1 rounded-[8px] px-2 text-[12px] text-fg-2 outline-none hover:bg-hi/10 hover:text-fg focus-visible:ring-2 focus-visible:ring-hi aria-expanded:bg-hi/10 aria-expanded:text-fg";
+    "flex h-7 shrink-0 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium text-fg-2 outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-hi aria-expanded:bg-hover aria-expanded:text-fg";
   return (
     <div className="flex flex-col gap-1.5">
       <form
         onSubmit={submit}
-        className="flex flex-col gap-1 rounded-[14px] border border-line bg-raised p-1.5 pl-3 focus-within:border-hi/60"
+        className={cn(FIELD, "flex flex-col gap-0.5 rounded-[20px] p-1.5")}
       >
         <input
           aria-label={placeholder}
           value={text}
           onChange={(event) => setText(event.target.value)}
           placeholder={placeholder}
-          className="h-8 min-w-0 bg-transparent text-[13px] text-fg outline-none placeholder:text-fg-3"
+          className={cn(INPUT, "h-8 px-2")}
         />
-        <div className="-ml-1.5 flex items-center gap-1">
+        <div className="flex items-center gap-0.5">
         <button
           type="button"
           aria-haspopup="listbox"
@@ -164,9 +185,9 @@ function Composer({
           type="submit"
           aria-label="Send"
           disabled={busy || !text.trim()}
-          className="ml-auto grid size-7 shrink-0 place-items-center rounded-full bg-hi text-[#0b0d0e] outline-none focus-visible:ring-2 focus-visible:ring-hi disabled:opacity-40"
+          className="ml-auto grid size-8 shrink-0 place-items-center rounded-full bg-hi text-on-hi outline-none focus-visible:ring-2 focus-visible:ring-hi disabled:bg-active disabled:text-fg-3"
         >
-          <ArrowUp size={15} strokeWidth={2} aria-hidden="true" />
+          <ArrowUp size={17} strokeWidth={2.5} aria-hidden="true" />
         </button>
         </div>
       </form>
@@ -179,7 +200,7 @@ function Composer({
             closeOnEscape(event);
             if (picker === "thinking") listKeys(event);
           }}
-          className="flex max-h-48 flex-col gap-1 rounded-[12px] border border-line bg-raised p-1 shadow-lg"
+          className="flex max-h-48 flex-col gap-1 rounded-[20px] bg-raised p-1 outline-none"
           ref={(node) => {
             if (node && picker === "thinking" && !node.contains(document.activeElement)) node.focus();
           }}
@@ -195,7 +216,7 @@ function Composer({
               }}
               onKeyDown={listKeys}
               placeholder="Search models…"
-              className="h-8 shrink-0 rounded-[8px] border-b border-line bg-transparent px-2.5 text-[12px] text-fg outline-none placeholder:text-fg-3"
+              className={cn(INPUT, "h-8 shrink-0 px-2.5 text-[13px]")}
             />
           ) : null}
           <div ref={listRef} className="flex min-h-0 flex-col gap-0.5 overflow-y-auto">
@@ -208,7 +229,7 @@ function Composer({
                 data-active={index === highlighted}
                 onMouseEnter={() => setActive(index)}
                 onClick={() => pick(index)}
-                className="flex items-center gap-2 rounded-[8px] px-2.5 py-1.5 text-left text-[12px] text-fg outline-none aria-selected:text-hi data-[active=true]:bg-hi/10"
+                className="flex items-center gap-2 rounded-[14px] px-2.5 py-1.5 text-left text-[13px] text-fg outline-none aria-selected:text-hi data-[active=true]:bg-hover"
               >
                 <span className="min-w-0 flex-1 truncate">{row.label}</span>
                 {row.meta ? <span className="shrink-0 text-fg-3">{row.meta}</span> : null}
@@ -316,7 +337,7 @@ function Turn({ task, onReply }: { task: AgentTask; onReply: (text: string) => v
   const steps = task.log.filter((entry) => entry.level !== "error" && entry.message.startsWith("tool: "));
   return (
     <div className="flex flex-col gap-2">
-      <p className="ml-10 self-end whitespace-pre-wrap rounded-[14px] bg-raised px-3 py-2 text-[13px] text-fg">
+      <p className="ml-10 self-end whitespace-pre-wrap rounded-[18px] rounded-br-[6px] bg-raised px-3.5 py-2 text-[14px] leading-5 text-fg">
         {task.promptSummary || task.title}
       </p>
       {steps.length > 0 ? (
@@ -344,7 +365,7 @@ function Turn({ task, onReply }: { task: AgentTask; onReply: (text: string) => v
               key={index}
               type="button"
               onClick={() => void runPaiAction(action).then(() => setFailed(null), (reason) => setFailed(String(reason)))}
-              className="rounded-full border border-line bg-raised px-2.5 py-1 text-[12px] text-fg-2 hover:text-fg"
+              className={cn(PLAIN_BUTTON, "h-7 px-3 text-[12px]")}
             >
               {describePai(action)}
             </button>
@@ -361,7 +382,7 @@ function Turn({ task, onReply }: { task: AgentTask; onReply: (text: string) => v
                 setFailed(null);
                 onReply(`Swoop refused the plugin. Fix it and send the whole plugin again.\n${failed}`);
               }}
-              className="mt-1.5 block rounded-full border border-line bg-raised px-2.5 py-1 text-fg-2 hover:text-fg"
+              className={cn(PLAIN_BUTTON, "mt-1.5 h-7 px-3 text-[12px]")}
             >
               Ask the agent to fix it
             </button>
@@ -432,25 +453,17 @@ function AgentRow({
   const root = thread[0];
   const last = thread[thread.length - 1];
   return (
-    <HighlightRow layoutId="agent-roster-highlight" active={active} onHover={() => onHover(root.id)} className="rounded-[10px]">
-      <div className="group flex items-center gap-1 pr-1">
+    <HighlightRow layoutId="agent-roster-highlight" active={active} onHover={() => onHover(root.id)}>
+      <div className="group flex items-center pr-1.5">
         <button
           type="button"
           onClick={() => onOpen(root.id)}
-          className="flex min-w-0 flex-1 items-center gap-3 rounded-[10px] px-2.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-hi"
+          className={cn(ROW, "flex-1")}
         >
-          <span
-            aria-hidden="true"
-            className="grid size-8 shrink-0 place-items-center rounded-[10px] border border-line bg-raised text-[11px] font-semibold text-fg-2"
-          >
-            {RUNTIME_TILE[root.runtime]}
-          </span>
+          <StateIcon state={last.state} />
           <span className="min-w-0 flex-1">
-            <span className="flex min-w-0 items-center gap-2">
-              <span className="truncate text-[13px] font-medium text-fg">{root.title}</span>
-              <StatusDot state={last.state} />
-            </span>
-            <span className="block truncate text-[12px] text-fg-3">
+            <span className={ROW_TITLE}>{root.title}</span>
+            <span className={ROW_DETAIL}>
               {(last.answer && parsePai(last.answer).speech) || last.error?.message || last.promptSummary}
             </span>
           </span>
@@ -459,7 +472,7 @@ function AgentRow({
           type="button"
           aria-label={`Delete ${root.title}`}
           onClick={() => onDelete(root.id)}
-          className={cn(iconButton, "size-8 shrink-0 opacity-0 group-hover:opacity-100 focus-visible:opacity-100")}
+          className={cn(ICON_BUTTON, "opacity-0 group-hover:opacity-100 focus-visible:opacity-100")}
         >
           <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
         </button>
@@ -541,16 +554,12 @@ export function AgentsCard({
     );
   };
 
-  const errorLine = error ? (
-    <p role="alert" className="line-clamp-2 text-[12px] text-danger">
-      {error}
-    </p>
-  ) : null;
+  const errorLine = error ? <CardError>{error}</CardError> : null;
 
   if (!configured) {
     return (
-      <div className="flex max-h-[460px] min-h-0 flex-1 flex-col gap-3 p-4">
-        <CardHeader icon={Bot} title="Agents" subtitle="Not configured" />
+      <div className={CARD}>
+        <CardHeader logo="agents" title="Agents" subtitle="Not configured" />
         <CardEmpty title="No agent installed." hint="Install Pi, then add an AI provider on the Agents plugin's page." />
         <button
           type="button"
@@ -564,7 +573,7 @@ export function AgentsCard({
               .then(() => onChanged?.(), (reason) => setError(String(reason)))
               .finally(() => setBusy(false));
           }}
-          className="h-8 self-center rounded-full bg-hi px-4 text-[13px] font-medium text-[#0b0d0e] outline-none focus-visible:ring-2 focus-visible:ring-hi disabled:opacity-40"
+          className={cn(PRIMARY_BUTTON, "mb-3 self-center")}
         >
           {busy ? "Installing…" : "Install agent"}
         </button>
@@ -591,16 +600,16 @@ export function AgentsCard({
       }
     };
     return (
-      <div className="flex max-h-[460px] min-h-0 flex-1 flex-col gap-3 p-4">
+      <div className={CARD}>
         <Pane onEscape={() => setOpenId(null)}>
           <div className="flex items-center gap-2">
-            <button type="button" aria-label="Back" autoFocus onClick={() => setOpenId(null)} className={cn(iconButton, "size-8 shrink-0")}>
-              <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
+            <button type="button" aria-label="Back" autoFocus onClick={() => setOpenId(null)} className={GLASS_ICON}>
+              <ChevronLeft size={18} className="-ml-0.5" aria-hidden="true" />
             </button>
             {renameDraft === null ? (
               <>
-                <h3 className="min-w-0 truncate text-[15px] font-semibold leading-5">{open.title}</h3>
-                <button type="button" aria-label="Rename agent" onClick={beginRename} className={cn(iconButton, "size-8 shrink-0")}>
+                <h3 className="min-w-0 truncate text-[16px] font-semibold leading-5 tracking-[-0.015em]">{open.title}</h3>
+                <button type="button" aria-label="Rename agent" onClick={beginRename} className={ICON_BUTTON}>
                   <Pencil size={15} strokeWidth={1.75} aria-hidden="true" />
                 </button>
               </>
@@ -619,22 +628,22 @@ export function AgentsCard({
                   }
                 }}
                 onBlur={() => endRename(true)}
-                className="h-8 min-w-0 flex-1 rounded-[10px] border border-line bg-raised px-2 text-[15px] font-semibold text-fg outline-none focus:border-hi/60"
+                className="h-8 min-w-0 flex-1 rounded-[12px] bg-raised px-3 text-[15px] font-semibold text-fg outline-none focus:ring-[1.5px] focus:ring-hi/70"
               />
             )}
             <StatusDot state={last.state} />
             <span className="flex-1" />
             {last.controls.canPause ? (
-              <button type="button" aria-label="Pause" onClick={() => onPause(last.id)} className={cn(iconButton, "size-8 shrink-0")}>
+              <button type="button" aria-label="Pause" onClick={() => onPause(last.id)} className={ICON_BUTTON}>
                 <Pause size={15} strokeWidth={1.75} aria-hidden="true" />
               </button>
             ) : null}
             {last.controls.canResume ? (
-              <button type="button" aria-label="Resume" onClick={() => onResume(last.id)} className={cn(iconButton, "size-8 shrink-0")}>
+              <button type="button" aria-label="Resume" onClick={() => onResume(last.id)} className={ICON_BUTTON}>
                 <Play size={15} strokeWidth={1.75} aria-hidden="true" />
               </button>
             ) : null}
-            <button type="button" aria-label="Delete agent" onClick={() => remove(open.id)} className={cn(iconButton, "size-8 shrink-0")}>
+            <button type="button" aria-label="Delete agent" onClick={() => remove(open.id)} className={ICON_BUTTON}>
               <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
             </button>
           </div>
@@ -656,8 +665,8 @@ export function AgentsCard({
   }
 
   return (
-    <div className="flex max-h-[460px] min-h-0 flex-1 flex-col gap-3 p-4">
-      <CardHeader icon={Bot} title="Agents" subtitle={status?.runtime ?? "Agents"} />
+    <div className={CARD}>
+      <CardHeader logo="agents" title="Agents" subtitle={status?.runtime ?? "Agents"} />
       <Composer
         placeholder="Ask the agent…"
         busy={busy}
@@ -673,7 +682,7 @@ export function AgentsCard({
         <CardEmpty title="No agents yet." hint="Ask the agent something above to start one." />
       ) : (
         <ScrollArea className="min-h-0 flex-1">
-          <div role="group" aria-label="Agents" className="flex flex-col gap-1">
+          <div role="group" aria-label="Agents" className={cn(GROUP, "flex flex-col")}>
             {roots.map((root) => (
               <AgentRow
                 key={root.id}

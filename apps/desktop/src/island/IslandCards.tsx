@@ -1,64 +1,18 @@
-import type { IslandCardId, SearchResult, SearchScope } from "../bridge/types";
+import type { SearchResult, SearchScope } from "../bridge/types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { motion } from "motion/react";
+import { Search } from "lucide-react";
 import { Logo } from "../components/Logo";
 import { groupResultsInRankOrder } from "../lib/results";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { SharedResultRow } from "../launcher/SharedResultRow";
-import { IslandIcon, type IslandIconName } from "./IslandIcon";
+import { CARD, CardEmpty, CardHeader } from "./cards/CardChrome";
 import { AnimatedTabs } from "./ui/AnimatedTabs";
 import { HighlightRow } from "./ui/HighlightList";
 
 /** Search card and the fallback for a card id with no adapter. The other cards live in ./cards. */
 
 const optionDomId = (result: SearchResult) => "island-opt-" + result.id.replace(/[^a-zA-Z0-9_-]/g, "_");
-
-const CARD_ICON: Record<IslandCardId, IslandIconName> = {
-  search: "search",
-  media: "media",
-  clipboard: "clipboard",
-  agent: "agent",
-  controls: "controls",
-  browser: "browser",
-  git: "git",
-  bell: "bell",
-  weather: "brightness",
-  notes: "clipboard",
-  calendar: "bell",
-  proton: "agent",
-  opensky: "agent",
-};
-
-function CardHead({
-  card,
-  title,
-  subtitle,
-}: {
-  card: IslandCardId;
-  title: string;
-  subtitle: string;
-}) {
-  return (
-    <header className="island-card-head">
-      <span className="island-icon-tile">
-        <IslandIcon name={CARD_ICON[card] ?? "controls"} size={23} />
-      </span>
-      <div className="island-card-heading">
-        <h2>{title}</h2>
-        <p>{subtitle}</p>
-      </div>
-    </header>
-  );
-}
-
-function EmptyState({ title, hint }: { title: string; hint: string }) {
-  return (
-    <div className="island-empty" role="status">
-      <strong>{title}</strong>
-      <span>{hint}</span>
-    </div>
-  );
-}
 
 export function SearchCard({
   compact,
@@ -171,7 +125,7 @@ export function SearchCard({
           autoComplete="off"
           spellCheck={false}
         />
-        {!compact ? <IslandIcon name="search" size={20} /> : null}
+        {!compact ? <Search size={19} aria-hidden="true" /> : null}
       </div>
       {!compact ? (
         // Results fade in while the surface grows, instead of popping in at full size.
@@ -184,7 +138,6 @@ export function SearchCard({
           <AnimatedTabs
             className="island-filters"
             itemClassName="island-filter"
-            look="radio"
             label="Search filters"
             tabs={filters}
             value={scope}
@@ -202,7 +155,7 @@ export function SearchCard({
                 ))}
               </div>
             ) : error ? (
-              <EmptyState title="Search is unavailable." hint={error} />
+              <CardEmpty title="Search is unavailable." hint={error} />
             ) : zeroResults && query.trim() ? (
               <div className="island-zero" role="status">
                 {"No matches for “" + query.trim() + "”."}
@@ -220,7 +173,7 @@ export function SearchCard({
                     id={"island-group-" + groupIndex}
                     role="presentation"
                   >
-                    {group.label}
+                    {group.label[0] + group.label.slice(1).toLowerCase()}
                   </div>
                   {group.items.map((item) => {
                     const result = item.result;
@@ -257,28 +210,18 @@ export function SearchCard({
 }
 
 export function UnsupportedCard({
-  card,
   title,
   subtitle,
   reason,
 }: {
-  card: IslandCardId;
   title: string;
   subtitle: string;
   reason: string;
 }) {
   return (
-    <div className="island-card">
-      <CardHead card={card} title={title} subtitle={subtitle} />
-      <div className="island-divider" />
-      <div className="island-unsupported" role="status">
-        <span className="island-unsupported-icon">
-          <IslandIcon name={CARD_ICON[card] ?? "controls"} size={23} />
-        </span>
-        <strong>Not available yet</strong>
-        <span>{reason}</span>
-        <span className="island-unsupported-note">No mock data is shown.</span>
-      </div>
+    <div className={CARD}>
+      <CardHeader logo="default" title={title} subtitle={subtitle} />
+      <CardEmpty title="Not available yet" hint={reason} />
     </div>
   );
 }

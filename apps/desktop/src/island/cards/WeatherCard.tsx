@@ -1,21 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
-import {
-  Cloud,
-  CloudDrizzle,
-  CloudFog,
-  CloudLightning,
-  CloudRain,
-  CloudSnow,
-  CloudSun,
-  Droplets,
-  MapPin,
-  Moon,
-  Search,
-  Sun,
-  Wind,
-  type LucideIcon,
-} from "lucide-react";
-import { CardEmpty } from "./CardChrome";
+import { Search } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { CARD, CardEmpty, CardHeader, FIELD, GROUP, INPUT, GLASS_BUTTON, ROW, ROW_DETAIL, ROW_TITLE } from "./CardChrome";
 
 /** Live weather from Open-Meteo (free, no key). The city is picked in the card and kept in localStorage. */
 
@@ -35,7 +21,7 @@ interface Forecast {
   day: boolean;
   high: number;
   low: number;
-  hours: { time: string; temp: number; code: number }[];
+  hours: { time: string; temp: number; code: number; day: boolean }[];
 }
 
 const CITY_KEY = "ps.weather.city";
@@ -54,16 +40,59 @@ export function loadCity(): City | null {
 
 export const saveCity = (city: City) => localStorage.setItem(CITY_KEY, JSON.stringify(city));
 
-/** WMO weather code -> label and icon. */
-export function describeCode(code: number, day = true): { label: string; Icon: LucideIcon } {
-  if (code === 0) return { label: "Clear", Icon: day ? Sun : Moon };
-  if (code <= 2) return { label: "Partly cloudy", Icon: day ? CloudSun : Cloud };
-  if (code === 3) return { label: "Overcast", Icon: Cloud };
-  if (code <= 48) return { label: "Fog", Icon: CloudFog };
-  if (code <= 57) return { label: "Drizzle", Icon: CloudDrizzle };
-  if (code <= 67 || (code >= 80 && code <= 82)) return { label: "Rain", Icon: CloudRain };
-  if (code <= 77 || code === 85 || code === 86) return { label: "Snow", Icon: CloudSnow };
-  return { label: "Thunderstorm", Icon: CloudLightning };
+type Sky = "clear" | "partly" | "cloudy" | "fog" | "rain" | "snow" | "storm";
+
+/** WMO weather code -> label and sky. */
+export function describeCode(code: number): { label: string; sky: Sky } {
+  if (code === 0) return { label: "Clear", sky: "clear" };
+  if (code <= 2) return { label: "Partly cloudy", sky: "partly" };
+  if (code === 3) return { label: "Overcast", sky: "cloudy" };
+  if (code <= 48) return { label: "Fog", sky: "fog" };
+  if (code <= 57) return { label: "Drizzle", sky: "rain" };
+  if (code <= 67 || (code >= 80 && code <= 82)) return { label: "Rain", sky: "rain" };
+  if (code <= 77 || code === 85 || code === 86) return { label: "Snow", sky: "snow" };
+  return { label: "Thunderstorm", sky: "storm" };
+}
+
+/** The panel is the sky itself. White text keeps its contrast on every one of these. */
+const SKY: Record<Sky, [day: string, night: string]> = {
+  clear: ["#1558b0, #2f7dcf", "#0a1233, #2a3a78"],
+  partly: ["#1c5aa6, #4379b4", "#0f1838, #35426f"],
+  cloudy: ["#46566a, #64758a", "#1b2331, #3b475a"],
+  fog: ["#4f5a66, #6b7682", "#20262e, #434c57"],
+  rain: ["#2f4259, #4c647e", "#141c29, #33445a"],
+  snow: ["#4a6480, #64809c", "#1c2838, #40536b"],
+  storm: ["#2b2f4a, #4b5073", "#12132a, #34375c"],
+};
+
+const CLOUD = "M7 18.5a4.3 4.3 0 0 1-.4-8.58 5.9 5.9 0 0 1 11.38 1.5A3.6 3.6 0 0 1 17.6 18.5Z";
+
+function SkyIcon({ sky, day, size }: { sky: Sky; day: boolean; size: number }) {
+  const wet = sky === "rain" || sky === "snow" || sky === "storm";
+  const orb = sky === "clear" ? { cx: 12, cy: 12, r: 5.2 } : { cx: 16, cy: 8.2, r: 4.6 };
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" className="shrink-0">
+      {sky === "clear" || sky === "partly" ? (
+        day ? (
+          <g fill="#ffd426" stroke="#ffd426" strokeWidth="1.8" strokeLinecap="round">
+            <circle {...orb} stroke="none" />
+            {sky === "clear" ? <path d="M12 2.4v1.4M12 20.2v1.4M2.4 12h1.4M20.2 12h1.4M5.2 5.2l1 1M17.8 17.8l1 1M5.2 18.8l1-1M17.8 6.2l1-1" /> : null}
+          </g>
+        ) : (
+          <path
+            d="M19.5 14.6A8 8 0 1 1 9.4 4.5a6.4 6.4 0 0 0 10.1 10.1Z"
+            fill="#f4efd8"
+            transform={sky === "partly" ? "translate(9 0) scale(0.6)" : undefined}
+          />
+        )
+      ) : null}
+      {sky === "clear" ? null : <path d={CLOUD} fill="#fff" transform={wet || sky === "fog" ? "translate(0 -3.5)" : undefined} />}
+      {sky === "rain" ? <path d="m8.4 17.6-1 3M12.4 17.6l-1 3M16.4 17.6l-1 3" stroke="#7fd0ff" strokeWidth="1.8" strokeLinecap="round" /> : null}
+      {sky === "snow" ? <path d="M8 18.2v.01M12 20.4v.01M16 18.2v.01" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" /> : null}
+      {sky === "storm" ? <path d="m12.8 13.5-3.2 4.6h2.6l-.9 3.9 3.7-5h-2.7l1.3-3.5Z" fill="#ffd426" /> : null}
+      {sky === "fog" ? <path d="M6 18h12M8 21h8" stroke="#fff" strokeOpacity=".7" strokeWidth="1.8" strokeLinecap="round" /> : null}
+    </svg>
+  );
 }
 
 export async function searchCities(query: string): Promise<City[]> {
@@ -81,7 +110,7 @@ async function fetchForecast(city: City): Promise<Forecast> {
   const url =
     `https://api.open-meteo.com/v1/forecast?latitude=${city.latitude}&longitude=${city.longitude}` +
     "&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code,is_day" +
-    "&hourly=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=2";
+    "&hourly=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=2";
   const response = await fetch(url);
   if (!response.ok) throw new Error(`Weather service answered ${response.status}`);
   const d = await response.json();
@@ -100,6 +129,7 @@ async function fetchForecast(city: City): Promise<Forecast> {
       time: time.slice(11, 16),
       temp: d.hourly.temperature_2m[start + 1 + i],
       code: d.hourly.weather_code[start + 1 + i],
+      day: d.hourly.is_day?.[start + 1 + i] !== 0,
     })),
   };
 }
@@ -158,55 +188,70 @@ export function WeatherCard() {
     return <CityPicker onPick={pick} onCancel={city ? () => setPicking(false) : undefined} />;
   }
 
-  const now = forecast ? describeCode(forecast.code, forecast.day) : null;
+  const now = forecast ? describeCode(forecast.code) : null;
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
-      <button
-        type="button"
-        onClick={() => setPicking(true)}
-        className="flex w-fit items-center gap-1.5 rounded-full px-2 py-1 text-[13px] font-medium text-fg-2 hover:bg-raised"
-        title="Change city"
-      >
-        <MapPin size={14} strokeWidth={1.75} />
-        {city.name}
-        <span className="text-fg-3">· change</span>
-      </button>
+    <div className={CARD}>
+      <CardHeader
+        logo="weather"
+        title={city.name}
+        subtitle={city.region || undefined}
+        end={
+          <button type="button" onClick={() => setPicking(true)} title="Change city" className={GLASS_BUTTON}>
+            Change
+          </button>
+        }
+      />
       {/* One fixed-height body for loading, error and data, so the island never resizes mid-switch. */}
-      <div className="flex h-[152px] flex-col gap-3">
-      {error && !forecast ? (
-        <CardEmpty title="Weather is unavailable." hint={error} />
-      ) : !forecast || !now ? (
-        <div aria-hidden="true" className="h-full animate-pulse rounded-[14px] bg-raised" />
-      ) : (
-        <>
-          <div className="flex items-center gap-4 px-1">
-            <now.Icon size={56} strokeWidth={1.4} className="shrink-0 text-fg" />
-            <div className="min-w-0 flex-1">
-              <div className="text-[44px] font-semibold leading-none tabular-nums text-fg">{deg(forecast.temp)}</div>
-              <div className="mt-1 text-[13px] text-fg-2">
-                {now.label} · H {deg(forecast.high)} L {deg(forecast.low)}
+      <div className="flex h-[236px] shrink-0 flex-col gap-2">
+        {error && !forecast ? (
+          <CardEmpty title="Weather is unavailable." hint={error} />
+        ) : !forecast || !now ? (
+          <div aria-hidden="true" className="h-full rounded-[20px] bg-raised" />
+        ) : (
+          <>
+            <div
+              className="flex flex-1 flex-col justify-between rounded-[20px] px-4 pt-3 pb-3 text-white"
+              style={{ background: `linear-gradient(170deg, ${SKY[now.sky][forecast.day ? 0 : 1]})` }}
+            >
+              <div className="flex items-center justify-between gap-4">
+                <span className="text-[60px] font-light leading-[56px] tracking-[-0.05em] tabular-nums">{deg(forecast.temp)}</span>
+                <div className="flex items-center gap-3">
+                  <div className="text-right">
+                    <p className="text-[15px] font-semibold leading-5">{now.label}</p>
+                    <p className="text-[13px] tabular-nums leading-[18px]">
+                      H:{deg(forecast.high)} L:{deg(forecast.low)}
+                    </p>
+                  </div>
+                  <SkyIcon sky={now.sky} day={forecast.day} size={48} />
+                </div>
+              </div>
+              <div className="grid grid-cols-6 border-t border-white/20 pt-2.5">
+                {forecast.hours.map((hour) => {
+                  const { sky, label } = describeCode(hour.code);
+                  return (
+                    <div key={hour.time} className="flex flex-col items-center gap-1" title={label}>
+                      <span className="text-[12px] font-medium tabular-nums">{hour.time}</span>
+                      <SkyIcon sky={sky} day={hour.day} size={24} />
+                      <span className="text-[14px] font-semibold tabular-nums">{deg(hour.temp)}</span>
+                    </div>
+                  );
+                })}
               </div>
             </div>
-            <div className="flex flex-col gap-1 text-[12px] text-fg-3">
-              <span>Feels {deg(forecast.feels)}</span>
-              <span className="flex items-center gap-1"><Droplets size={12} />{forecast.humidity}%</span>
-              <span className="flex items-center gap-1"><Wind size={12} />{Math.round(forecast.wind)} km/h</span>
-            </div>
-          </div>
-          <div className="grid grid-cols-6 gap-1 rounded-[14px] border border-line bg-raised p-2">
-            {forecast.hours.map((hour) => {
-              const { Icon, label } = describeCode(hour.code);
-              return (
-                <div key={hour.time} className="flex flex-col items-center gap-1 py-1" title={label}>
-                  <span className="text-[11px] text-fg-3">{hour.time}</span>
-                  <Icon size={18} strokeWidth={1.6} className="text-fg-2" />
-                  <span className="text-[13px] font-medium tabular-nums text-fg">{deg(hour.temp)}</span>
+            <dl className="grid shrink-0 grid-cols-3 gap-2">
+              {[
+                ["Feels like", deg(forecast.feels)],
+                ["Humidity", `${forecast.humidity}%`],
+                ["Wind", `${Math.round(forecast.wind)} km/h`],
+              ].map(([name, value]) => (
+                <div key={name} className="rounded-[16px] bg-raised px-3 py-1.5">
+                  <dt className="text-[12px] leading-4 text-fg-3">{name}</dt>
+                  <dd className="text-[15px] font-semibold leading-5 tabular-nums text-fg">{value}</dd>
                 </div>
-              );
-            })}
-          </div>
-        </>
-      )}
+              ))}
+            </dl>
+          </>
+        )}
       </div>
     </div>
   );
@@ -231,42 +276,44 @@ function CityPicker({ onPick, onCancel }: { onPick: (city: City) => void; onCanc
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
-      <div className="flex items-baseline justify-between">
-        <h2 className="text-[15px] font-semibold text-fg">Which city's weather?</h2>
-        {onCancel ? (
-          <button type="button" onClick={onCancel} className="text-[12px] text-fg-3 hover:text-fg">
-            Cancel
-          </button>
-        ) : null}
-      </div>
-      <form onSubmit={submit} className="flex items-center gap-2 rounded-[12px] border border-line bg-raised px-3">
-        <Search size={15} className="shrink-0 text-fg-3" />
+    <div className={CARD}>
+      <CardHeader
+        logo="weather"
+        title="Weather"
+        subtitle="Choose your city"
+        end={
+          onCancel ? (
+            <button type="button" onClick={onCancel} className={GLASS_BUTTON}>
+              Cancel
+            </button>
+          ) : null
+        }
+      />
+      <form onSubmit={submit} className={cn(FIELD, "flex h-10 shrink-0 items-center gap-2.5 px-3.5")}>
+        <Search size={16} aria-hidden="true" className="shrink-0 text-fg-3" />
         <input
           autoFocus
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search a city, e.g. Ahmedabad"
+          placeholder="Search for a city"
           aria-label="City"
-          className="h-10 min-w-0 flex-1 bg-transparent text-[14px] text-fg outline-none placeholder:text-fg-3"
+          className={cn(INPUT, "flex-1")}
         />
       </form>
-      <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
-        {busy ? <p className="px-1 text-[12px] text-fg-3">Searching…</p> : null}
-        {results?.length === 0 && !busy ? <p className="px-1 text-[12px] text-fg-3">No city found.</p> : null}
-        {results?.map((city) => (
-          <button
-            key={`${city.latitude},${city.longitude}`}
-            type="button"
-            onClick={() => onPick(city)}
-            className="flex items-center gap-2 rounded-[10px] px-2 py-2 text-left hover:bg-raised"
-          >
-            <MapPin size={14} className="shrink-0 text-fg-3" />
-            <span className="truncate text-[13px] font-medium text-fg">{city.name}</span>
-            <span className="truncate text-[12px] text-fg-3">{city.region}</span>
-          </button>
-        ))}
-      </div>
+      {busy ? <p className="px-1 pb-2 text-[13px] text-fg-3">Searching…</p> : null}
+      {results?.length === 0 && !busy ? <p className="px-1 pb-2 text-[13px] text-fg-3">No city found.</p> : null}
+      {results?.length ? (
+        <div className={cn(GROUP, "flex min-h-0 flex-col overflow-y-auto")}>
+          {results.map((city) => (
+            <button key={`${city.latitude},${city.longitude}`} type="button" onClick={() => onPick(city)} className={cn(ROW, "shrink-0 hover:bg-hover")}>
+              <span className="min-w-0">
+                <span className={ROW_TITLE}>{city.name}</span>
+                <span className={ROW_DETAIL}>{city.region}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

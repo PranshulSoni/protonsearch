@@ -29,7 +29,7 @@ export function HighlightRow({
         <motion.span
           layoutId={layoutId}
           aria-hidden="true"
-          className="ps-glass-pill absolute inset-0 rounded-[10px] bg-active"
+          className="ps-glass-pill absolute inset-0 rounded-[16px] bg-hover"
           transition={reduce ? { duration: 0 } : GLIDE}
         />
       ) : null}

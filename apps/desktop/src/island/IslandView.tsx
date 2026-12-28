@@ -859,7 +859,6 @@ export default function IslandView() {
         }
         return (
           <UnsupportedCard
-            card={cardId}
             title={islandCardLabel(cardId)}
             subtitle="Not wired yet"
             reason="This card has no native data adapter yet."

@@ -5,7 +5,7 @@ import { onPai } from "../../app/paiActions";
 import { api, isTauriRuntime } from "../../bridge/api";
 import type { PluginInfo } from "../../bridge/types";
 import { pluginHost } from "../../lib/plugins";
-import { CardEmpty } from "./CardChrome";
+import { CardEmpty, PLAIN_BUTTON } from "./CardChrome";
 
 /** Tallest a card's own content may be; past this the frame scrolls. */
 const MAX_CONTENT = 350;
@@ -142,12 +142,12 @@ export function PluginCard({ plugin }: { plugin: PluginInfo | undefined }) {
     return <CardEmpty title="This plugin isn't running" hint="Turn it on in Swoop > Plugins." />;
   }
   return (
-    <div ref={wrapRef} className="flex flex-col gap-3 p-4">
-      <header className="flex items-center gap-2.5">
-        <span className="[&>img]:size-7">
+    <div ref={wrapRef} className="flex flex-col gap-3 px-4 pt-4 pb-1.5">
+      <header className="flex min-h-9 items-center gap-3">
+        <span className="shrink-0 [&>img]:size-9">
           <PluginLogo manifest={plugin.manifest} />
         </span>
-        <h2 className="truncate text-[15px] font-semibold text-fg">{plugin.manifest.name}</h2>
+        <h2 className="truncate text-[16px] font-semibold leading-5 tracking-[-0.015em] text-fg">{plugin.manifest.name}</h2>
       </header>
       {stopped !== null ? (
         <div className="flex flex-col items-center gap-3 pb-2">
@@ -155,7 +155,7 @@ export function PluginCard({ plugin }: { plugin: PluginInfo | undefined }) {
             title={missing ? `This plugin needs ${missing}` : "This plugin stopped"}
             hint={installing ? "Installing. This can take a few minutes." : missing ? "Swoop can install it for you." : stopped}
           />
-          <button type="button" className="rounded-lg bg-raised px-3 py-1.5 text-[13px] text-fg hover:bg-hover disabled:opacity-50" disabled={installing} onClick={() => void (missing ? install(missing) : openProgram(true))}>
+          <button type="button" className={PLAIN_BUTTON} disabled={installing} onClick={() => void (missing ? install(missing) : openProgram(true))}>
             {missing ? `Install ${missing}` : "Try again"}
           </button>
         </div>

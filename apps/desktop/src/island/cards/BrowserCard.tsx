@@ -1,13 +1,13 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Globe, History, Pin, Search, X } from "lucide-react";
+import { Globe, Pin, Search, X } from "lucide-react";
 import type { SearchResult } from "../../bridge/types";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { AnimatedTabs, type AnimatedTab } from "../ui/AnimatedTabs";
 import { HighlightRow } from "../ui/HighlightList";
 import { relativeTime } from "../islandData";
-import { CardEmpty, CardHeader } from "./CardChrome";
+import { CARD, CardEmpty, CardHeader, CardSkeleton, FIELD, GROUP, ICON_BUTTON, INPUT, GLASS_BUTTON, ROW_DETAIL, ROW_TITLE, RowIcon } from "./CardChrome";
 
 type BrowserTab = "all" | "today" | "pinned";
 
@@ -202,7 +202,7 @@ export function BrowserCard({
 
   const renderEntry = (entry: Entry) =>
     entry.type === "header" ? (
-      <div key={entry.key} className="flex h-7 items-end justify-between px-2 pb-1 text-[12px] font-medium text-fg-3">
+      <div key={entry.key} className="flex h-7 items-center justify-between px-2.5 text-[12px] font-semibold text-fg-3">
         <span>{entry.label}</span>
         <span className="tabular-nums">{entry.count}</span>
       </div>
@@ -240,11 +240,7 @@ export function BrowserCard({
   const body = error ? (
     <CardEmpty title="Browser history is unavailable." hint={error} />
   ) : pending && results.length === 0 ? (
-    <div aria-hidden="true" className="flex flex-col">
-      {[0, 1, 2].map((row) => (
-        <span key={row} className="my-1 h-12 rounded-[10px] bg-raised" />
-      ))}
-    </div>
+    <CardSkeleton />
   ) : results.length === 0 ? (
     <CardEmpty
       title="No browser history yet."
@@ -253,7 +249,7 @@ export function BrowserCard({
   ) : entries.length === 0 ? (
     <CardEmpty {...emptyCopy()} />
   ) : virtualize ? (
-    <div ref={listRef} className="relative w-full" style={{ height: virtualizer.getTotalSize() }}>
+    <div ref={listRef} className="relative w-full rounded-[20px] bg-raised" style={{ height: virtualizer.getTotalSize() }}>
       {virtualizer.getVirtualItems().map((item) => {
         const entry = entries[item.index];
         return entry ? (
@@ -268,46 +264,39 @@ export function BrowserCard({
       })}
     </div>
   ) : (
-    <div ref={listRef} className="flex flex-col">
+    <div ref={listRef} className={cn(GROUP, "flex flex-col")}>
       {entries.map(renderEntry)}
     </div>
   );
 
   return (
-    <div onKeyDown={onKeyDown} className="flex min-h-0 w-full flex-1 flex-col gap-3 p-4">
+    <div onKeyDown={onKeyDown} className={CARD}>
       <CardHeader
-        icon={History}
+        logo="browser"
         title="Browser History"
         subtitle={subtitle}
         end={
-          <div className="flex shrink-0 flex-col items-end">
-            {hiddenCount > 0 ? (
-              <button
-                type="button"
-                onClick={showHidden}
-                className="rounded-[6px] text-[12px] tabular-nums text-fg-3 outline-none hover:text-fg-2 focus-visible:ring-2 focus-visible:ring-hi"
-              >
-                {`Show hidden (${hiddenCount})`}
-              </button>
-            ) : null}
-          </div>
+          hiddenCount > 0 ? (
+            <button type="button" onClick={showHidden} className={GLASS_BUTTON}>
+              {`Show hidden (${hiddenCount})`}
+            </button>
+          ) : null
         }
       />
-      <label className="relative block">
+      <label className={cn(FIELD, "flex h-10 shrink-0 cursor-text items-center gap-2.5 px-3.5")}>
         <Search
           size={16}
-          strokeWidth={1.75}
           aria-hidden="true"
-          className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-fg-3"
+          className="shrink-0 text-fg-3"
         />
         <input
           ref={inputRef}
           type="text"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search visited pages..."
+          placeholder="Search visited pages"
           aria-label="Search visited pages"
-          className="h-9 w-full rounded-[10px] border border-line bg-raised pl-9 pr-3 text-[13px] text-fg outline-none placeholder:text-fg-3 focus-visible:ring-2 focus-visible:ring-hi"
+          className={cn(INPUT, "flex-1")}
         />
       </label>
       <AnimatedTabs
@@ -315,8 +304,6 @@ export function BrowserCard({
         value={tab}
         onChange={setTab}
         label="Browser history filter"
-        className="flex gap-1 rounded-[10px] bg-raised p-1"
-        itemClassName="h-7 flex-1 rounded-[6px] text-[12px] font-medium text-fg-3 transition-colors hover:text-fg-2 [&.is-active]:text-fg"
       />
       <ScrollArea className="min-h-0 flex-1">{body}</ScrollArea>
     </div>
@@ -345,34 +332,31 @@ const BrowserRow = memo(function BrowserRow({
   const favicon = iconFailed ? null : result.meta?.faviconDataUrl;
   return (
     <HighlightRow layoutId="browser-highlight" active={active} onHover={() => onHover(result.id)}>
-      <div data-row-id={result.id} className="flex h-14 items-center gap-1 pl-2 pr-1">
+      <div data-row-id={result.id} className="flex h-14 items-center pr-1.5 pl-2.5">
         <button
           type="button"
           onClick={() => onOpen(result)}
-          className="flex h-full min-w-0 flex-1 items-center gap-3 rounded-[10px] text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-hi"
+          className="flex h-full min-w-0 flex-1 items-center gap-3 rounded-[16px] text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-hi"
         >
-          <span className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-raised text-fg-2">
+          <RowIcon>
             {favicon ? (
               <img src={favicon} alt="" onError={() => setIconFailed(true)} className="size-5 object-contain" />
             ) : (
-              <Globe size={16} strokeWidth={1.75} aria-hidden="true" />
+              <Globe size={17} aria-hidden="true" />
             )}
-          </span>
+          </RowIcon>
           <span className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-[13px] font-semibold text-fg">{result.title}</span>
-            <span className="truncate text-[12px] text-fg-3">{`${hostOf(result)} · ${browserName(result)}`}</span>
+            <span className={ROW_TITLE}>{result.title}</span>
+            <span className={ROW_DETAIL}>{`${hostOf(result)} · ${browserName(result)}`}</span>
           </span>
-          {when ? <span className="shrink-0 text-[12px] tabular-nums text-fg-3">{when}</span> : null}
+          {when ? <span className="shrink-0 pr-1 text-[12px] tabular-nums text-fg-3">{when}</span> : null}
         </button>
         <button
           type="button"
           aria-label={pinned ? "Unpin page" : "Pin page"}
           aria-pressed={pinned}
           onClick={() => onTogglePin(result.id)}
-          className={cn(
-            "grid size-8 shrink-0 place-items-center rounded-[8px] outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-hi",
-            pinned ? "text-hi" : "text-fg-3 hover:text-fg-2",
-          )}
+          className={cn(ICON_BUTTON, pinned && "text-hi")}
         >
           <Pin size={16} strokeWidth={1.75} fill={pinned ? "currentColor" : "none"} aria-hidden="true" />
         </button>
@@ -380,7 +364,7 @@ const BrowserRow = memo(function BrowserRow({
           type="button"
           aria-label="Hide page"
           onClick={() => onHide(result.id)}
-          className="grid size-8 shrink-0 place-items-center rounded-[8px] text-fg-3 outline-none hover:bg-hover hover:text-fg-2 focus-visible:ring-2 focus-visible:ring-hi"
+          className={ICON_BUTTON}
         >
           <X size={16} strokeWidth={1.75} aria-hidden="true" />
         </button>

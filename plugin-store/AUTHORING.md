@@ -279,13 +279,14 @@ Colours: `var(--fg)`, `var(--fg-2)`, `var(--fg-3)` for text, `var(--raised)`, `v
 1. **One job per card.** The answer comes first and biggest; details after; actions last.
 2. **Readable in one second.** At most one `hero`, one primary button and about 40 words. No intro text, no instructions, no plugin name: Swoop shows it.
 3. **Say it plainly.** Sentence case, everyday words, buttons start with a verb. No jargon, codes or raw errors.
-4. **Swoop's colours and one accent.** Every other colour must mean something, such as a chart line. The card must work in light and dark, so never hard-code text or background colours. No gradients or glows as decoration.
-5. **Always show a state:** loading (keep the old value or show "–", disable the button), empty (say what to do), error (say what happened and offer a retry). Never a blank card.
-6. **Everything works by keyboard.** Real `<button>` elements, a label or `aria-label` on every input and icon button. Never remove the focus outline or catch Escape.
-7. **Text is 11 px or larger;** controls are at least 34 px high.
-8. **Motion explains a change,** lasts under 300 ms and uses `transform` or `opacity`. Nothing moves forever.
-9. **Remember for the user.** Save their last choice with `swoop.storage` and open on it.
-10. **Fit first.** Aim for under 350 px. Long lists scroll inside `list`.
+4. **The same look as every other card.** Rounded blocks of `var(--raised)` on the island, no outlines or boxes in boxes, no shadows. Let the kit set sizes and corners.
+5. **Swoop's colours and one accent.** Every other colour must mean something, such as a chart line. The card must work in light and dark, so never hard-code text or background colours. No gradients or glows as decoration.
+6. **Always show a state:** loading (keep the old value or show "–", disable the button), empty (say what to do), error (say what happened and offer a retry). Never a blank card.
+7. **Everything works by keyboard.** Real `<button>` elements, a label or `aria-label` on every input and icon button. Never remove the focus outline or catch Escape.
+8. **Text is 11 px or larger;** controls are at least 34 px high.
+9. **Motion explains a change,** lasts under 300 ms and uses `transform` or `opacity`. Nothing moves forever.
+10. **Remember for the user.** Save their last choice with `swoop.storage` and open on it.
+11. **Fit first.** Aim for under 350 px. Long lists scroll inside `list`.
 
 Swoop checks many of these when the plugin is saved. A refused plugin comes back with every reason: fix them all and send the whole plugin again.
 

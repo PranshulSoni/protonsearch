@@ -2,39 +2,40 @@
 <meta charset="utf-8" />
 <style>
   /* Swoop's look for every plugin card. Added in front of card.html; documented in plugin-store/AUTHORING.md. */
-  :root { --fg: #f2f4f6; --fg-2: #b3bac1; --fg-3: #8a929a; --raised: #17191c; --hover: #22262a; --line: #2c3136; --accent: var(--swoop-accent, #9cc3dc); --bad: light-dark(#a92a2f, #ff8a80); --good: light-dark(#247b50, #7fd6a4); background: transparent; }
+  :root { --fg: #f5f5f7; --fg-2: #b4b4ba; --fg-3: #929298; --raised: #1c1c1e; --hover: #2a2a2d; --line: #38383a; --accent: var(--swoop-accent, #4ea1ff); --bad: light-dark(#c0271d, #ff6b61); --good: light-dark(#17733a, #30d158); background: transparent; }
   * { box-sizing: border-box; }
-  body { display: flow-root; margin: 0; padding: 2px; color: var(--fg); font: 13px/1.45 "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; overflow-wrap: break-word; }
+  html { scrollbar-width: none; }
+  body { display: flow-root; margin: 0; padding: 2px; color: var(--fg); font: 14px/1.4 "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; overflow-wrap: break-word; }
   body > * { margin: 0; }
   body > * + *, .stack > * + * { margin-top: 12px; }
   [hidden] { display: none !important; }
   h2 { margin: 0; color: var(--fg-3); font-size: 12px; font-weight: 600; }
   p, ul, ol { margin: 0; padding: 0; }
   a { color: var(--accent); }
-  img { max-width: 100%; border-radius: 10px; }
+  img { max-width: 100%; border-radius: 14px; }
   .muted { color: var(--fg-2); font-size: 12px; }
   .hero { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
-  .hero > :first-child { font-size: 40px; font-weight: 650; line-height: 1.05; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .hero > :first-child { font-size: 46px; font-weight: 600; line-height: 1.05; letter-spacing: -0.035em; font-variant-numeric: tabular-nums; }
   .hero > :not(:first-child) { color: var(--fg-2); }
   .row { display: flex; align-items: center; gap: 8px; }
   .row > .grow, .row > input:not([type="checkbox"]), .row > select { flex: 1; min-width: 0; }
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
-  .tile { padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--raised); }
+  .tile { padding: 8px 12px; border-radius: 16px; background: var(--raised); }
   .tile > strong { display: block; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .list { list-style: none; max-height: 240px; overflow-y: auto; scrollbar-width: thin; }
-  .list > li { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 10px; border-radius: 10px; }
+  .list { list-style: none; max-height: 240px; padding: 4px; border-radius: 20px; background: var(--raised); overflow-y: auto; scrollbar-width: none; }
+  .list > li { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 10px; border-radius: 16px; }
   .list > li:hover { background: var(--hover); }
   .list > li > .grow { flex: 1; min-width: 0; }
-  .badge { padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; color: var(--fg-2); font-size: 11px; font-weight: 600; }
-  button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--raised); color: var(--fg); font: inherit; font-weight: 600; cursor: pointer; transition: background 120ms, transform 120ms; }
+  .badge { padding: 2px 8px; border-radius: 999px; background: var(--hover); color: var(--fg-2); font-size: 11px; font-weight: 600; }
+  button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 34px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--raised); color: var(--fg); font: inherit; font-weight: 600; cursor: pointer; transition: background 120ms, transform 120ms; }
   button:hover { background: var(--hover); }
   button:active { transform: scale(0.97); }
-  button.primary { border-color: transparent; background: var(--accent); color: oklch(from var(--accent) calc((0.68 - l) * 1000) 0 0); }
+  button.primary { background: var(--accent); color: oklch(from var(--accent) calc((0.68 - l) * 1000) 0 0); }
   button.primary:hover { filter: brightness(1.08); }
   button.icon { width: 34px; padding: 0; }
   button:disabled { opacity: 0.45; cursor: default; }
-  button[aria-pressed="true"], button[aria-selected="true"] { border-color: var(--accent); color: var(--accent); }
-  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea { width: 100%; min-height: 36px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); color: inherit; font: inherit; }
+  button[aria-pressed="true"], button[aria-selected="true"] { background: var(--hover); color: var(--accent); }
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea { width: 100%; min-height: 38px; padding: 6px 12px; border: 0; border-radius: 14px; background: var(--raised); color: inherit; font: inherit; }
   textarea { min-height: 72px; resize: none; }
   option { background: Canvas; color: CanvasText; }
   ::placeholder { color: var(--fg-3); opacity: 1; }
@@ -93,6 +94,6 @@
     addEventListener("error", (event) => failed(event.message));
     addEventListener("unhandledrejection", (event) => failed(event.reason?.message ?? String(event.reason)));
     addEventListener("keydown", (event) => { if (event.key === "Escape" && !event.defaultPrevented) tell("escape"); });
-    addEventListener("DOMContentLoaded", () => new ResizeObserver(() => tell("height", { px: document.body.offsetHeight })).observe(document.body));
+    addEventListener("DOMContentLoaded", () => new ResizeObserver(() => tell("height", { px: document.body.getBoundingClientRect().height })).observe(document.body));
   })();
 </script>

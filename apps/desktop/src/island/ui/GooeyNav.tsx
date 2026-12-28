@@ -62,7 +62,7 @@ export function GooeyNav({
                 layoutId={id}
                 aria-hidden="true"
                 className={cn(
-                  "pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-hi",
+                  "pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-fg",
                   compact ? "h-1 w-1.5" : "h-[5px] w-4",
                 )}
                 transition={reduce ? { duration: 0 } : GLIDE}

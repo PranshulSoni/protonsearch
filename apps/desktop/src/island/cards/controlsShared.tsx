@@ -1,28 +1,25 @@
 import type { KeyboardEvent, ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { ArrowLeft, Check, Speaker, type LucideIcon } from "lucide-react";
+import { Check, ChevronLeft, Speaker } from "lucide-react";
 import type { AudioDeviceInfo } from "../../bridge/types";
 import { cn } from "@/lib/utils";
-import { CardHeader } from "./CardChrome";
-
-export const iconButton =
-  "grid place-items-center rounded-full text-fg-2 hover:bg-hover hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hi disabled:pointer-events-none";
+import { CARD, CardHeader, GLASS_ICON, GROUP, ROW, ROW_TITLE, RowIcon } from "./CardChrome";
 
 /** Fills the island slot. Only the body under the title scrolls; drill-downs swap it in place. */
 export function CardFrame({
-  icon,
+  logo,
   title,
   aside,
   children,
 }: {
-  icon: LucideIcon;
+  logo: string;
   title: string;
   aside?: string;
   children: ReactNode;
 }) {
   return (
-    <div className="flex min-h-0 w-full flex-1 flex-col gap-3 p-4">
-      <CardHeader icon={icon} title={title} subtitle={aside} />
+    <div className={CARD}>
+      <CardHeader logo={logo} title={title} subtitle={aside} />
       <div className="flex min-h-0 flex-1 flex-col">{children}</div>
     </div>
   );
@@ -52,11 +49,11 @@ export function Pane({ children, onEscape }: { children: ReactNode; onEscape?: (
 
 export function DrillHeader({ title, onBack }: { title: string; onBack: () => void }) {
   return (
-    <div className="flex items-center gap-2">
-      <button type="button" aria-label="Back" autoFocus onClick={onBack} className={cn(iconButton, "size-8 shrink-0")}>
-        <ArrowLeft size={16} strokeWidth={1.75} aria-hidden="true" />
+    <div className="flex min-h-9 items-center gap-3">
+      <button type="button" aria-label="Back" autoFocus onClick={onBack} className={GLASS_ICON}>
+        <ChevronLeft size={18} className="-ml-0.5" aria-hidden="true" />
       </button>
-      <h3 className="text-[15px] font-semibold leading-5">{title}</h3>
+      <h3 className="text-[16px] font-semibold leading-5 tracking-[-0.015em]">{title}</h3>
     </div>
   );
 }
@@ -75,7 +72,7 @@ export function AudioOutputList({
   onSelect: (deviceId: string) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label="Audio output" className="flex flex-col gap-1">
+    <div role="radiogroup" aria-label="Audio output" className={cn(GROUP, "flex flex-col gap-0.5")}>
       {outputs.map((output) => {
         const active = output.id === defaultId || output.isDefault;
         return (
@@ -85,14 +82,13 @@ export function AudioOutputList({
             role="radio"
             aria-checked={active}
             onClick={() => onSelect(output.id)}
-            className={cn(
-              "flex items-center gap-3 rounded-row px-3 py-2.5 text-left text-[13px] hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hi",
-              active && "bg-active",
-            )}
+            className={cn(ROW, "hover:bg-hover")}
           >
-            <Speaker size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-fg-2" />
-            <span className="min-w-0 flex-1 truncate">{output.name}</span>
-            {active ? <Check size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-hi" /> : null}
+            <RowIcon>
+              <Speaker size={16} aria-hidden="true" />
+            </RowIcon>
+            <span className={cn(ROW_TITLE, "min-w-0 flex-1")}>{output.name}</span>
+            {active ? <Check size={17} strokeWidth={2.5} aria-hidden="true" className="shrink-0 text-hi" /> : null}
           </button>
         );
       })}

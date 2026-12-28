@@ -26,12 +26,14 @@ export function Slider({
   const percent = max > min ? Math.min(100, Math.max(0, ((value - min) / (max - min)) * 100)) : 0;
   return (
     <div className={cn("relative flex h-5 items-center", disabled && "opacity-50", className)}>
-      <div className="absolute inset-x-0 h-1 rounded-full bg-raised" />
+      <div className="absolute inset-x-0 h-1.5 rounded-full bg-fg/15" />
       {/* Fill and thumb move on transform only: no layout work while the value changes. */}
-      <div
-        className="absolute inset-x-0 h-1 origin-left rounded-full bg-hi motion-safe:transition-transform motion-safe:duration-150"
-        style={{ transform: `scaleX(${percent / 100})` }}
-      />
+      <div className="absolute inset-x-0 h-1.5 overflow-hidden rounded-full">
+        <div
+          className="size-full bg-fg motion-safe:transition-transform motion-safe:duration-150"
+          style={{ transform: `translateX(${percent - 100}%)` }}
+        />
+      </div>
       <input
         type="range"
         aria-label={label}

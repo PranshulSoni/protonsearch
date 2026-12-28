@@ -14,14 +14,14 @@ import {
   Wifi,
   WifiOff,
   type LucideIcon,
-  SlidersHorizontal,
 } from "lucide-react";
 import { api } from "../../bridge/api";
 import type { ControlCapability, ControlsStatus } from "../../bridge/types";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { Slider } from "../ui/Slider";
-import { AudioOutputList, CardFrame, DrillHeader, Pane, activeOutput, iconButton } from "./controlsShared";
+import { CARD, CardError, CardHeader, GROUP, ICON_BUTTON, PLAIN_BUTTON, ROW, ROW_DETAIL, ROW_TITLE, RowIcon } from "./CardChrome";
+import { AudioOutputList, CardFrame, DrillHeader, Pane, activeOutput } from "./controlsShared";
 
 type View = "main" | "wifi" | "bluetooth" | "output";
 type ControlKey = "wifi" | "bluetooth" | "mute" | "volume" | "brightness" | "output";
@@ -43,7 +43,7 @@ function SettingsLink({ label, page }: { label: string; page: string }) {
     <button
       type="button"
       onClick={() => openSettings(page)}
-      className="self-start rounded text-xs text-fg-2 underline-offset-4 hover:text-fg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hi"
+      className="self-start rounded-full px-2.5 py-1 text-[13px] font-medium text-hi outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-hi"
     >
       {label}
     </button>
@@ -72,7 +72,7 @@ function ToggleTile({
   onDrill: () => void;
 }) {
   return (
-    <div className="flex min-w-0 items-center gap-1 rounded-tile bg-raised p-1.5">
+    <div className="flex min-w-0 items-center rounded-[20px] bg-raised p-1.5 pr-1">
       <button
         type="button"
         role="switch"
@@ -81,23 +81,23 @@ function ToggleTile({
         title={title}
         disabled={disabled}
         onClick={onToggle}
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-row p-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hi disabled:opacity-50"
+        className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[14px] p-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-hi disabled:opacity-50"
       >
         <span
           className={cn(
-            "grid size-8 shrink-0 place-items-center rounded-full",
-            on ? "bg-hi text-surface" : "bg-active text-fg-2",
+            "grid size-10 shrink-0 place-items-center rounded-full transition-colors duration-200",
+            on ? "bg-[#0a7aff] text-white" : "bg-active text-fg-2",
           )}
         >
-          <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
+          <Icon size={19} aria-hidden="true" />
         </span>
         <span className="flex min-w-0 flex-col">
-          <span className="truncate text-[13px] font-medium leading-4">{label}</span>
-          <span className="truncate text-xs leading-4 text-fg-3">{detail}</span>
+          <span className={ROW_TITLE}>{label}</span>
+          <span className={ROW_DETAIL}>{detail}</span>
         </span>
       </button>
-      <button type="button" aria-label={drillLabel} onClick={onDrill} className={cn(iconButton, "size-7 shrink-0")}>
-        <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" />
+      <button type="button" aria-label={drillLabel} onClick={onDrill} className={ICON_BUTTON}>
+        <ChevronRight size={17} aria-hidden="true" />
       </button>
     </div>
   );
@@ -119,9 +119,9 @@ function LinkTile({
       type="button"
       title={capability.reason || `Open ${label.toLowerCase()} settings`}
       onClick={() => openSettings(page)}
-      className="flex flex-col items-center gap-1.5 rounded-tile bg-raised px-2 py-2.5 text-xs text-fg-2 hover:bg-hover hover:text-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hi"
+      className="flex min-w-0 items-center justify-center gap-2 rounded-[20px] bg-raised px-2 py-3 text-[13px] font-medium text-fg outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-hi"
     >
-      <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
+      <Icon size={17} aria-hidden="true" className="shrink-0 text-fg-2" />
       <span className="truncate">{label}</span>
     </button>
   );
@@ -157,24 +157,20 @@ export function ControlsCard({
 
   if (pending && !status) {
     return (
-      <CardFrame icon={SlidersHorizontal} title="Quick Settings">
-        <p className="text-[13px] text-fg-3">Loading settings.</p>
+      <CardFrame logo="quick-settings" title="Quick Settings">
+        <p className="px-1 text-[13px] text-fg-3">Loading settings.</p>
       </CardFrame>
     );
   }
   if (!status) {
     return (
-      <CardFrame icon={SlidersHorizontal} title="Quick Settings">
-        <p className="text-[13px] text-fg-2">Controls are unavailable right now.</p>
-        {error ? (
-          <p role="alert" className="text-xs text-danger">
-            {error}
-          </p>
-        ) : null}
+      <CardFrame logo="quick-settings" title="Quick Settings">
+        <p className="px-1 text-[13px] text-fg-2">Controls are unavailable right now.</p>
+        {error ? <CardError>{error}</CardError> : null}
         <button
           type="button"
           onClick={() => refresh()}
-          className="self-start rounded-full bg-raised px-3 py-1.5 text-xs text-fg hover:bg-hover"
+          className={cn(PLAIN_BUTTON, "self-start")}
         >
           Retry
         </button>
@@ -248,30 +244,28 @@ export function ControlsCard({
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-2">
           {!status.wifi.supported ? (
-            <p className="text-[13px] text-fg-2">{status.wifi.reason || "Wi-Fi can't be changed here."}</p>
+            <p className="px-1 text-[13px] text-fg-2">{status.wifi.reason || "Wi-Fi can't be changed here."}</p>
           ) : null}
-          {status.wifiError ? (
-            <p role="alert" className="text-xs text-danger">
-              {status.wifiError}
-            </p>
-          ) : null}
+          {status.wifiError ? <CardError>{status.wifiError}</CardError> : null}
           {status.wifiNetworks.length === 0 ? (
-            <p className="text-[13px] text-fg-3">
+            <p className="px-1 text-[13px] text-fg-3">
               {status.wifiEnabled === false ? "Turn Wi-Fi on to see networks." : "No networks found."}
             </p>
           ) : (
-            <ul className="flex flex-col gap-1">
+            <ul className={cn(GROUP, "flex flex-col gap-0.5")}>
               {status.wifiNetworks.map((network, index) => (
                 <li
                   key={`${network.ssid}-${index}`}
-                  className={cn("flex items-center gap-3 rounded-row px-3 py-2.5", network.connected && "bg-active")}
+                  className={ROW}
                 >
-                  <Wifi size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-fg-2" />
+                  <RowIcon color={network.connected ? "#0a7aff" : undefined}>
+                    <Wifi size={17} aria-hidden="true" />
+                  </RowIcon>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[13px]">{network.ssid}</span>
-                    <span className="block truncate text-xs text-fg-3">{network.security}</span>
+                    <span className={ROW_TITLE}>{network.ssid}</span>
+                    <span className={ROW_DETAIL}>{network.security}</span>
                   </span>
-                  <span className={cn("shrink-0 text-xs tabular-nums", network.connected ? "text-ok" : "text-fg-3")}>
+                  <span className={cn("shrink-0 text-[12px] tabular-nums", network.connected ? "text-ok" : "text-fg-3")}>
                     {network.connected ? "Connected" : `${network.signal}%`}
                   </span>
                 </li>
@@ -290,26 +284,24 @@ export function ControlsCard({
       <ScrollArea className="min-h-0 flex-1">
         <div className="flex flex-col gap-2">
           {!status.bluetooth.supported ? (
-            <p className="text-[13px] text-fg-2">{status.bluetooth.reason || "Bluetooth can't be changed here."}</p>
+            <p className="px-1 text-[13px] text-fg-2">{status.bluetooth.reason || "Bluetooth can't be changed here."}</p>
           ) : null}
-          {status.bluetoothError ? (
-            <p role="alert" className="text-xs text-danger">
-              {status.bluetoothError}
-            </p>
-          ) : null}
+          {status.bluetoothError ? <CardError>{status.bluetoothError}</CardError> : null}
           {status.bluetoothDevices.length === 0 ? (
-            <p className="text-[13px] text-fg-3">
+            <p className="px-1 text-[13px] text-fg-3">
               {status.bluetoothEnabled === false ? "Turn Bluetooth on to see devices." : "No devices found."}
             </p>
           ) : (
-            <ul className="flex flex-col gap-1">
+            <ul className={cn(GROUP, "flex flex-col gap-0.5")}>
               {status.bluetoothDevices.map((device, index) => (
-                <li key={`${device.id}-${index}`} className="flex items-center gap-3 rounded-row px-3 py-2.5">
-                  <Bluetooth size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-fg-2" />
-                  <span className="min-w-0 flex-1 truncate text-[13px]">{device.name}</span>
+                <li key={`${device.id}-${index}`} className={ROW}>
+                  <RowIcon color={device.connected ? "#0a7aff" : undefined}>
+                    <Bluetooth size={17} aria-hidden="true" />
+                  </RowIcon>
+                  <span className={cn(ROW_TITLE, "min-w-0 flex-1")}>{device.name}</span>
                   <span
                     className={cn(
-                      "shrink-0 text-xs",
+                      "shrink-0 text-[12px]",
                       device.connected ? "text-ok" : device.paired ? "text-fg-2" : "text-fg-3",
                     )}
                   >
@@ -344,7 +336,7 @@ export function ControlsCard({
   const mainPane = (
     <Pane key="main">
       <ScrollArea className="min-h-0 flex-1">
-        <div className="flex flex-col gap-3">
+        <div className="flex flex-col gap-2">
           <div className="grid grid-cols-2 gap-2">
             <ToggleTile
               label="Wi-Fi"
@@ -396,17 +388,17 @@ export function ControlsCard({
             <LinkTile label="Energy saver" icon={Leaf} capability={status.energySaver} page="energy_saver" />
           </div>
 
-          <div className="flex flex-col gap-3 rounded-tile bg-raised p-3">
-            <div className="flex items-center gap-3">
+          <div className="flex flex-col gap-1.5 rounded-[20px] bg-raised px-2 py-2.5">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 aria-label={muted ? "Unmute" : "Mute"}
                 title={muted ? "Unmute" : "Mute"}
                 disabled={status.muted == null || busy.has("mute")}
                 onClick={() => run("mute", "mute", () => api.setMuted(!muted), "display", { muted: !muted })}
-                className={cn(iconButton, "size-8 shrink-0 disabled:opacity-50")}
+                className={ICON_BUTTON}
               >
-                {muted ? <VolumeX size={16} strokeWidth={1.75} aria-hidden="true" /> : <Volume2 size={16} strokeWidth={1.75} aria-hidden="true" />}
+                {muted ? <VolumeX size={18} aria-hidden="true" /> : <Volume2 size={18} aria-hidden="true" />}
               </button>
               <div className="min-w-0 flex-1" onPointerUp={commitVolume} onKeyUp={commitVolume}>
                 {/* Muted reads as 0; unmuting returns to the kept volume. Dragging unmutes. */}
@@ -420,15 +412,15 @@ export function ControlsCard({
                   disabled={status.volumePercent == null || busy.has("volume")}
                 />
               </div>
-              <span className="w-9 shrink-0 text-right text-xs tabular-nums text-fg-2">
+              <span className="w-11 shrink-0 pr-1.5 text-right text-[12px] font-medium tabular-nums text-fg-2">
                 {status.volumePercent == null ? "—" : `${muted ? 0 : volume}%`}
               </span>
             </div>
 
             {status.brightnessCapability.supported ? (
-              <div className="flex items-center gap-3">
-                <span className="grid size-8 shrink-0 place-items-center text-fg-2">
-                  <Sun size={16} strokeWidth={1.75} aria-hidden="true" />
+              <div className="flex items-center gap-2">
+                <span className="grid size-8 shrink-0 place-items-center text-fg-3">
+                  <Sun size={18} aria-hidden="true" />
                 </span>
                 <div className="min-w-0 flex-1" onPointerUp={commitBrightness} onKeyUp={commitBrightness}>
                   <Slider
@@ -438,7 +430,7 @@ export function ControlsCard({
                     disabled={status.brightnessPercent == null || busy.has("brightness")}
                   />
                 </div>
-                <span className="w-9 shrink-0 text-right text-xs tabular-nums text-fg-2">
+                <span className="w-11 shrink-0 pr-1.5 text-right text-[12px] font-medium tabular-nums text-fg-2">
                   {status.brightnessPercent == null ? "—" : `${brightness}%`}
                 </span>
               </div>
@@ -449,17 +441,19 @@ export function ControlsCard({
             type="button"
             disabled={outputs.length === 0}
             onClick={() => setView("output")}
-            className="flex items-center gap-3 rounded-tile bg-raised px-3 py-2.5 text-left text-[13px] hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-hi disabled:opacity-50"
+            className="flex items-center gap-2 rounded-[20px] bg-raised py-2 pr-3 pl-2 text-left text-[14px] outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-hi disabled:opacity-50"
           >
-            <Speaker size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-fg-2" />
-            <span className="text-fg-2">Output</span>
-            <span className="min-w-0 flex-1 truncate text-right">{current?.name ?? "No audio output"}</span>
-            <ChevronRight size={16} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-fg-3" />
+            <span className="grid size-8 shrink-0 place-items-center text-fg-3">
+              <Speaker size={18} aria-hidden="true" />
+            </span>
+            <span className="font-medium">Output</span>
+            <span className="min-w-0 flex-1 truncate text-right text-[13px] text-fg-2">{current?.name ?? "No audio output"}</span>
+            <ChevronRight size={16} aria-hidden="true" className="shrink-0 text-fg-3" />
           </button>
 
           {failure ? (
-            <div role="alert" className="flex items-center justify-between gap-3 rounded-tile bg-raised px-3 py-2">
-              <span className="min-w-0 text-xs text-danger">{failure.message}</span>
+            <div role="alert" className="flex items-center justify-between gap-3 rounded-[20px] bg-raised py-1.5 pr-1.5 pl-3.5">
+              <span className="min-w-0 text-[12px] text-danger">{failure.message}</span>
               <SettingsLink label="Open Windows settings" page={failure.page} />
             </div>
           ) : null}
@@ -470,10 +464,11 @@ export function ControlsCard({
   );
 
   return (
-    <CardFrame icon={SlidersHorizontal} title="Quick Settings">
+    <div className={CARD}>
+      {view === "main" ? <CardHeader logo="quick-settings" title="Quick Settings" /> : null}
       <AnimatePresence mode="wait" initial={false}>
         {view === "wifi" ? networksPane : view === "bluetooth" ? devicesPane : view === "output" ? outputPane : mainPane}
       </AnimatePresence>
-    </CardFrame>
+    </div>
   );
 }

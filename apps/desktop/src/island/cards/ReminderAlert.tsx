@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { BellRing, Check, Clock3, X } from "lucide-react";
 import { completed, listTodos, saveTodoNow, type TodoItem } from "../../lib/todoStore";
+import { ICON_BUTTON, PLAIN_BUTTON, PRIMARY_BUTTON } from "./CardChrome";
 import { PRIORITY_LABEL, REPEAT_LABEL, dueAt, type Priority } from "./todoRules";
 
 /**
@@ -73,14 +74,14 @@ export function ReminderAlert({ item, onClose }: { item: TodoItem; onClose: () =
     <div role="alert" className="flex h-full w-full items-center gap-3 px-4">
       <span
         className={
-          "grid size-9 shrink-0 animate-pulse place-items-center rounded-full " +
+          "grid size-10 shrink-0 animate-pulse place-items-center rounded-full " +
           (prio === "high" ? "bg-danger/20 text-danger" : "bg-hi/20 text-hi")
         }
       >
-        <BellRing size={17} />
+        <BellRing size={19} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-[14px] font-semibold text-fg">{item.title}</p>
+        <p className="truncate text-[15px] font-semibold tracking-[-0.01em] text-fg">{item.title}</p>
         <p className="truncate text-[12px] text-fg-3">{meta}</p>
       </div>
       <button
@@ -96,19 +97,19 @@ export function ReminderAlert({ item, onClose }: { item: TodoItem; onClose: () =
           localStorage.setItem(ALERTED_KEY, JSON.stringify(alerted));
           onClose();
         }}
-        className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-raised px-3 text-[12px] text-fg-2 hover:text-fg"
+        className={PLAIN_BUTTON}
       >
-        <Clock3 size={13} /> 10 min
+        <Clock3 size={14} /> 10 min
       </button>
       <button
         type="button"
         onClick={() => void saveTodoNow(completed(item)).finally(onClose)}
-        className="flex h-8 shrink-0 items-center gap-1 rounded-full bg-hi px-3 text-[12px] font-medium text-[#0b0d0e]"
+        className={PRIMARY_BUTTON}
       >
-        <Check size={13} /> Done
+        <Check size={14} /> Done
       </button>
-      <button type="button" aria-label="Dismiss" onClick={onClose} className="grid size-7 shrink-0 place-items-center rounded-full text-fg-3 hover:bg-hover hover:text-fg">
-        <X size={14} />
+      <button type="button" aria-label="Dismiss" onClick={onClose} className={ICON_BUTTON}>
+        <X size={16} />
       </button>
     </div>
   );

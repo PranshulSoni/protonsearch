@@ -10,15 +10,11 @@ html[data-window="island"] #root {
 :root {
   --island-panel: #000000;
   --island-border: #222224;
-  --island-text: #f6f7f8;
-  --island-muted: #9ba3ae;
-  --island-ink-3: #8b9aa3;
-  --island-dot-idle: #657176;
-  --island-dot-active: #c7dce7;
+  --island-text: #f5f5f7;
+  --island-dot-idle: #5a5a5f;
+  --island-dot-active: #f5f5f7;
   --island-footer: #000000;
   --island-footer-border: transparent;
-  --island-raised: #1c1c1c;
-  --island-icon: #9ca3af;
   --island-focus: #a3a3a3;
   --island-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --island-dot-dur: 300ms;
@@ -52,6 +48,7 @@ html[data-window="island"] #root {
 
 .island-surface {
   position: relative;
+  color-scheme: dark;
   display: flex;
   flex-direction: column;
   flex: none;
@@ -338,9 +335,10 @@ html[data-window="island"] #root {
   outline: none;
   color: var(--island-text);
   font: inherit;
-  font-size: 16px;
+  font-size: 18px;
+  font-weight: 500;
   line-height: 1.2;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.02em;
 }
 
 .island-search-input::placeholder {
@@ -354,55 +352,20 @@ html[data-window="island"] #root {
 /* V9 keeps search focus visible on the island outline without an inset line. */
 
 .island-search-row > svg {
-  color: var(--island-muted);
+  color: var(--ps-fg-3);
   flex: none;
 }
 
 .island-filters {
   flex: none;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  padding: 0 10px 7px;
-  border-top: 1px solid var(--ps-line);
-  padding-top: 7px;
-}
-
-.island-filter {
-  position: relative;
-  border: 0;
-  background: transparent;
-  color: var(--ps-fg-2);
-  font: inherit;
-  font-size: 11px;
-  padding: 7px 8px;
-  min-height: 29px;
-  border-radius: 6px;
-  cursor: pointer;
-}
-
-.island-filter:hover {
-  background: var(--ps-hover);
-  color: var(--ps-fg);
-}
-
-/* The shared pill (AnimatedTabs) paints the active background. */
-
-.island-filter.is-active {
-  background: transparent;
-  color: var(--ps-hi);
-}
-
-.island-filter:focus-visible {
-  outline: 2px solid var(--ps-hi);
-  outline-offset: 1px;
+  margin: 0 16px 10px;
 }
 
 .island-results {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 7px 11px;
+  padding: 0 16px 6px;
   box-sizing: border-box;
 }
 
@@ -410,12 +373,12 @@ html[data-window="island"] #root {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 10px;
-  height: 50px;
-  min-height: 50px;
+  gap: 12px;
+  height: 53px;
+  min-height: 53px;
   padding: 7px 10px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 16px;
   background: transparent;
   color: var(--island-text);
   font: inherit;
@@ -447,13 +410,13 @@ html[data-window="island"] #root {
 .island-skeleton {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
   padding: 4px;
 }
 
 .island-skeleton-row {
-  height: 50px;
-  border-radius: 8px;
+  height: 53px;
+  border-radius: 16px;
   background: var(--ps-raised);
   animation: island-skeleton 1.2s ease-in-out infinite;
 }
@@ -468,135 +431,37 @@ html[data-window="island"] #root {
   }
 }
 
-/* ---------- Shared cards ---------- */
+/* ---------- Media: the bars next to the song move while it plays ---------- */
 
-.island-card {
+.media-bars {
   display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-height: 0;
-  padding: 17px 22px 14px;
-  box-sizing: border-box;
-  background: var(--island-panel);
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: #3c474a transparent;
-}
-
-.island-card::-webkit-scrollbar {
-  width: 6px;
-}
-
-.island-card::-webkit-scrollbar-thumb {
-  background: #3c474a;
-  border-radius: 999px;
-}
-
-.island-card-head {
-  display: flex;
-  align-items: flex-start;
-  gap: 11px;
-  min-height: 42px;
-}
-
-.island-icon-tile {
   flex: none;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--island-raised);
-  color: var(--island-icon);
-}
-
-.island-card-heading {
-  min-width: 0;
-}
-
-.island-card-heading h2 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 700;
-  line-height: 19.2px;
-  letter-spacing: -0.04em;
-  color: var(--island-text);
-}
-
-.island-card-heading p {
-  margin: 4px 0 0;
-  font-size: 11px;
-  line-height: 15.95px;
-  color: var(--island-muted);
-}
-
-.island-divider {
-  flex: none;
-  height: 1px;
-  background: var(--ps-line);
-  margin: 13px 0;
-}
-
-.island-empty {
-  display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-height: 110px;
-  padding: 16px;
-  text-align: center;
-  color: var(--island-muted);
+  gap: 3px;
+  height: 22px;
+  margin-right: 4px;
 }
 
-.island-empty strong {
-  font-size: 12px;
-  color: var(--island-text);
-  font-weight: 600;
+.media-bars i {
+  width: 3px;
+  height: 100%;
+  border-radius: 3px;
+  background: var(--ps-hi);
+  animation: media-bar 900ms ease-in-out infinite alternate;
 }
 
-.island-empty span {
-  font-size: 10px;
-  color: var(--island-ink-3);
+.media-bars i:nth-child(2) { animation-duration: 640ms; animation-delay: -300ms; }
+.media-bars i:nth-child(3) { animation-duration: 760ms; animation-delay: -520ms; }
+.media-bars i:nth-child(4) { animation-duration: 1040ms; animation-delay: -160ms; }
+
+.media-bars--paused i {
+  animation: none;
+  transform: scaleY(0.16);
 }
 
-/* ---------- Unsupported cards ---------- */
-
-.island-unsupported {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  flex: 1;
-  padding: 16px 8px;
-  text-align: center;
-  color: var(--island-muted);
-}
-
-.island-unsupported-icon {
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--island-raised);
-  color: var(--island-icon);
-}
-
-.island-unsupported strong {
-  font-size: 13px;
-  color: var(--island-text);
-}
-
-.island-unsupported span {
-  max-width: 300px;
-  font-size: 10px;
-  line-height: 1.5;
-}
-
-.island-unsupported-note {
-  color: var(--island-ink-3);
+@keyframes media-bar {
+  from { transform: scaleY(0.25); }
+  to { transform: scaleY(1); }
 }
 
 /* ---------- Page dots ---------- */
@@ -730,23 +595,11 @@ html[data-window="island"] #root {
 }
 
 .island-surface--mid .island-search-input {
-  font-size: 13px;
-}
-
-.island-surface--mid .island-card {
-  padding: 15px 15px 12px;
-}
-
-.island-surface--mid .island-card-heading h2 {
   font-size: 15px;
 }
 
 .island-surface--mid .island-dots--compact {
   right: 11px;
-}
-
-.island-surface--narrow .island-card {
-  padding: 14px 13px 11px;
 }
 
 .island-surface--narrow .island-search-row {
@@ -755,21 +608,14 @@ html[data-window="island"] #root {
 }
 
 .island-surface--narrow .island-search-input {
-  font-size: 12px;
-}
-
-.island-surface--narrow .island-card-heading h2 {
-  font-size: 15px;
-}
-
-.island-surface--narrow .island-card-heading p {
-  font-size: 10px;
+  font-size: 14px;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .island-surface,
   .island-surface .island-inner,
   .island-dot,
+  .media-bars i,
   .island-skeleton-row {
       transition: none !important;
       animation: none !important;
@@ -779,17 +625,11 @@ html[data-window="island"] #root {
 /* ---------- task-54 V9 refinements ---------- */
 
 .island-group-label {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--island-ink-3, #8b9aa3);
+  padding: 6px 10px 4px;
+  color: var(--ps-fg-3);
+  font-size: 12px;
+  font-weight: 600;
   line-height: 14px;
-  padding: 8px 4px 4px;
-}
-
-.island-result-group + .island-result-group .island-group-label {
-  padding-top: 6px;
 }
 
 .island-search .fileicon {
@@ -799,11 +639,11 @@ html[data-window="island"] #root {
   width: 34px;
   height: 34px;
   overflow: hidden;
-  border-radius: 7px;
+  border-radius: 9px;
   background: var(--ps-active);
-  color: var(--island-icon);
+  color: var(--ps-fg-2);
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .island-search .fileicon--real img {
@@ -825,27 +665,45 @@ html[data-window="island"] #root {
 }
 
 .island-search .filename {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--island-text);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 19px;
+  color: var(--ps-fg);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .island-search .filepath {
-  margin-top: 4px;
-  font-size: 10px;
-  color: var(--island-muted);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ps-fg-3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.island-search .filename .match {
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ps-hi);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+/* Text quoted from inside a file keeps the row's own colour. */
+.island-search .result-snippet {
+  color: inherit;
+  font-style: normal;
+  opacity: 1;
+}
+
 .island-search .result-meta {
   flex: none;
-  font-size: 10px;
-  color: var(--island-ink-3);
+  font-size: 12px;
+  color: var(--ps-fg-3);
 }
 
 .island-result-row {
@@ -857,7 +715,6 @@ html[data-window="island"] #root {
 
 .island-surface,
 .island-inner,
-.island-card,
 .island-result-row {
   background-clip: padding-box;
 }
@@ -889,9 +746,10 @@ html[data-window="island"] #root {
 }
 
 .island-zero {
-  padding: 4px 2px;
-  font-size: 11px;
-  color: var(--ps-fg-2);
+  padding: 28px 10px;
+  color: var(--ps-fg-3);
+  font-size: 13px;
+  text-align: center;
 }
 
 /* ---------- task-62 exact anatomy ---------- */
@@ -932,6 +790,8 @@ html[data-window="island"] #root {
    layered !important Tailwind utilities (earlier layers win for !important). */
 @layer base {
   .island-card-slot[data-measuring] {
+    /* The width it will have, not the one the island is still stretching through. */
+    width: calc(var(--island-w) - 2px) !important;
     height: auto !important;
     max-height: none !important;
     flex: none !important;
@@ -957,7 +817,6 @@ html[data-window="island"] #root {
   --ps-hover: rgba(255, 255, 255, 0.1);
   --ps-active: rgba(255, 255, 255, 0.14);
   --ps-line: rgba(255, 255, 255, 0.14);
-  --island-raised: rgba(255, 255, 255, 0.07);
   background:
     linear-gradient(160deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.02) 42%, rgba(255, 255, 255, 0.06)),
     /* Frost: the window has no desktop backdrop to blur, so frosting is a milky haze plus
@@ -977,6 +836,13 @@ html[data-window="island"] #root {
 
 /* Light app theme: IslandView adds .island-surface--light when the app theme resolves to
    light. Every token below re-resolves on the surface, so cards, icons and the logo follow. */
+/* Grey text has to hold up over any desktop behind the glass. */
+.island-surface--glass:not(.island-surface--light) {
+  --ps-fg-2: rgba(255, 255, 255, 0.8);
+  --ps-fg-3: rgba(255, 255, 255, 0.64);
+  --island-dot-idle: rgba(255, 255, 255, 0.42);
+}
+
 /* The black island stays black under a light app theme: matched text needs the dark accent. */
 .island-surface:not(.island-surface--light) {
   --ps-accent-strong: #a8c9db;
@@ -984,16 +850,13 @@ html[data-window="island"] #root {
 }
 
 .island-surface--light {
+  color-scheme: light;
   --island-panel: #f3f5f7;
   --island-footer: #f3f5f7;
   --island-border: #d2d9e0;
   --island-text: #15191e;
-  --island-muted: #4b555f;
-  --island-ink-3: #626d77;
-  --island-raised: #ffffff;
-  --island-icon: #3d4650;
   --island-focus: #2a333d;
-  --island-dot-idle: #aab3bc;
+  --island-dot-idle: #7c848c;
   --island-dot-active: #1c242c;
   border-top-color: var(--island-border);
   color: var(--island-text);
@@ -1006,8 +869,7 @@ html[data-window="island"] #root {
   --frost: calc(var(--glass, 0.6) * 100%);
   --island-panel: transparent;
   --island-footer: transparent;
-  --island-raised: color-mix(in srgb, rgba(255, 255, 255, 0.07), rgba(20, 28, 36, 0.05) var(--frost));
-  --ps-raised: color-mix(in srgb, rgba(255, 255, 255, 0.07), rgba(20, 28, 36, 0.05) var(--frost));
+  --ps-raised: color-mix(in srgb, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.55) var(--frost));
   --ps-hover: color-mix(in srgb, rgba(255, 255, 255, 0.1), rgba(20, 28, 36, 0.08) var(--frost));
   --ps-active: color-mix(in srgb, rgba(255, 255, 255, 0.14), rgba(20, 28, 36, 0.12) var(--frost));
   --ps-line: color-mix(in srgb, rgba(255, 255, 255, 0.14), rgba(20, 28, 36, 0.12) var(--frost));
@@ -1047,33 +909,6 @@ html[data-window="island"] #root {
    !important Tailwind utilities. The slider thumb is a glass lens that squishes while
    dragged (no backdrop-filter: sampling the backdrop held GPU memory). */
 @layer base {
-  /* Filter tabs: the 21st.dev liquid radio. Its glass is layered inset light and shade. */
-  .ps-radio-pill {
-    background: rgba(255, 255, 255, 0.04) !important;
-    box-shadow:
-      0 0 8px rgba(0, 0, 0, 0.03),
-      0 2px 6px rgba(0, 0, 0, 0.08),
-      inset 3px 3px 0.5px -3.5px rgba(255, 255, 255, 0.09),
-      inset -3px -3px 0.5px -3.5px rgba(255, 255, 255, 0.85),
-      inset 1px 1px 1px -0.5px rgba(255, 255, 255, 0.6),
-      inset -1px -1px 1px -0.5px rgba(255, 255, 255, 0.6),
-      inset 0 0 6px 6px rgba(255, 255, 255, 0.12),
-      inset 0 0 2px 2px rgba(255, 255, 255, 0.06),
-      0 0 12px rgba(0, 0, 0, 0.15) !important;
-  }
-  .island-surface--light .ps-radio-pill {
-    background: rgba(255, 255, 255, 0.85) !important;
-    box-shadow:
-      0 0 6px rgba(0, 0, 0, 0.03),
-      0 2px 6px rgba(0, 0, 0, 0.08),
-      inset 3px 3px 0.5px -3px rgba(0, 0, 0, 0.22),
-      inset -3px -3px 0.5px -3px rgba(0, 0, 0, 0.2),
-      inset 1px 1px 1px -0.5px rgba(0, 0, 0, 0.14),
-      inset -1px -1px 1px -0.5px rgba(0, 0, 0, 0.14),
-      inset 0 0 6px 6px rgba(255, 255, 255, 0.5),
-      0 0 12px rgba(255, 255, 255, 0.15) !important;
-  }
-
   /* P.AI wave on a light surface: deepen the colours so the glow reads on white. */
   .island-surface--light .pai-wave {
     filter: saturate(1.8) brightness(0.8) contrast(1.15);
@@ -1087,8 +922,6 @@ html[data-window="island"] #root {
     padding: 3px !important;
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.05) 55%, rgba(255, 255, 255, 0.08)) !important;
     box-shadow:
-      0 14px 36px -10px rgba(0, 0, 0, 0.28),
-      0 2px 8px rgba(0, 0, 0, 0.1),
       inset 0 1.5px 1.5px rgba(255, 255, 255, 0.18),
       inset 0 -1.5px 2px rgba(255, 255, 255, 0.08),
       0 0 0 1px rgba(255, 255, 255, 0.06);
@@ -1097,7 +930,7 @@ html[data-window="island"] #root {
     border-radius: 999px !important;
   }
   .ps-tab-bar > button.is-active {
-    color: var(--ps-hi) !important;
+    color: var(--ps-fg) !important;
     font-weight: 600;
   }
   .ps-tab-lens {
@@ -1127,8 +960,6 @@ html[data-window="island"] #root {
   .island-surface--light .ps-tab-bar {
     background: linear-gradient(180deg, rgba(255, 255, 255, 0.66), rgba(255, 255, 255, 0.5) 55%, rgba(255, 255, 255, 0.58)) !important;
     box-shadow:
-      0 14px 36px -10px rgba(0, 0, 0, 0.18),
-      0 2px 8px rgba(0, 0, 0, 0.08),
       inset 0 1.5px 1.5px rgba(255, 255, 255, 0.94),
       inset 0 -1.5px 2px rgba(255, 255, 255, 0.65),
       0 0 0 1px rgba(0, 0, 0, 0.06);

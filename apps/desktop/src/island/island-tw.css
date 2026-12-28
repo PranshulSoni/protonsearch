@@ -19,17 +19,19 @@
 
 :root {
   --ps-surface: #000000;
-  --ps-raised: #151a1d;
-  --ps-hover: #1b2226;
-  --ps-active: #22303a;
-  --ps-line: #262d31;
-  --ps-fg: #eef1f3;
-  --ps-fg-2: #a3adb4;
-  --ps-fg-3: #6f7a82;
-  --ps-hi: #9cc3dc;
-  --ps-ok: #7fc8a0;
-  --ps-warn: #e2b86b;
-  --ps-danger: #e5847a;
+  --ps-raised: #1c1c1e;
+  --ps-hover: #2a2a2d;
+  --ps-active: #343437;
+  --ps-line: #38383a;
+  --ps-fg: #f5f5f7;
+  --ps-fg-2: #b4b4ba;
+  --ps-fg-3: #929298;
+  --ps-hi: #4ea1ff;
+  /* Text on a button filled with the accent. */
+  --ps-on-hi: #0b0b0d;
+  --ps-ok: #30d158;
+  --ps-warn: #ffb340;
+  --ps-danger: #ff6b61;
 
   /* shadcn/ui roles, mapped onto the palette above. */
   --background: var(--ps-surface);
@@ -53,21 +55,36 @@
   --radius: 14px;
 }
 
+/* Each card takes its app's own colour as the accent, like iOS apps do. */
+.island-card-slot[data-card="media"] { --ps-hi: #ff6b7f; }
+.island-card-slot[data-card="agent"] { --ps-hi: #ffb340; }
+.island-card-slot[data-card="git"] { --ps-hi: #ff8266; }
+.island-card-slot[data-card="notes"] { --ps-hi: #ffd426; }
+.island-card-slot[data-card="calendar"] { --ps-hi: #ff6961; }
+.island-card-slot[data-card="proton"] { --ps-hi: #ff7096; }
+.island-surface--light .island-card-slot[data-card="media"] { --ps-hi: #c4233c; }
+.island-surface--light .island-card-slot[data-card="agent"] { --ps-hi: #955400; }
+.island-surface--light .island-card-slot[data-card="git"] { --ps-hi: #b83a1c; }
+.island-surface--light .island-card-slot[data-card="notes"] { --ps-hi: #7d5e00; }
+.island-surface--light .island-card-slot[data-card="calendar"] { --ps-hi: #c4262b; }
+.island-surface--light .island-card-slot[data-card="proton"] { --ps-hi: #bd2558; }
+
 /* Light app theme: IslandView adds .island-surface--light to the surface, and each token below
    re-resolves there. The shadcn roles are re-mapped too, since :root already resolved them. */
 .island-surface--light {
   --ps-surface: #f3f5f7;
   --ps-raised: #ffffff;
-  --ps-hover: #e6eaee;
-  --ps-active: #d8e0e7;
-  --ps-line: #d2d9e0;
-  --ps-fg: #15191e;
-  --ps-fg-2: #4b555f;
-  --ps-fg-3: #626d77;
-  --ps-hi: #2a6a96;
-  --ps-ok: #2b7a50;
-  --ps-warn: #9a6512;
-  --ps-danger: #b8433a;
+  --ps-hover: #ececf0;
+  --ps-active: #e0e0e5;
+  --ps-line: #d6d6db;
+  --ps-fg: #1c1c1e;
+  --ps-fg-2: #48484d;
+  --ps-fg-3: #5c5c62;
+  --ps-hi: #0a5fd0;
+  --ps-on-hi: #ffffff;
+  --ps-ok: #17733a;
+  --ps-warn: #8f5600;
+  --ps-danger: #c0271d;
 
   --background: var(--ps-surface);
   --foreground: var(--ps-fg);
@@ -90,7 +107,7 @@
 }
 
 @theme inline {
-  /* Spec tokens. `hi` is the one accent. */
+  /* `hi` is the card's one accent. */
   --color-surface: var(--ps-surface);
   --color-raised: var(--ps-raised);
   --color-hover: var(--ps-hover);
@@ -100,6 +117,7 @@
   --color-fg-2: var(--ps-fg-2);
   --color-fg-3: var(--ps-fg-3);
   --color-hi: var(--ps-hi);
+  --color-on-hi: var(--ps-on-hi);
   --color-ok: var(--ps-ok);
   --color-warn: var(--ps-warn);
   --color-danger: var(--ps-danger);

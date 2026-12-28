@@ -131,7 +131,7 @@ describe("ClipboardCard", () => {
     const none = await mount(
       <ClipboardCard results={results} pending={false} error={null} tab="pinned" onTab={vi.fn()} onOpen={vi.fn()} />,
     );
-    expect(none.textContent).toContain("No pinned clips yet.");
+    expect(none.textContent).toContain("Nothing in Pinned");
     expect(none.textContent).toContain("Pin a clip to keep it here.");
   });
 
