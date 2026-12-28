@@ -1,5 +1,5 @@
-//! Local ONNX OCR adapters. Model assets are supplied by the caller; this
-//! module does not download models or runtime binaries.
+//! Local ONNX OCR adapters. Model assets are supplied by the caller; the runtime DLL is
+//! loaded on first use (see ppocr_pack::ensure_runtime).
 
 use std::path::{Path, PathBuf};
 
@@ -27,6 +27,7 @@ impl OnnxOcr {
         for path in [&detection, &recognition, &dictionary] {
             require_file(path)?;
         }
+        load_runtime(model_dir)?;
         // ORT defaults to one intra-op thread per core; parallelism comes from the
         // engine's tier-sized OCR worker count instead, so one image stays on one core.
         let pipeline = OAROCRBuilder::new(detection, recognition, dictionary)
@@ -38,6 +39,8 @@ impl OnnxOcr {
 
     /// Loads Indra OCR assets from a local checkpoint directory.
     pub fn indra(model_dir: impl Into<PathBuf>) -> anyhow::Result<Self> {
+        let model_dir = model_dir.into();
+        load_runtime(&model_dir)?;
         // ORT's memory-pattern planning pre-reserves buffers per input shape; Indra's shapes
         // change with every page, so it only raises the peak (430 -> 298 MB on typical
         // screenshots, same text and speed; measured with examples/ocr_peak.rs).
@@ -123,6 +126,23 @@ pub fn release_models() {
     }
 }
 
+/// Loads the ONNX Runtime DLL that sits next to the model packs, once per process.
+fn load_runtime(model_dir: &Path) -> anyhow::Result<()> {
+    static LOADED: Mutex<bool> = Mutex::new(false);
+    let mut loaded = LOADED.lock().map_err(|e| anyhow::anyhow!("mutex poisoned: {e}"))?;
+    if *loaded {
+        return Ok(());
+    }
+    let models = model_dir.parent().context("the model pack has no parent folder")?;
+    #[cfg(feature = "ppocr-pack-download")]
+    let dll = crate::ppocr_pack::ensure_runtime(models)?;
+    #[cfg(not(feature = "ppocr-pack-download"))]
+    let dll = models.join("onnxruntime").join("onnxruntime.dll");
+    ort::init_from(&dll).map_err(|e| anyhow::anyhow!("loading ONNX Runtime: {e}"))?.commit();
+    *loaded = true;
+    Ok(())
+}
+
 /// Recognizes text using a cached PP-OCRv6 tiny pipeline.
 pub fn recognize_ppocrv6(model_dir: &Path, image: DynamicImage) -> anyhow::Result<String> {
     let mut guard = CACHED_PPOCR.lock().map_err(|e| anyhow::anyhow!("mutex poisoned: {e}"))?;
@@ -187,7 +207,7 @@ Total a < b");
 }
 
 fn require_file(path: &Path) -> anyhow::Result<()> {
-    if !path.is_file() {
+    if !std::fs::metadata(path).is_ok_and(|meta| meta.is_file() && meta.len() > 0) {
         bail!("required local OCR model asset not found: {}", path.display());
     }
     Ok(())

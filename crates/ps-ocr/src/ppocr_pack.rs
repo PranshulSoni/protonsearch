@@ -1,20 +1,20 @@
-//! Explicit, verified installation of the PP-OCRv6 tiny model pack.
-//! This feature is opt-in; no model or runtime binary is downloaded implicitly.
+//! Explicit, verified installation of the OCR model packs and the ONNX Runtime they run on.
+//! Nothing here is downloaded until the user picks one of these engines.
 use anyhow::{anyhow, bail, Context};
-use reqwest::blocking::Client;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 const RELEASE: &str = "https://github.com/GreatV/oar-ocr/releases/download/v0.7.0/";
 // Pinned to the 1.1.0 commit the hashes below were taken from: `main` moves, and a newer
 // upload fails verification (and may not match the runtime).
 const INDRA_RELEASE: &str =
     "https://huggingface.co/datalab-to/indra-ocr/resolve/bd02167fdf2005a19962cc15188f8496a2c87d3b/";
-const MAX_REDIRECTS: usize = 5;
+const MAX_REDIRECTS: u32 = 5;
 static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Copy)]
@@ -79,76 +79,86 @@ const INDRA_ASSETS: &[Asset] = &[
 /// `model_dir` must name the final directory and its parent must already exist.
 /// The backup-and-rename activation handles ordinary errors, but is not crash-safe.
 pub fn install_pp_ocrv6_tiny(model_dir: impl AsRef<Path>) -> anyhow::Result<()> {
-    let client = Client::builder()
-        .connect_timeout(Duration::from_secs(10))
-        .timeout(Duration::from_secs(120))
-        .redirect(reqwest::redirect::Policy::custom(|attempt| {
-            if attempt.previous().len() >= MAX_REDIRECTS || !safe_url(attempt.url()) {
-                attempt.stop()
-            } else {
-                attempt.follow()
-            }
-        }))
-        .build()
-        .context("creating PP-OCRv6 download client")?;
-    install_with(model_dir.as_ref(), ASSETS, |asset, out| {
-        let url = format!("{RELEASE}{}", asset.name);
-        let mut response = client.get(url).send()?.error_for_status()?;
-        if !safe_url(response.url()) {
-            bail!("model download redirected to an untrusted URL");
-        }
-        if response
-            .content_length()
-            .is_some_and(|size| size > asset.max_bytes)
-        {
-            bail!("model asset exceeds its size limit");
-        }
-        let mut limited = (&mut response).take(asset.max_bytes + 1);
-        std::io::copy(&mut limited, out)?;
-        Ok(())
-    })
+    install_with(model_dir.as_ref(), ASSETS, |asset, out| download(RELEASE, asset, out))
 }
 
 /// Downloads and installs the verified Indra OCR model pack from Hugging Face.
 pub fn install_indra(model_dir: impl AsRef<Path>) -> anyhow::Result<()> {
-    let client = Client::builder()
-        .connect_timeout(Duration::from_secs(15))
-        .timeout(Duration::from_secs(300))
-        .redirect(reqwest::redirect::Policy::custom(|attempt| {
-            if attempt.previous().len() >= MAX_REDIRECTS || !safe_url(attempt.url()) {
-                attempt.stop()
-            } else {
-                attempt.follow()
-            }
-        }))
-        .build()
-        .context("creating Indra download client")?;
-    install_with(model_dir.as_ref(), INDRA_ASSETS, |asset, out| {
-        let url = format!("{INDRA_RELEASE}{}", asset.name);
-        let mut response = client.get(url).send()?.error_for_status()?;
-        if !safe_url(response.url()) {
-            bail!("model download redirected to an untrusted URL");
-        }
-        if response
-            .content_length()
-            .is_some_and(|size| size > asset.max_bytes)
-        {
-            bail!("model asset exceeds its size limit");
-        }
-        let mut limited = (&mut response).take(asset.max_bytes + 1);
-        std::io::copy(&mut limited, out)?;
-        Ok(())
-    })
+    install_with(model_dir.as_ref(), INDRA_ASSETS, |asset, out| download(INDRA_RELEASE, asset, out))
 }
 
-fn safe_url(url: &reqwest::Url) -> bool {
-    if url.scheme() != "https" || !url.username().is_empty() || url.password().is_some() {
+/// Microsoft's own build of ONNX Runtime, taken from its package on PyPI.
+const RUNTIME_RELEASE: &str =
+    "https://files.pythonhosted.org/packages/ff/37/5beb65270864037d5c8fb25cfe6b23c48b618d1f4d06022d425cbf29bd9c/";
+const RUNTIME: Asset = Asset {
+    name: "onnxruntime-1.24.1-cp312-cp312-win_amd64.whl",
+    sha256: "df0af2f1cfcfff9094971c7eb1d1dfae7ccf81af197493c4dc4643e4342c0946",
+    max_bytes: 20 * 1024 * 1024,
+};
+const RUNTIME_RETRY: Duration = Duration::from_secs(10 * 60);
+
+/// The ONNX Runtime DLL shared by the packs in `models`, downloaded once. Packs installed
+/// before it was split from the program get it on their first use.
+pub fn ensure_runtime(models: &Path) -> anyhow::Result<PathBuf> {
+    // One download at a time, and after a failure (offline) not one per image.
+    static FAILED: Mutex<Option<Instant>> = Mutex::new(None);
+    let mut failed = FAILED.lock().map_err(|e| anyhow!("mutex poisoned: {e}"))?;
+    let dir = models.join("onnxruntime");
+    let dll = dir.join("onnxruntime.dll");
+    if dll.is_file() {
+        return Ok(dll);
+    }
+    if failed.is_some_and(|at| at.elapsed() < RUNTIME_RETRY) {
+        bail!("the OCR runtime isn't downloaded yet");
+    }
+    let result = install_runtime(&dir, &dll);
+    *failed = result.is_err().then(Instant::now);
+    result.map(|()| dll)
+}
+
+fn install_runtime(dir: &Path, dll: &Path) -> anyhow::Result<()> {
+    install_with(dir, &[RUNTIME], |asset, out| download(RUNTIME_RELEASE, asset, out))?;
+    let wheel = dir.join(RUNTIME.name);
+    let part = dir.join("onnxruntime.dll.part");
+    {
+        let mut package = zip::ZipArchive::new(File::open(&wheel)?).context("reading the ONNX Runtime package")?;
+        let mut entry = package.by_name("onnxruntime/capi/onnxruntime.dll")?;
+        std::io::copy(&mut entry, &mut File::create(&part)?)?;
+    }
+    fs::rename(&part, dll)?;
+    let _ = fs::remove_file(wheel);
+    Ok(())
+}
+
+fn download(base: &str, asset: &Asset, out: &mut File) -> anyhow::Result<()> {
+    use ureq::ResponseExt;
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .https_only(true)
+        .max_redirects(MAX_REDIRECTS)
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .timeout_global(Some(Duration::from_secs(300)))
+        .build()
+        .into();
+    let mut response = agent.get(format!("{base}{}", asset.name)).call()?;
+    if !safe_url(response.get_uri()) {
+        bail!("model download redirected to an untrusted URL");
+    }
+    if response.body().content_length().is_some_and(|size| size > asset.max_bytes) {
+        bail!("model asset exceeds its size limit");
+    }
+    std::io::copy(&mut response.body_mut().as_reader().take(asset.max_bytes + 1), out)?;
+    Ok(())
+}
+
+fn safe_url(url: &ureq::http::Uri) -> bool {
+    if url.scheme_str() != Some("https") || url.authority().is_some_and(|a| a.as_str().contains('@')) {
         return false;
     }
-    match url.host_str() {
+    match url.host() {
         Some(host) => {
             host == "github.com"
                 || host == "release-assets.githubusercontent.com"
+                || host == "files.pythonhosted.org"
                 || host == "huggingface.co"
                 || host.ends_with(".hf.co")
                 || host.ends_with(".huggingface.co")
@@ -287,7 +297,7 @@ mod tests {
         let target = root.path().join("indra");
         install_indra(&target).unwrap();
         #[cfg(feature = "onnx")]
-        crate::onnx::OnnxOcr::indra(&target).unwrap();
+        crate::onnx::recognize_indra(&target, image::DynamicImage::new_rgb8(64, 64)).unwrap();
     }
 
     #[test]
@@ -342,14 +352,12 @@ mod tests {
     }
 
     #[test]
-    fn accepts_only_https_github_asset_hosts() {
-        assert!(safe_url(&reqwest::Url::parse("https://github.com/file").unwrap()));
-        assert!(safe_url(
-            &reqwest::Url::parse("https://release-assets.githubusercontent.com/file").unwrap()
-        ));
-        assert!(!safe_url(&reqwest::Url::parse("http://github.com/file").unwrap()));
-        assert!(!safe_url(
-            &reqwest::Url::parse("https://example.com/file").unwrap()
-        ));
+    fn accepts_only_https_and_known_hosts() {
+        let safe = |url: &str| safe_url(&url.parse().unwrap());
+        assert!(safe("https://github.com/file"));
+        assert!(safe("https://release-assets.githubusercontent.com/file"));
+        assert!(!safe("http://github.com/file"));
+        assert!(!safe("https://example.com/file"));
+        assert!(!safe("https://github.com@example.com/file"));
     }
 }

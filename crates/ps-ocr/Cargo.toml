@@ -5,8 +5,9 @@ edition.workspace = true
 license.workspace = true
 
 [features]
-onnx = ["dep:oar-ocr", "dep:image25", "dep:rayon", "oar-ocr/download-binaries"]
-ppocr-pack-download = ["dep:reqwest"]
+# ONNX Runtime is a DLL fetched with the first OCR model pack, not 35 MB inside the program.
+onnx = ["dep:oar-ocr", "dep:ort", "dep:image25", "dep:rayon"]
+ppocr-pack-download = ["dep:ureq", "dep:zip"]
 
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = [
@@ -34,7 +35,9 @@ oar-ocr = { version = "=0.10.2", default-features = false, optional = true }
 rayon = { workspace = true, optional = true }
 image25 = { package = "image", version = "0.25.10", default-features = false, features = ["jpeg", "png", "bmp", "tiff", "webp"], optional = true }
 sha2 = "0.10"
-reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls"], optional = true }
+ort = { version = "=2.0.0-rc.13", default-features = false, features = ["load-dynamic"], optional = true }
+ureq = { version = "3", optional = true }
+zip = { version = "8.6", default-features = false, features = ["deflate-flate2"], optional = true }
 
 [[example]]
 name = "ocr_peak"

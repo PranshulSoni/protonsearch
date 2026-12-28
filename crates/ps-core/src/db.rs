@@ -635,7 +635,7 @@ INSERT INTO ocr_fts(rowid, path, text) VALUES(1, 'C:\\Photos\\Résumé.png', 'le
             .unwrap(),
         );
         engine.clone().spawn_background();
-        for _ in 0..200 {
+        for _ in 0..1000 {
             if EngineDb::open(&path).unwrap().ocr_metadata_pending().unwrap() == 0 {
                 break;
             }

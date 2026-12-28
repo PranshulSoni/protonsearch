@@ -5,7 +5,17 @@ import tailwindcss from "@tailwindcss/vite";
 
 // Tauri expects a fixed dev port and must not clear the terminal.
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      // KaTeX ships every font three times; WebView2 only ever loads the woff2 copy.
+      name: "katex-woff2-only",
+      enforce: "pre",
+      transform: (code, id) =>
+        id.includes("katex.min.css") ? code.replace(/,url\([^)]+\.(?:woff|ttf)\) format\("(?:woff|truetype)"\)/g, "") : undefined,
+    },
+  ],
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },

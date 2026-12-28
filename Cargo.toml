@@ -37,8 +37,8 @@ notify = "6"
 
 [profile.release]
 opt-level = 3
-lto = "thin"
-codegen-units = 4
+lto = "fat"
+codegen-units = 1
 strip = true
 # No panic=abort: a malformed document must never abort the whole app; the
 # extraction workers catch panics and the search engine degrades gracefully.
