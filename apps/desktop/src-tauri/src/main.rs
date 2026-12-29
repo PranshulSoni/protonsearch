@@ -3247,8 +3247,8 @@ fn main() {
                         let _ = plugin_app.emit("plugins:changed", ());
                         programs.sync();
                         // An AI app made one: ask right away, on the island.
-                        if let Some(id) = plugins::take_made(&data_dir) {
-                            open_island_card(&plugin_app, serde_json::json!({ "do": "made", "id": id }));
+                        if let Some((id, update)) = plugins::take_made(&data_dir) {
+                            open_island_card(&plugin_app, serde_json::json!({ "do": "made", "id": id, "update": update }));
                         }
                     }
                 }

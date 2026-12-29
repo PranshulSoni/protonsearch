@@ -1,9 +1,9 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import type { AgentTask, AiSource } from "../../bridge/types";
+import type { AgentTask, AiSource, PluginInfo } from "../../bridge/types";
 import { api } from "../../bridge/api";
-import { plainError } from "./AgentChat";
+import { ChatLog, plainError } from "./AgentChat";
 import { SwoopCard } from "./SwoopCard";
 
 const SOURCES = vi.hoisted((): AiSource[] => {
@@ -23,6 +23,10 @@ vi.mock("../../bridge/api", () => ({
     pickFiles: vi.fn(async () => ["C:\\Docs\\plan.docx"]),
     getSettings: vi.fn(async () => ({ swoop: { model: "codex/gpt-6-luna", thinking: "ultra", apps: ["codex"] } })),
     updateSettings: vi.fn(async () => undefined),
+    pluginsList: vi.fn(async () => []),
+    pluginCreate: vi.fn(async () => []),
+    pluginSetEnabled: vi.fn(async () => []),
+    showIsland: vi.fn(async () => undefined),
   },
   isTauriRuntime: () => false,
 }));
@@ -119,4 +123,23 @@ it("says what went wrong in plain words", () => {
   expect(plainError("401 User not found.").fix).toBe(true);
   expect(plainError("run cancelled by the host").text).toBe("Stopped.");
   expect(plainError("Something odd")).toEqual({ text: "Something odd" });
+});
+
+it("offers to update a card the user already has, and remembers what was added", async () => {
+  const mine = { manifest: { id: "water", name: "Water", permissions: [], card: "card.html" }, enabled: true, issues: [] } as unknown as PluginInfo;
+  const made = (id: string) => ({ ...failed, id, state: "completed", error: null, answer: 'Done.\n@pai {"do":"create_plugin","folder":"C:\\\\work\\\\water"}' }) as unknown as AgentTask;
+  const chat = (...ids: string[]) => show(<ChatLog key={ids.join()} thread={ids.map(made)} onReply={vi.fn()} />);
+  vi.mocked(api.pluginCreate).mockResolvedValue([mine]);
+  await chat("a");
+  expect(el.textContent).toContain("New card");
+  await click("Add card");
+  expect(api.pluginCreate).toHaveBeenCalledOnce();
+  vi.mocked(api.pluginsList).mockResolvedValue([mine]);
+  await chat("a", "b");
+  expect(el.textContent).not.toContain("Add card");
+  expect(el.textContent).toContain("On your island");
+  await click("Update card");
+  expect(api.pluginCreate).toHaveBeenCalledTimes(2);
+  expect(el.textContent).not.toContain("Update card");
+  vi.mocked(api.pluginsList).mockResolvedValue([]);
 });

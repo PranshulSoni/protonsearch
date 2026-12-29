@@ -139,17 +139,39 @@ export function useSeconds(on: boolean) {
   }, [on]);
 }
 
-/** A card or plugin the agent made: one click adds it, turns it on and opens it. */
-function AddCard({ action, onFailed }: { action: PaiAction; onFailed: (reason: string) => void }) {
+/** The answers whose card is already on the island, so a chat opened again doesn't offer it again. */
+const ADDED = "swoop.cards.added";
+const addedCards = () => JSON.parse(localStorage.getItem(ADDED) ?? "[]") as string[];
+
+/** A card or plugin the agent made, or a new version of one the user has: one click adds it, turns it on and opens it. */
+function AddCard({ answer, action, onFailed }: { answer: string; action: PaiAction; onFailed: (reason: string) => void }) {
   const [state, setState] = useState<"new" | "busy" | "asking" | "added">("new");
   const [made, setMade] = useState<PluginInfo | null>(null);
+  /** The user already had it before this answer; null until that is known. */
+  const [update, setUpdate] = useState<boolean | null>(null);
+  const id = (action.manifest as { id?: string } | undefined)?.id ?? String(action.folder).split(/[\\/]/).filter(Boolean).pop();
   const name = made?.manifest.name ?? describePai(action).replace("Add ", "");
+
+  useEffect(() => {
+    let live = true;
+    void api.pluginsList().catch(() => []).then((list) => {
+      if (!live) return;
+      const mine = list.find((p) => p.manifest.id === id) ?? null;
+      setMade(mine);
+      setUpdate(mine !== null);
+      if (mine?.enabled && addedCards().includes(answer)) setState("added");
+    });
+    return () => {
+      live = false;
+    };
+  }, [id, answer]);
 
   const turnOn = async (plugin: PluginInfo) => {
     setState("busy");
     try {
       await api.pluginSetEnabled(plugin.manifest.id, true);
       setState("added");
+      localStorage.setItem(ADDED, JSON.stringify([...addedCards().filter((other) => other !== answer), answer].slice(-200)));
       if (plugin.manifest.card) await runPaiAction({ do: "card", card: `plugin:${plugin.manifest.id}` });
     } catch (reason) {
       setState("asking");
@@ -161,7 +183,6 @@ function AddCard({ action, onFailed }: { action: PaiAction; onFailed: (reason: s
     try {
       const { folder, manifest, files } = action;
       const list = await api.pluginCreate({ folder, manifest, files });
-      const id = (manifest as { id?: string } | undefined)?.id ?? String(folder).split(/[\\/]/).filter(Boolean).pop();
       const plugin = list.find((p) => p.manifest.id === id);
       if (!plugin) return void runPaiAction({ do: "app", page: "plugins" });
       setMade(plugin);
@@ -179,7 +200,7 @@ function AddCard({ action, onFailed }: { action: PaiAction; onFailed: (reason: s
       <span className="min-w-0 flex-1">
         <span className={ROW_TITLE}>{name}</span>
         <span className="block text-[12px] leading-4 text-fg-3">
-          {state === "added" ? "On your island" : state === "asking" && made ? `${access(made)} Turn it on?` : "New card"}
+          {state === "added" ? "On your island" : state === "asking" && made ? `${access(made)} Turn it on?` : update ? "New version of your card" : "New card"}
         </span>
       </span>
       {state === "asking" && made ? (
@@ -189,11 +210,11 @@ function AddCard({ action, onFailed }: { action: PaiAction; onFailed: (reason: s
       ) : null}
       <button
         type="button"
-        disabled={state === "busy"}
+        disabled={state === "busy" || update === null}
         onClick={() => void (state === "asking" && made ? turnOn(made) : state === "added" && made ? runPaiAction({ do: "card", card: `plugin:${made.manifest.id}` }) : add())}
-        className={state === "added" ? PLAIN_BUTTON : PRIMARY_BUTTON}
+        className={cn(state === "added" ? PLAIN_BUTTON : PRIMARY_BUTTON, update === null && "invisible")}
       >
-        {state === "busy" ? "Adding…" : state === "asking" ? "Turn on" : state === "added" ? "Open" : "Add card"}
+        {state === "busy" ? (update ? "Updating…" : "Adding…") : state === "asking" ? "Turn on" : state === "added" ? "Open" : update ? "Update card" : "Add card"}
       </button>
     </div>
   );
@@ -342,7 +363,7 @@ function Turn({ task, readOutside, onReply, onRetry }: { task: AgentTask; readOu
         </Suspense>
       ) : null}
       {made.map((action, index) => (
-        <AddCard key={index} action={action} onFailed={setFailed} />
+        <AddCard key={index} answer={`${task.id}:${index}`} action={action} onFailed={setFailed} />
       ))}
       {done.length ? (
         <div className="flex flex-wrap gap-1.5">

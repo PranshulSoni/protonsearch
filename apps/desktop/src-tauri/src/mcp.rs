@@ -212,15 +212,16 @@ pub fn create(data_dir: &Path, args: &Value) -> Result<shot::Answer, shot::Answe
             (manifest, files)
         }
     };
+    let had = plugins::list(data_dir).iter().any(|plugin| plugin.manifest.id == manifest.id);
     let plugin = shot::save(data_dir, manifest, &files, |manifest, files| shot::ask(data_dir, manifest, files))?;
     let name = &plugin.manifest.name;
     let mut text = if plugin.enabled {
         format!("Updated \"{name}\". It is on, and Swoop is using the new version.")
     } else {
-        format!("Saved \"{name}\", switched off. Swoop is asking the user to add it, on their island; it is also in Swoop > Plugins.")
+        format!("Saved \"{name}\", switched off. Swoop is asking the user to {} it, on their island; it is also in Swoop > Plugins.", if had { "update" } else { "add" })
     };
     if !plugin.enabled && plugin.issues.is_empty() {
-        plugins::note_made(data_dir, &plugin.manifest.id);
+        plugins::note_made(data_dir, &plugin.manifest.id, had);
     }
     if !plugin.issues.is_empty() {
         text += &format!(" It can't run yet: {}", plugin.issues.join(" "));

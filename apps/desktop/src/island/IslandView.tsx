@@ -204,7 +204,7 @@ export default function IslandView() {
   const [arranging, setArranging] = useState(false);
   // Alert state: a due reminder shown as a short, wide pill instead of a card.
   // The island's alert pill: a due reminder or a new Swoop version.
-  const [alertItem, setAlertItem] = useState<{ kind: "reminder"; item: TodoItem } | { kind: "update"; update: AvailableUpdate } | { kind: "made"; plugin: PluginInfo } | null>(null);
+  const [alertItem, setAlertItem] = useState<{ kind: "reminder"; item: TodoItem } | { kind: "update"; update: AvailableUpdate } | { kind: "made"; plugin: PluginInfo; update: boolean } | null>(null);
   const pendingPaiRef = useRef<PaiAction | null>(null);
   const visibilityRef = useRef("shown");
   const renders = (window as unknown as { __islandRenders?: number });
@@ -442,7 +442,7 @@ export default function IslandView() {
       void api.pluginsList().then((list) => {
         const plugin = list.find((p) => p.manifest.id === action.id && !p.enabled);
         if (!plugin) return;
-        setAlertItem({ kind: "made", plugin });
+        setAlertItem({ kind: "made", plugin, update: action.update === true });
         setCompact(false);
       });
       return;
@@ -1088,7 +1088,7 @@ export default function IslandView() {
                   hideRef.current();
                 }} />
               ) : alertItem?.kind === "made" ? (
-                <MadeAlert plugin={alertItem.plugin} onClose={() => {
+                <MadeAlert plugin={alertItem.plugin} update={alertItem.update} onClose={() => {
                   setAlertItem(null);
                   hideRef.current();
                 }} />

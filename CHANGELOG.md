@@ -14,6 +14,8 @@
 - Liquid glass for plugin cards: `class="glass"` on buttons, tiles, lists, tabs, switches and sliders.
 - Donna and her voice are gone. The Swoop card is a typed agent that can use the whole app, make new cards and edit existing ones.
 - New card: describe it to Swoop's AI, or use the MCP plugin with your own AI app. Swoop finds the AI apps on your PC, connects each with a click, tests the connection and says when the app has found Swoop. A card they make pops up on the island with an Add card button.
+- Ask for a change to a card you have and the chat offers "Update card", with what you already added marked as added. Adding a card no longer flashes a window on the main screen.
+- Quick Settings changes the brightness of a laptop's own screen, not only of other monitors. With more than one screen, click the name on the slider to choose which one it changes.
 - Swoop takes a picture of every card an AI makes, checks its design in dark and light, and shows it to the AI, which has to fix what is wrong.
 - Publish a plugin you made to the Plugin Store, or keep it on your PC. Swoop checks it, packs it and opens the page to send it for review.
 - Plugin versions: pick any version in the Store, go back to an older one, and choose per plugin whether you want betas. Installs show each step.

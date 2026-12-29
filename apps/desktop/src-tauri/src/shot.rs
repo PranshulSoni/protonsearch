@@ -11,7 +11,7 @@ use std::sync::{mpsc, Mutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
+use tauri::{AppHandle, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::plugins::{self, Manifest, PluginInfo};
 
@@ -108,11 +108,10 @@ pub fn take(app: &AppHandle, manifest: &Manifest, files: &Files) -> Result<Shot,
 
     let (done, waiting) = mpsc::channel::<String>();
     let url = "http://pscard.localhost/-/shot".parse().map_err(|_| "Bad address.")?;
-    // Visible, or WebView2 doesn't draw it, but far off every screen.
     let mut builder = WebviewWindowBuilder::new(app, format!("shot-{}", COUNT.fetch_add(1, Ordering::Relaxed)), WebviewUrl::External(url))
         .title("Swoop")
         .inner_size(680.0, 383.0)
-        .position(-20_000.0, -20_000.0)
+        .visible(false)
         .decorations(false)
         .shadow(false)
         .skip_taskbar(true)
@@ -130,7 +129,13 @@ pub fn take(app: &AppHandle, manifest: &Manifest, files: &Files) -> Result<Shot,
         builder = builder.data_directory(dir);
     }
     let window = builder.build().map_err(|error| format!("Swoop couldn't open the card to take its picture: {error}"))?;
-    let result = photograph(&window, &waiting);
+    // Visible, or WebView2 doesn't draw it, but far off every screen. Moved there while hidden: a new
+    // window asked to start off screen opens in the middle of the main one instead.
+    let result = window
+        .set_position(PhysicalPosition::new(-20_000, -20_000))
+        .and_then(|_| window.show())
+        .map_err(|error| error.to_string())
+        .and_then(|_| photograph(&window, &waiting));
     let _ = window.destroy();
     result
 }

@@ -6,8 +6,8 @@ import type { PluginInfo } from "../../bridge/types";
 import { access } from "./AgentChat";
 import { PLAIN_BUTTON, PRIMARY_BUTTON } from "./CardChrome";
 
-/** An AI app connected to Swoop just made this plugin: add it with one click, or leave it off in Plugins. */
-export function MadeAlert({ plugin, onClose }: { plugin: PluginInfo; onClose: () => void }) {
+/** An AI app connected to Swoop just made this plugin, or changed one the user has: put it on with one click, or leave it off in Plugins. */
+export function MadeAlert({ plugin, update, onClose }: { plugin: PluginInfo; update: boolean; onClose: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { id, name, card } = plugin.manifest;
@@ -23,7 +23,7 @@ export function MadeAlert({ plugin, onClose }: { plugin: PluginInfo; onClose: ()
       setError(String(reason));
     }
   };
-  const detail = error ?? (access(plugin) || "Your AI made this for you.");
+  const detail = error ?? (access(plugin) || (update ? "Your AI changed this card." : "Your AI made this for you."));
   return (
     <div role="alert" className="flex h-full w-full items-center gap-3 px-4">
       <span className="shrink-0 [&>img]:size-10">
@@ -37,7 +37,7 @@ export function MadeAlert({ plugin, onClose }: { plugin: PluginInfo; onClose: ()
         Not now
       </button>
       <button type="button" onClick={() => void add()} disabled={busy} className={PRIMARY_BUTTON}>
-        {card ? "Add card" : "Turn on"}
+        {!card ? "Turn on" : update ? "Update card" : "Add card"}
       </button>
     </div>
   );
