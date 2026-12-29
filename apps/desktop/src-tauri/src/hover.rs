@@ -132,7 +132,7 @@ pub fn watch(app: tauri::AppHandle) {
 
 /// A game, a film or a presentation has the whole screen.
 #[cfg(windows)]
-fn busy() -> bool {
+pub fn busy() -> bool {
     use windows::Win32::UI::Shell::{SHQueryUserNotificationState, QUNS_BUSY, QUNS_NOT_PRESENT, QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN};
     unsafe { SHQueryUserNotificationState() }
         .is_ok_and(|state| [QUNS_NOT_PRESENT, QUNS_BUSY, QUNS_RUNNING_D3D_FULL_SCREEN, QUNS_PRESENTATION_MODE].contains(&state))

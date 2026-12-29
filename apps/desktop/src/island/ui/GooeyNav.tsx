@@ -32,6 +32,7 @@ export function GooeyNav({
   const reduce = useReducedMotion();
   const hold = useRef(0);
   const held = useRef(false);
+  const from = useRef({ x: 0, y: 0 });
   const release = () => window.clearTimeout(hold.current);
   useEffect(() => release, []);
   if (cards.length === 0) return null;
@@ -42,8 +43,11 @@ export function GooeyNav({
       className={"island-dots" + (compact ? " island-dots--compact" : "")}
       style={{ filter: "url(#" + id + ")" }}
       aria-label="Jump to island card"
-      title="Hold to arrange"
-      onPointerDown={() => {
+      title="Hold to arrange, pull down to take the island with you"
+      // Pulling is not holding.
+      onPointerMove={({ clientX, clientY }) => Math.hypot(clientX - from.current.x, clientY - from.current.y) > 6 && release()}
+      onPointerDown={({ clientX, clientY }) => {
+        from.current = { x: clientX, y: clientY };
         held.current = false;
         hold.current = window.setTimeout(() => {
           held.current = true;

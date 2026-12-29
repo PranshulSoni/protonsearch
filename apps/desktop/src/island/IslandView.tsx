@@ -18,6 +18,7 @@ import { LayoutGrid } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion, type Transition } from "motion/react";
 import { api, isTauriRuntime } from "../bridge/api";
 import type { IslandCardId, SearchResult, SearchScope } from "../bridge/types";
+import { Logo } from "../components/Logo";
 import { SearchCard, UnsupportedCard } from "./IslandCards";
 import { ArrangeCards } from "./ArrangeCards";
 import { AgentsCard } from "./cards/AgentsCard";
@@ -37,6 +38,7 @@ import {
 import {
   islandCardDims,
   MAX_ISLAND_HEIGHT,
+  ORB,
   islandCardLabel,
   ISLAND_VISIBLE_ROWS,
   islandWindowWidth,
@@ -47,6 +49,7 @@ import {
 import { isLight, themeRound, useTheme } from "../lib/themes";
 import { markTyping, recordFrames } from "../lib/perfProbe";
 import { groupResultsInRankOrder } from "../lib/results";
+import { sendOrbFaces } from "./orbFaces";
 import { lookFrom, readIslandLook, useResolvedTheme, writeIslandLook } from "../lib/islandLook";
 import "./island-tw.css";
 import "./island.css";
@@ -84,6 +87,8 @@ const OPEN_MS = 680;
 const CLOSE_MS = 260;
 // Size the island grows out of and shrinks back into at its screen edge.
 const TUCKED_WIDTH = 190;
+// How far the mouse pulls the island before it comes off as an orb.
+const PULL = 16;
 // Longest the morph runs. The native window grows before it and shrinks after.
 const MORPH_SETTLE_MS = 720;
 // Card swap: the old card fades up and out, the new one fades in from below.
@@ -154,6 +159,10 @@ export default function IslandView() {
   const look = bootstrap.settings ? lookFrom(bootstrap.settings.launcher.island, bootstrap.settings.theme) : cachedLook;
   const resolvedTheme = useResolvedTheme(look.theme);
   const theme = useTheme();
+  // The orb wears the same look.
+  useEffect(() => {
+    if (isTauriRuntime()) void sendOrbFaces(theme, look).catch(() => undefined);
+  }, [theme, look.glass, look.liquidGlassLevel]);
   useEffect(() => {
     if (bootstrap.settings) {
       writeIslandLook(lookFrom(bootstrap.settings.launcher.island, bootstrap.settings.theme));
@@ -169,6 +178,8 @@ export default function IslandView() {
     // The shell prewarms the window hidden: start tucked, so the first summon has something to grow from.
     () => (isTauriRuntime() ? "hidden" : "shown"),
   );
+  // Opened from the orb: the side it opens to ("down_left"...), instead of the notch's place.
+  const [side, setSide] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>("all");
   // The Swoop agent: a search it asked for (highlight or open its top hit), and the row to flash.
@@ -208,7 +219,7 @@ export default function IslandView() {
   const pendingSwitchRef = useRef<[IslandCardId, IslandVariant] | null>(null);
   const switchCardRef = useRef<(card: IslandCardId, nextVariant?: IslandVariant) => void>(() => undefined);
   const wheelRef = useRef({ accum: 0, at: 0, spent: false, spentAt: 0, level: 0, peak: 0, floor: 0 });
-  const pointerStartRef = useRef<{ x: number; y: number } | null>(null);
+  const pointerStartRef = useRef<{ x: number; y: number; pull: boolean } | null>(null);
   const typedAtRef = useRef(0);
   const hideRef = useRef<() => void>(() => undefined);
 
@@ -373,6 +384,8 @@ export default function IslandView() {
   const requestHide = useCallback(() => {
     if (visibility === "closing" || visibility === "hidden") return;
     const finish = () => {
+      // The orb has to be there before its double in this window goes.
+      if (side) return void api.hideIsland().then(park, park);
       park();
       void api.hideIsland().catch(() => undefined);
     };
@@ -384,7 +397,7 @@ export default function IslandView() {
     setVisibility("closing");
     if (closeTimerRef.current != null) window.clearTimeout(closeTimerRef.current);
     closeTimerRef.current = window.setTimeout(finish, CLOSE_MS + 50 /* the animation starts a frame or two late */);
-  }, [visibility]);
+  }, [visibility, side, park]);
 
   hideRef.current = requestHide;
   visibilityRef.current = visibility;
@@ -613,7 +626,8 @@ export default function IslandView() {
         if (disposed) return;
         // Listen exactly once: re-subscribing on every render previously caused
         // duplicate island:shown handlers and duplicate island-open perf marks.
-        const offShown = await listen<{ peek?: boolean }>("island:shown", ({ payload }) => {
+        const offShown = await listen<{ peek?: boolean; side?: string | null }>("island:shown", ({ payload }) => {
+          setSide(payload?.side ?? null);
           paiReturnRef.current = false;
           if (switchTimerRef.current != null) window.clearTimeout(switchTimerRef.current);
           switchTimerRef.current = null;
@@ -752,7 +766,21 @@ export default function IslandView() {
     // A drag that starts on a slider changes its value; it is not a swipe to another card.
     // A drag on a slider or inside a text field edits it; it is not a swipe to another card.
     const onControl = event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]") !== null;
-    pointerStartRef.current = onControl ? null : { x: event.clientX, y: event.clientY };
+    // The pill, a card's header and the dots are the handles that pull the island off its place.
+    const pull = event.target instanceof Element && event.target.closest("header, .island-dots, .island-search-row") !== null;
+    pointerStartRef.current = onControl && !(pull && compact) ? null : { x: event.clientX, y: event.clientY, pull };
+  }, [compact]);
+
+  const onPointerMove = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    const start = pointerStartRef.current;
+    if (!start?.pull || event.buttons !== 1) return;
+    const [dx, dy] = [Math.abs(event.clientX - start.x), Math.abs(event.clientY - start.y)];
+    // Sideways is a swipe to another card.
+    if (dy < PULL || dy < dx) return;
+    pointerStartRef.current = null;
+    window.getSelection()?.removeAllRanges();
+    void api.orbGrab().catch(() => undefined);
+    hideRef.current();
   }, []);
 
   const onPointerUp = useCallback(
@@ -912,15 +940,21 @@ export default function IslandView() {
   };
 
   const showDots = look.showDots && !alertItem && !arranging;
-  const anchor = settings?.placement?.anchor ?? "top_center";
+  const anchor = side ?? settings?.placement?.anchor ?? "top_center";
+  const orb = side !== null || Boolean(settings?.placement?.orb);
   // A top anchor is attached to the screen edge: flat top, shoulders curving into the edge.
   const attached = anchor.startsWith("top");
   const tucked = visibility === "hidden" || visibility === "closing";
-  const radius = Math.min(surfaceDims.radius * themeRound(theme), attached && compact ? 32 : Infinity, surfaceDims.height / 2);
+  const radius = orb && tucked ? ORB / 2 : Math.min(surfaceDims.radius * themeRound(theme), attached && compact ? 32 : Infinity, surfaceDims.height / 2);
   const topRadius = attached ? 0 : radius;
   const morph: Transition =
     reduced || visibility === "hidden"
       ? { duration: 0 }
+      : orb && visibility !== "shown"
+        ? // Swells out of the orb, and draws back into it.
+          visibility === "opening"
+          ? { type: "spring", duration: 0.46, bounce: 0.2 }
+          : { duration: 0.24, ease: [0.4, 0, 0.2, 1] }
       : visibility === "closing"
         ? // Narrows back to a small notch first, then slips into the edge.
           {
@@ -970,8 +1004,8 @@ export default function IslandView() {
         }
         initial={false}
         animate={{
-          width: tucked ? Math.min(TUCKED_WIDTH, surfaceDims.width) : surfaceDims.width,
-          height: tucked ? 0 : surfaceDims.height,
+          width: !tucked ? surfaceDims.width : orb ? ORB : Math.min(TUCKED_WIDTH, surfaceDims.width),
+          height: !tucked ? surfaceDims.height : orb ? ORB : 0,
           borderTopLeftRadius: topRadius,
           borderTopRightRadius: topRadius,
           borderBottomLeftRadius: radius,
@@ -987,6 +1021,7 @@ export default function IslandView() {
           visibility === "opening" ? "island-surface--opening" : "",
           visibility === "closing" ? "island-surface--closing" : "",
           visibility === "hidden" ? "island-surface--hidden" : "",
+          orb ? "island-surface--orb" : "",
           stageWidth <= 380
             ? "island-surface--narrow"
             : stageWidth <= 520
@@ -1000,9 +1035,15 @@ export default function IslandView() {
         tabIndex={-1}
         onWheel={onWheel}
         onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onClick={onSurfaceClick}
       >
+        {side ? (
+          <span className="island-orb" aria-hidden="true">
+            <Logo size={34} />
+          </span>
+        ) : null}
         <div className={"island-inner" + (compact && !arranging ? " island-inner--compact" : " island-scrollable")}>
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div

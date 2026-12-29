@@ -53,6 +53,9 @@ const HEIGHTS: Record<IslandCardView, number> = {
 
 export const SEARCH_EXPANDED_WIDTH = 550;
 
+/** Across, for the resting orb; the same as SIZE in src-tauri/src/orb.rs. */
+export const ORB = 56;
+
 export function clampIslandWidth(nominal: number, stageWidth: number): number {
   // Captured V9 widths are stage - 20 (520->500, 430->410, 335->315); the spec's
   // "actual = min(nominal, stage-18)" is the CSS rule including the 1 px edges.

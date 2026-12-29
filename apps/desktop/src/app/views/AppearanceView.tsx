@@ -5,7 +5,7 @@ import { useCallback, useState, type CSSProperties } from "react";
 import { useApp } from "../../App";
 import type { PluginManifest, ThemeMode } from "../../bridge/types";
 import { useResolvedTheme } from "../../lib/islandLook";
-import { Panel, RouteHeading, SavedStamp, StateNotice, Switch, useSavedStamp } from "../ui";
+import { Panel, RouteHeading, SavedStamp, SegmentedControl, StateNotice, Switch, useSavedStamp } from "../ui";
 import { useIslandSettings } from "../useIslandSettings";
 import { PluginLogo, PluginPhoto } from "./pluginLook";
 import { PrefRow } from "./PrefRow";
@@ -74,6 +74,7 @@ export function AppearanceControls() {
   );
   const { island, saveIsland } = useIslandSettings(onIslandSaved);
   const glass = island.glass === true;
+  const orb = Boolean(island.placement.orb);
   const glassLevel = island.liquidGlassLevel ?? 60;
 
   const setTheme = async (theme: ThemeMode) => {
@@ -131,6 +132,14 @@ export function AppearanceControls() {
       >
         <div className="ap-island-layout">
           <div className="prefs-rows">
+            <PrefRow title="Place" description="Or pull the island down with the mouse and drop it where you like.">
+              <SegmentedControl
+                label="Place"
+                value={orb ? "orb" : "top"}
+                options={[{ value: "top", label: "Top" }, { value: "orb", label: "Orb" }]}
+                onChange={(place) => saveIsland({ placement: { ...island.placement, orb: place === "orb" ? { monitor: null, x: 0.97, y: 0.95 } : null } })}
+              />
+            </PrefRow>
             <PrefRow title="Liquid glass" description="Lets your desktop show through the island.">
               <Switch checked={glass} label="Liquid glass" onChange={(next) => saveIsland({ glass: next })} />
             </PrefRow>
@@ -151,7 +160,7 @@ export function AppearanceControls() {
                 <span>Frosted</span>
               </div>
             </PrefRow>
-            <PrefRow title="Open on hover" description="Rest the mouse on the top edge of the screen.">
+            <PrefRow title="Open on hover" description={orb ? "Rest the mouse on the orb." : "Rest the mouse on the top edge of the screen."}>
               <Switch checked={island.openOnHover !== false} label="Open on hover" onChange={(next) => saveIsland({ openOnHover: next })} />
             </PrefRow>
             <PrefRow title="Page dots" description="One dot per enabled card.">

@@ -128,6 +128,10 @@ type Bridge = {
   cardEdits(): Promise<Record<string, CardEdit>>;
   /** Fields left out stay as they are; `reset` puts Swoop's design back first. */
   cardEdit(card: string, patch: Partial<CardEdit> & { reset?: boolean }): Promise<Record<string, CardEdit>>;
+  /** The mouse pulls the island off its place: an orb under the cursor takes over. */
+  orbGrab(): Promise<void>;
+  /** A picture for the orb: base64 RGBA, `unit` of its pixels per page pixel. */
+  orbFace(name: string, width: number, height: number, unit: number, rgba: string): Promise<void>;
   /** Every look for the island and the app, and which one is on. */
   themes(): Promise<Themes>;
   /** Puts a theme on by id; "" is Swoop's own look. */
@@ -227,6 +231,8 @@ const tauriBridge: Bridge = {
   setMicMuted: (muted) => invoke<void>("control_set_mic_muted", { muted }),
   setKeepAwake: (on) => invoke<void>("control_set_keep_awake", { on }),
   quickAction: (action) => invoke<void>("control_quick_action", { action }),
+  orbGrab: () => invoke<void>("orb_grab"),
+  orbFace: (name, width, height, unit, rgba) => invoke<void>("orb_face", { name, width, height, unit, rgba }),
   themes: () => invoke<Themes>("themes"),
   themeUse: (id) => invoke<Themes>("theme_use", { id }),
   themeMake: (theme) => invoke<Themes>("theme_make", { theme }),

@@ -1,0 +1,103 @@
+// The pictures of the resting orb. It is a native window without a page (src-tauri/src/orb.rs),
+// so the island draws them in its theme and hands them over.
+
+import { api } from "../bridge/api";
+import type { Theme } from "../bridge/types";
+import { CARD_FONTS } from "../lib/cardEdits";
+import type { IslandLook } from "../lib/islandLook";
+import { themeColors, themeRound } from "../lib/themes";
+import { ORB } from "./islandDims";
+
+const load = (src: string) =>
+  new Promise<HTMLImageElement>((done, fail) => {
+    const image = new Image();
+    image.onload = () => done(image);
+    image.onerror = fail;
+    image.src = src;
+  });
+
+interface Face {
+  name: "rest" | "held" | "top";
+  /** Room around it for the shadow. */
+  pad: number;
+  grow?: number;
+  label?: string;
+}
+
+const FACES: Face[] = [
+  { name: "rest", pad: 18 },
+  { name: "held", pad: 30, grow: 1.12 },
+  { name: "top", pad: 30, label: "Back to the top" },
+];
+
+/** One face on a canvas: a ball, or a pill with words. */
+export function drawFace({ pad, grow = 1, label }: Face, theme: Theme | null, look: Pick<IslandLook, "glass" | "liquidGlassLevel">, logo: CanvasImageSource, unit: number): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d")!;
+  const font = `600 14px ${theme?.font ? CARD_FONTS[theme.font] : '"Inter Variable", "Segoe UI", sans-serif'}`;
+  ctx.font = font;
+  const height = ORB * grow;
+  const width = label ? height + ctx.measureText(label).width + 18 : height;
+  canvas.width = Math.ceil((width + pad * 2) * unit);
+  canvas.height = Math.ceil((height + pad * 2) * unit);
+  ctx.scale(unit, unit);
+  const colors = theme ? themeColors(theme) : null;
+  const round = (height / 2) * Math.max(themeRound(theme), 0.35);
+  const shape = (inset: number) => {
+    ctx.beginPath();
+    ctx.roundRect(pad + inset, pad + inset, width - inset * 2, height - inset * 2, Math.max(0, (label ? round : height / 2) - inset));
+  };
+
+  ctx.globalAlpha = look.glass ? 0.2 + (look.liquidGlassLevel / 100) * 0.76 : 1;
+  const fill = ctx.createLinearGradient(pad, pad, pad + width, pad + height);
+  const stops = colors?.backgrounds ?? (look.glass ? ["#1a1d24", "#0a0c10"] : ["#0d0d0f", "#000000"]);
+  stops.forEach((color, at) => fill.addColorStop(stops.length > 1 ? at / (stops.length - 1) : 0, color));
+  ctx.fillStyle = fill;
+  ctx.save();
+  ctx.shadowColor = theme?.glow ? `${theme.glow}aa` : "rgba(0, 0, 0, 0.45)";
+  ctx.shadowBlur = pad * 0.6 * unit;
+  ctx.shadowOffsetY = pad * 0.18 * unit;
+  shape(0);
+  ctx.fill();
+  ctx.restore();
+  ctx.globalAlpha = 1;
+
+  // Light from above, and a bright rim: it reads as a ball on any desktop.
+  const shine = ctx.createRadialGradient(pad + width * 0.4, pad, 0, pad + width * 0.4, pad, height);
+  shine.addColorStop(0, "rgba(255, 255, 255, 0.22)");
+  shine.addColorStop(1, "rgba(255, 255, 255, 0)");
+  ctx.fillStyle = shine;
+  shape(0);
+  ctx.fill();
+  const rim = ctx.createLinearGradient(0, pad, 0, pad + height);
+  rim.addColorStop(0, colors?.light ? "rgba(255, 255, 255, 0.95)" : "rgba(255, 255, 255, 0.42)");
+  rim.addColorStop(1, colors?.light ? "rgba(0, 0, 0, 0.14)" : "rgba(255, 255, 255, 0.1)");
+  ctx.strokeStyle = rim;
+  ctx.lineWidth = 1;
+  shape(0.5);
+  ctx.stroke();
+
+  const size = 34 * grow;
+  const inset = (height - size) / 2;
+  ctx.drawImage(logo, pad + inset, pad + inset, size, size);
+  if (label) {
+    ctx.font = font;
+    ctx.fillStyle = colors?.text ?? "#f5f5f7";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, pad + height - 4, pad + height / 2 + 0.5);
+  }
+  return canvas;
+}
+
+export async function sendOrbFaces(theme: Theme | null, look: IslandLook): Promise<void> {
+  const logo = await load("/brand/transparent-p-128.png");
+  await document.fonts.ready;
+  const unit = Math.max(1, window.devicePixelRatio);
+  for (const face of FACES) {
+    const canvas = drawFace(face, theme, look, logo, unit);
+    const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+    let text = "";
+    for (let at = 0; at < data.length; at += 32768) text += String.fromCharCode(...data.subarray(at, at + 32768));
+    await api.orbFace(face.name, canvas.width, canvas.height, unit, btoa(text));
+  }
+}

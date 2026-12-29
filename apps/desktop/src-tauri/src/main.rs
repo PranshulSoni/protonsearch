@@ -20,6 +20,7 @@ mod shot;
 mod plugins;
 mod themes;
 mod hover;
+mod orb;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -290,9 +291,8 @@ fn place_island(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
     let settings = app.state::<AppState>().engine.settings();
     let placement = settings.launcher.island.placement.clone();
     let monitors = monitors::enumerate();
-    let monitor = monitors
-        .iter()
-        .find(|m| placement.monitor.as_deref() == Some(m.id.as_str()))
+    let orb = orb::spot(&placement, &monitors);
+    let monitor = orb.map(|(monitor, _)| monitor).or_else(|| monitors.iter().find(|m| placement.monitor.as_deref() == Some(m.id.as_str())))
         .or_else(|| monitors.iter().find(|m| m.primary))
         .or_else(|| monitors.first());
     let (mx, my, mw, mh, scale) = match monitor {
@@ -348,7 +348,7 @@ fn place_island(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
     // excluded; without it the monitor bounds still apply (never unreachable).
     // A top anchor is attached to the screen edge: no gap above it, and room beside it
     // for the shoulders that curve into the edge (.island-skin in island.css).
-    let attached = matches!(
+    let attached = orb.is_none() && matches!(
         placement.anchor,
         ps_ipc::IslandAnchor::TopLeft | ps_ipc::IslandAnchor::TopCenter | ps_ipc::IslandAnchor::TopRight
     );
@@ -367,6 +367,13 @@ fn place_island(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
     surface_x = surface_x.clamp(min_x, max_x);
     // One physical pixel past the edge, so a fractional scale never leaves a hairline gap.
     surface_y = if attached { my - 1.0 } else { surface_y.clamp(min_y, max_y) };
+    // From the orb the card opens right where the orb is.
+    let mut fy = fy;
+    if let Some((monitor, spot)) = orb {
+        let (x, y, side) = orb::open_from(&spot, &orb::area(monitor), pw, ph);
+        (surface_x, surface_y) = (x.clamp(mx, (mx + mw - pw).max(mx)), y.clamp(my, (my + mh - ph).max(my)));
+        fy = if side.starts_with("bottom") { 1.0 } else { 0.0 };
+    }
     let shown_h = surface_h * zoom * scale;
     // The page keeps the surface at its anchor's edge of the room.
     let above = (ph - shown_h) * fy;
@@ -393,6 +400,45 @@ fn place_island(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
     }
 }
 
+/// Saves where the island lives and moves it there.
+fn change_placement(app: &AppHandle, change: impl FnOnce(&mut ps_ipc::IslandPlacement)) {
+    let state = app.state::<AppState>();
+    let mut launcher = state.engine.settings().launcher.clone();
+    change(&mut launcher.island.placement);
+    match state.engine.update_settings(SettingsPatch { launcher: Some(launcher), ..Default::default() }) {
+        Ok(settings) => {
+            let _ = app.emit("settings:changed", settings);
+        }
+        Err(err) => eprintln!("[island] its place could not be saved: {err}"),
+    }
+    if let Some(win) = app.get_webview_window(ISLAND_LABEL) {
+        place_island(app, &win, island_width(&win), ISLAND_MAX_HEIGHT);
+    }
+}
+
+/// The side a card opens to from the orb, as the page names it; None for the notch.
+fn orb_side(app: &AppHandle, win: &WebviewWindow) -> Option<&'static str> {
+    let placement = app.state::<AppState>().engine.settings().launcher.island.placement.clone();
+    let monitors = monitors::enumerate();
+    let (monitor, spot) = orb::spot(&placement, &monitors)?;
+    let area = orb::area(monitor);
+    let most_w = (area.w / area.unit - 16.0).max(240.0);
+    let most_h = (area.h / area.unit - 16.0).max(40.0);
+    Some(orb::open_from(&spot, &area, island_width(win).min(most_w) * area.unit, ISLAND_MAX_HEIGHT.min(most_h) * area.unit).2)
+}
+
+/// The width of the island's surface, in page pixels.
+fn island_width(win: &WebviewWindow) -> f64 {
+    win.inner_size()
+        .map_or(ISLAND_DEFAULT_WIDTH, |size| size.width as f64 / win.scale_factor().unwrap_or(1.0) / window_ui_scale(win) - ISLAND_SHADOW_PAD * 2.0)
+        .max(240.0)
+}
+
+fn show_appearance(app: &AppHandle) {
+    show_main_window(app);
+    let _ = app.emit("pai:navigate", "appearance");
+}
+
 fn hide_island_window(app: &AppHandle) {
     if let Some(win) = app.get_webview_window(ISLAND_LABEL) {
         hide_island_native(&win);
@@ -415,6 +461,7 @@ fn show_without_focus(win: &WebviewWindow) {
 }
 
 fn hide_island_native(win: &WebviewWindow) {
+    orb::covered(false);
     let _ = win.hide();
     #[cfg(windows)]
     if let Ok(hwnd) = win.hwnd() {
@@ -436,10 +483,8 @@ fn open_island_window(app: &AppHandle, peek: bool) {
     ISLAND_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     hide_launcher_window(app);
     // At its full size; the page says how much of it the card needs as it opens.
-    let width = win.inner_size().map_or(ISLAND_DEFAULT_WIDTH, |size| {
-        size.width as f64 / win.scale_factor().unwrap_or(1.0) / window_ui_scale(&win) - ISLAND_SHADOW_PAD * 2.0
-    });
-    place_island(app, &win, width.max(240.0), ISLAND_MAX_HEIGHT);
+    place_island(app, &win, island_width(&win), ISLAND_MAX_HEIGHT);
+    let side = orb_side(app, &win);
     set_island_asleep(&win, false);
     if peek {
         hover::begin_peek();
@@ -460,7 +505,14 @@ fn open_island_window(app: &AppHandle, peek: bool) {
     if !peek {
         focus_window(&win);
     }
-    let _ = win.emit("island:shown", serde_json::json!({ "peek": peek }));
+    let _ = win.emit("island:shown", serde_json::json!({ "peek": peek, "side": side }));
+    if side.is_some() {
+        // The page starts as the same orb, and needs a moment for its first frame.
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_millis(70));
+            orb::covered(true);
+        });
+    }
 }
 
 fn toggle_island(app: &AppHandle) {
@@ -1051,6 +1103,7 @@ async fn update_settings(
                 (size.1 - ISLAND_SHADOW_PAD * 2.0).max(40.0),
             );
         }
+        orb::sync();
         if settings.launcher.primary_mode != previous.launcher.primary_mode {
             hide_launcher_window(&app);
             hide_island_window(&app);
@@ -2836,6 +2889,19 @@ fn set_island_geometry(app: AppHandle, window: WebviewWindow, width: f64, height
     Ok(())
 }
 
+/// The mouse pulls the island off its place, as an orb.
+#[tauri::command]
+fn orb_grab() {
+    hover::end_peek();
+    orb::grab();
+}
+
+/// A picture for the orb, drawn by the page in the current theme.
+#[tauri::command]
+fn orb_face(name: String, width: usize, height: usize, unit: f64, rgba: String) -> Result<(), String> {
+    orb::set_face(&name, width, height, unit, &rgba)
+}
+
 #[tauri::command]
 fn app_info() -> serde_json::Value {
     serde_json::json!({
@@ -3173,6 +3239,8 @@ fn main() {
             trim_idle_memory_loop(app.handle().clone());
             #[cfg(windows)]
             hover::watch(app.handle().clone());
+            #[cfg(windows)]
+            orb::start(app.handle());
             step("setup: complete");
 
             // Start scanners after windows exist so the launcher is usable while
@@ -3225,6 +3293,8 @@ fn main() {
             theme_use,
             theme_make,
             theme_remove,
+            orb_grab,
+            orb_face,
             card_edit,
             control_set_mic_muted,
             control_set_keep_awake,

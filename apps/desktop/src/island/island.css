@@ -222,6 +222,49 @@ html[data-window="island"] #root {
   animation: island-fade-out 110ms ease-in both;
 }
 
+/* Opened from the orb: the card's content stays put while the surface grows over it. */
+.island-surface--orb.island-surface--opening,
+.island-surface--orb.island-surface--closing {
+  justify-content: flex-start;
+}
+
+.island-host[data-anchor^="bottom"] .island-surface--orb.island-surface--opening,
+.island-host[data-anchor^="bottom"] .island-surface--orb.island-surface--closing {
+  justify-content: flex-end;
+}
+
+/* Only where the content has its own width; the open pill's fills the surface. */
+.island-host[data-anchor$="_left"] .island-surface--orb:is(.island-surface--expanded, .island-surface--opening, .island-surface--closing) .island-inner { align-self: flex-start; }
+
+.island-host[data-anchor$="_right"] .island-surface--orb:is(.island-surface--expanded, .island-surface--opening, .island-surface--closing) .island-inner { align-self: flex-end; }
+
+/* A theme's light follows the card's round corners. */
+.island-host:not([data-anchor^="top"]) .island-notch { border-radius: var(--island-r); }
+
+/* The orb's own face, in the corner the surface grows from; gone once it is a card. */
+.island-orb {
+  position: absolute;
+  z-index: 2;
+  top: -1px;
+  left: calc(50% - 28px);
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  pointer-events: none;
+  opacity: 0;
+}
+
+.island-host[data-anchor^="bottom"] .island-orb { top: auto; bottom: -1px; }
+
+.island-host[data-anchor$="_left"] .island-orb { left: -1px; }
+
+.island-host[data-anchor$="_right"] .island-orb { right: -1px; left: auto; }
+
+.island-surface--opening .island-orb { animation: island-fade-out 130ms ease-out both; }
+
+.island-surface--closing .island-orb { animation: island-fade-in 120ms 110ms ease-out both; }
+
 @keyframes island-shadow-in {
   from {
     box-shadow: none;

@@ -626,6 +626,8 @@ export const mockBridge = {
   async setMicMuted(): Promise<void> {},
   async setKeepAwake(): Promise<void> {},
   async quickAction(): Promise<void> {},
+  async orbGrab(): Promise<void> {},
+  async orbFace(): Promise<void> {},
   async themes() {
     return mockThemes;
   },

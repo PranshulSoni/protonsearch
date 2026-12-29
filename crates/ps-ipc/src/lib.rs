@@ -833,6 +833,20 @@ pub struct IslandPlacement {
     pub keep_in_work_area: bool,
     #[serde(default = "default_true")]
     pub auto_flip_expanded: bool,
+    /// The island rests as a small orb here instead of being the notch at `anchor`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub orb: Option<OrbPlace>,
+}
+
+/// The orb's centre, as shares (0 to 1) of the monitor's work area, so it survives another
+/// resolution.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OrbPlace {
+    #[serde(default)]
+    pub monitor: Option<String>,
+    pub x: f64,
+    pub y: f64,
 }
 
 fn default_island_offset_x() -> i32 {
@@ -852,6 +866,7 @@ impl Default for IslandPlacement {
             offset_y: default_island_offset_y(),
             keep_in_work_area: true,
             auto_flip_expanded: true,
+            orb: None,
         }
     }
 }
