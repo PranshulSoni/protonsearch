@@ -537,7 +537,8 @@ fn dismiss_island(win: &WebviewWindow) {
     let generation = ISLAND_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
     let handle = win.clone();
     std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(600));
+        // Longer than its slowest animation.
+        std::thread::sleep(std::time::Duration::from_millis(1000));
         if ISLAND_GENERATION.load(std::sync::atomic::Ordering::SeqCst) == generation {
             hide_island_native(&handle);
             let _ = handle.emit("island:hidden", ());
@@ -899,6 +900,13 @@ fn build_island_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     }
     let island = builder.build()?;
     let _ = island.set_icon(window_icon()?);
+    #[cfg(windows)]
+    if let Ok(hwnd) = island.hwnd() {
+        use windows::Win32::{Foundation::{BOOL, HWND}, Graphics::Dwm::{DwmSetWindowAttribute, DWMWA_TRANSITIONS_FORCEDISABLED}};
+        // The page draws the opening and closing. Windows' own fade on top of it left a ghost beside the orb.
+        let off = BOOL(1);
+        let _ = unsafe { DwmSetWindowAttribute(HWND(hwnd.0 as _), DWMWA_TRANSITIONS_FORCEDISABLED, &off as *const _ as _, 4) };
+    }
     place_island(app, &island, ISLAND_DEFAULT_WIDTH, ISLAND_DEFAULT_HEIGHT);
     let app_for_focus = app.clone();
     let island_for_focus = island.clone();

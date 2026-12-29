@@ -204,6 +204,13 @@ html[data-window="launcher"] #root {
   user-select: none;
 }
 
+/* While the window fades to another theme nothing in it moves on its own. */
+:root[data-switching] *,
+:root[data-switching] *::before,
+:root[data-switching] *::after {
+  transition: none !important;
+}
+
 /* Reduced motion: no transitions/animations beyond instant state changes. */
 :root[data-motion="reduced"] *,
 :root[data-motion="reduced"] *::before,

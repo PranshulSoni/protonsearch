@@ -273,7 +273,19 @@
     };
     addEventListener("error", (event) => failed(event.message));
     addEventListener("unhandledrejection", (event) => failed(event.reason?.message ?? String(event.reason)));
-    addEventListener("keydown", (event) => { if (event.key === "Escape" && !event.defaultPrevented) tell("escape"); });
+    // Keys and sideways swipes that are the island's: it can't see what happens in this frame.
+    addEventListener("keydown", (event) => {
+      const own = event.key === "Escape" || (event.ctrlKey && /^Arrow(Up|Down)$/.test(event.key));
+      if (own && !event.defaultPrevented) tell("key", { key: event.key, ctrl: event.ctrlKey });
+    });
+    addEventListener("wheel", (event) => {
+      if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+      // Something in the card that scrolls that way keeps the swipe.
+      for (let box = event.target; box instanceof Element; box = box.parentElement) {
+        if (box.scrollWidth > box.clientWidth && /auto|scroll/.test(getComputedStyle(box).overflowX)) return;
+      }
+      tell("swipe", { x: event.deltaX, y: event.deltaY });
+    }, { passive: true });
     addEventListener("DOMContentLoaded", () => new ResizeObserver(() => tell("height", { px: document.body.getBoundingClientRect().height })).observe(document.body));
   })();
 </script>

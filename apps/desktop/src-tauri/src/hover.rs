@@ -23,9 +23,10 @@ static SURFACE: Mutex<Option<Surface>> = Mutex::new(None);
 static PEEKING: AtomicBool = AtomicBool::new(false);
 
 const TICK: Duration = Duration::from_millis(100);
-/// How long the mouse has to rest on the edge, and then be away again.
+/// How long the mouse has to rest on the edge.
 const OPEN_TICKS: u32 = 3;
-const CLOSE_TICKS: u32 = 5;
+/// The island stays this long after a key was typed in it, wherever the mouse is.
+const TYPING: Duration = Duration::from_secs(2);
 
 pub fn placed(surface: Surface) {
     if let Ok(mut slot) = SURFACE.lock() {
@@ -61,17 +62,34 @@ enum Step {
     Close,
 }
 
+/// What the user set about leaving, and whether something needs the island just now.
+#[derive(Clone, Copy)]
+struct Leaving {
+    closes: bool,
+    ticks: u32,
+    /// Typing in it, choosing a file, or in a list that hangs out of it.
+    busy: bool,
+}
+
 /// Counts how long the mouse rested. After the island closes, or a click on the edge, the
 /// mouse has to leave the edge before it can open the island again.
 #[derive(Default)]
 struct Watch {
     ticks: u32,
     spent: bool,
+    /// The mouse has been on the open island: opened with the keyboard, it waits for the mouse.
+    visited: bool,
 }
 
 impl Watch {
-    fn look(&mut self, surface: &Surface, (x, y): (f64, f64), pressed: bool, visible: bool, peeking: bool) -> Step {
-        let counting = if visible { peeking && !pressed && !surface.is_inside(x, y) } else { surface.is_edge(x, y) };
+    fn look(&mut self, surface: &Surface, (x, y): (f64, f64), pressed: bool, visible: bool, peeking: bool, leaving: Leaving) -> Step {
+        let inside = surface.is_inside(x, y);
+        self.visited = visible && (self.visited || inside);
+        let counting = if visible {
+            (peeking || (leaving.closes && self.visited)) && !pressed && !inside && !leaving.busy
+        } else {
+            surface.is_edge(x, y)
+        };
         if visible || (counting && pressed) {
             self.spent = true;
         } else if !counting {
@@ -82,7 +100,7 @@ impl Watch {
             return Step::Nothing;
         }
         self.ticks += 1;
-        if self.ticks < if visible { CLOSE_TICKS } else { OPEN_TICKS } {
+        if self.ticks < if visible { leaving.ticks } else { OPEN_TICKS } {
             return Step::Nothing;
         }
         self.ticks = 0;
@@ -100,6 +118,7 @@ pub fn watch(app: tauri::AppHandle) {
 
     std::thread::spawn(move || {
         let mut watch = Watch::default();
+        let mut typed = std::time::Instant::now();
         loop {
             std::thread::sleep(TICK);
             let Some(surface) = SURFACE.lock().ok().and_then(|slot| *slot) else { continue };
@@ -113,7 +132,20 @@ pub fn watch(app: tauri::AppHandle) {
             let visible = island.hwnd().is_ok_and(|hwnd| unsafe {
                 windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(windows::Win32::Foundation::HWND(hwnd.0 as _)).as_bool()
             });
-            match watch.look(&surface, (at.x as f64, at.y as f64), pressed, visible, PEEKING.load(Ordering::SeqCst)) {
+            let at = (f64::from(at.x), f64::from(at.y));
+            let mut leaving = Leaving { closes: true, ticks: 1, busy: false };
+            if visible && !surface.is_inside(at.0, at.1) {
+                let island_settings = app.state::<crate::AppState>().engine.settings().launcher.island;
+                if island.is_focused().unwrap_or(false) && typing() {
+                    typed = std::time::Instant::now();
+                }
+                leaving = Leaving {
+                    closes: island_settings.close_on_leave,
+                    ticks: (island_settings.close_delay_ms / TICK.as_millis() as u32).clamp(1, 100),
+                    busy: typed.elapsed() < TYPING || crate::PICKING.load(Ordering::SeqCst) || on_popup(&island),
+                };
+            }
+            match watch.look(&surface, at, pressed, visible, PEEKING.load(Ordering::SeqCst), leaving) {
                 Step::Nothing => {}
                 Step::Open => {
                     let wanted = app.state::<crate::AppState>().engine.settings().launcher.island.open_on_hover;
@@ -128,6 +160,33 @@ pub fn watch(app: tauri::AppHandle) {
             }
         }
     });
+}
+
+/// Any key but the mouse's buttons is down.
+#[cfg(windows)]
+fn typing() -> bool {
+    use windows::Win32::UI::Input::KeyboardAndMouse::GetAsyncKeyState;
+    (0x08..=0xFE).any(|key| unsafe { GetAsyncKeyState(key) } < 0)
+}
+
+/// The mouse is on a list or menu the island's page opened: the browser draws those in a window
+/// of its own, that can hang out of the island.
+#[cfg(windows)]
+fn on_popup(island: &tauri::WebviewWindow) -> bool {
+    use windows::Win32::Foundation::{HWND, POINT};
+    use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GetCursorPos, GetWindow, GetWindowThreadProcessId, WindowFromPoint, GA_ROOT, GW_CHILD};
+    let owner = |window: HWND| {
+        let mut pid = 0;
+        unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
+        pid
+    };
+    let Ok(handle) = island.hwnd() else { return false };
+    unsafe {
+        let mut at = POINT::default();
+        let _ = GetCursorPos(&mut at);
+        let page = GetWindow(HWND(handle.0 as _), GW_CHILD).and_then(|holder| GetWindow(holder, GW_CHILD)).map_or(0, owner);
+        page != 0 && page != std::process::id() && owner(GetAncestor(WindowFromPoint(at), GA_ROOT)) == page
+    }
 }
 
 /// A game, a film or a presentation has the whole screen.
@@ -147,19 +206,40 @@ mod tests {
         let surface = Surface { x: 700.0, y: -1.0, width: 500.0, height: 300.0, attached: true, scale: 1.0 };
         let (edge, away) = ((950.0, 0.0), (950.0, 600.0));
         let mut watch = Watch::default();
+        let leaving = Leaving { closes: true, ticks: 5, busy: false };
         let mut run = |at, pressed, visible, peeking, times: u32| -> Vec<Step> {
-            (0..times).map(|_| watch.look(&surface, at, pressed, visible, peeking)).filter(|s| *s != Step::Nothing).collect()
+            (0..times).map(|_| watch.look(&surface, at, pressed, visible, peeking, leaving)).filter(|s| *s != Step::Nothing).collect()
         };
         assert!(run(edge, false, false, false, 2).is_empty(), "passing by does nothing");
         assert_eq!(run(edge, false, false, false, 1), [Step::Open]);
         assert!(run(edge, false, true, true, 20).is_empty(), "stays while the mouse is on it");
         assert_eq!(run(away, false, true, true, 5), [Step::Close]);
-        assert!(run(edge, false, true, false, 9).is_empty() && run(away, false, true, false, 9).is_empty(), "opened by keyboard: not ours");
+        run(away, false, false, false, 1);
+        assert!(run(away, false, true, false, 30).is_empty(), "opened with the keyboard: waits for the mouse");
+        run(edge, false, true, false, 3);
+        assert_eq!(run(away, false, true, false, 5), [Step::Close], "clicked or not, leaving closes it");
+        assert!(run(edge, false, true, false, 1).is_empty());
         assert!(run(edge, false, false, false, 9).is_empty(), "closed with the mouse still there");
         run(away, false, false, false, 1);
         run(edge, true, false, false, 1);
         assert!(run(edge, false, false, false, 9).is_empty(), "a click on the edge was for the app under it");
         run((200.0, 0.0), false, false, false, 9);
         assert_eq!(run(edge, false, false, false, 3), [Step::Open]);
+    }
+
+    #[test]
+    fn it_stays_while_it_is_needed_or_told_to() {
+        let surface = Surface { x: 700.0, y: 0.0, width: 500.0, height: 300.0, attached: false, scale: 1.0 };
+        let closes = |leaving: Leaving, pressed: bool| {
+            let mut watch = Watch::default();
+            watch.look(&surface, (800.0, 100.0), false, true, false, leaving);
+            (0..20).any(|_| watch.look(&surface, (0.0, 0.0), pressed, true, false, leaving) == Step::Close)
+        };
+        let leaving = Leaving { closes: true, ticks: 3, busy: false };
+        assert!(closes(leaving, false));
+        assert!(!closes(leaving, true), "dragging something out of it");
+        assert!(!closes(Leaving { busy: true, ..leaving }, false), "typing");
+        assert!(!closes(Leaving { closes: false, ..leaving }, false), "switched off");
+        assert!(!closes(Leaving { ticks: 30, ..leaving }, false), "a longer wait");
     }
 }

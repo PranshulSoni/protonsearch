@@ -258,6 +258,10 @@ function Spending({ usage }: { usage: PayUsage }) {
 }
 
 const NO_DRAFT = { text: "", send: false };
+/** The last start from elsewhere: each is used once, also when the card closes and opens again. */
+let used = NO_DRAFT;
+/** The message being written. The island closes when the mouse leaves it, and the words must not go with it. */
+let kept: { text: string; files: string[] } = { text: "", files: [] };
 
 export function SwoopCard({
   status,
@@ -273,8 +277,9 @@ export function SwoopCard({
 }) {
   const [chat, setChat] = useState(currentChat);
   const [pane, setPane] = useState<"chats" | "model" | null>(null);
-  const [text, setText] = useState(draft.text);
-  const [files, setFiles] = useState<string[]>([]);
+  const [text, setText] = useState(kept.text);
+  const [files, setFiles] = useState<string[]>(kept.files);
+  useEffect(() => void (kept = { text, files }), [text, files]);
   // Counts up when a suggestion fills the box, so the cursor goes there.
   const [filled, setFilled] = useState(0);
   const [sending, setSending] = useState(false);
@@ -287,7 +292,11 @@ export function SwoopCard({
   const model = status?.model ?? DEFAULT_AGENT_MODEL;
   const paying = model.startsWith("openrouter/");
 
-  useEffect(() => setText(draft.text), [draft]);
+  useEffect(() => {
+    if (draft === used || !draft.text) return;
+    if (!draft.send) used = draft;
+    setText(draft.text);
+  }, [draft]);
 
   const refreshUsage = useCallback(() => void api.payUsage().then(setUsage, () => undefined), []);
   // Also after each answer, and when the user is back from adding credit.
@@ -327,10 +336,9 @@ export function SwoopCard({
     }
   };
   // Asked for with a button that sends: once, in a chat of its own, when the AI is set up.
-  const sentDraft = useRef(NO_DRAFT);
   useEffect(() => {
-    if (!draft.send || sentDraft.current === draft || !status || !ready || running) return;
-    sentDraft.current = draft;
+    if (!draft.send || used === draft || !status || !ready || running) return;
+    used = draft;
     void send(draft.text, [], true);
   }, [draft, status, ready]);
   const last = thread[thread.length - 1];

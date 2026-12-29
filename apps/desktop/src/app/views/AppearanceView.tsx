@@ -25,6 +25,8 @@ const ROWS = [
   { id: "weather", title: "Lisbon", note: "24°" },
 ];
 
+const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+
 /** A small copy of this window, drawn with the theme's own colours. */
 function WindowMock() {
   return (
@@ -76,6 +78,8 @@ export function AppearanceControls() {
   const glass = island.glass === true;
   const orb = Boolean(island.placement.orb);
   const glassLevel = island.liquidGlassLevel ?? 60;
+  const closeDelay = island.closeDelayMs ?? 300;
+  const speed = island.animationSpeed ?? 100;
 
   const setTheme = async (theme: ThemeMode) => {
     try {
@@ -93,10 +97,10 @@ export function AppearanceControls() {
         <StateNotice role="alert" title="Couldn't save that change." body="The previous setting is still active." />
       ) : null}
 
-      {themed ? null : <Panel
+      <Panel
         id="appearance-theme"
         title="Light or dark"
-        hint="System follows the Windows app theme."
+        hint={themed ? "Your theme decides this. Pick the Swoop theme to choose it yourself." : "System follows the Windows app theme."}
         actions={<SavedStamp show={savedKey === "theme"} />}
       >
         <div className="ap-themes" role="radiogroup" aria-label="Theme">
@@ -108,8 +112,9 @@ export function AppearanceControls() {
                 key={theme.value}
                 type="button"
                 role="radio"
-                aria-checked={checked}
-                className={"ap-theme" + (checked ? " is-checked" : "")}
+                aria-checked={checked && !themed}
+                disabled={themed}
+                className={"ap-theme" + (checked && !themed ? " is-checked" : "")}
                 onClick={() => void setTheme(theme.value)}
               >
                 <span className="ap-theme-preview" data-theme-preview={resolved}>
@@ -123,7 +128,7 @@ export function AppearanceControls() {
             );
           })}
         </div>
-      </Panel>}
+      </Panel>
 
       <Panel
         id="appearance-island"
@@ -162,6 +167,43 @@ export function AppearanceControls() {
             </PrefRow>
             <PrefRow title="Open on hover" description={orb ? "Rest the mouse on the orb." : "Rest the mouse on the top edge of the screen."}>
               <Switch checked={island.openOnHover !== false} label="Open on hover" onChange={(next) => saveIsland({ openOnHover: next })} />
+            </PrefRow>
+            <PrefRow title="Close when the mouse leaves" description="It stays open while you type.">
+              <Switch checked={island.closeOnLeave !== false} label="Close when the mouse leaves" onChange={(next) => saveIsland({ closeOnLeave: next })} />
+            </PrefRow>
+            <PrefRow title="Wait before closing" description="How long the mouse can be away.">
+              <div className="ap-amount">
+                <input
+                  type="range"
+                  className="prefs-range"
+                  min={100}
+                  max={3000}
+                  step={100}
+                  aria-label="Wait before closing"
+                  aria-valuetext={seconds(closeDelay)}
+                  disabled={island.closeOnLeave === false}
+                  value={closeDelay}
+                  onChange={(event) => saveIsland({ closeDelayMs: Number(event.target.value) })}
+                />
+                <output>{seconds(closeDelay)}</output>
+              </div>
+            </PrefRow>
+            <PrefRow title="Animation speed" description="How fast the island opens, closes and changes cards.">
+              <div className="ap-amount">
+                <span>Slow</span>
+                <input
+                  type="range"
+                  className="prefs-range"
+                  min={50}
+                  max={300}
+                  step={10}
+                  aria-label="Animation speed"
+                  aria-valuetext={`${speed}%`}
+                  value={speed}
+                  onChange={(event) => saveIsland({ animationSpeed: Number(event.target.value) })}
+                />
+                <span>Fast</span>
+              </div>
             </PrefRow>
             <PrefRow title="Page dots" description="One dot per enabled card.">
               <Switch checked={island.showDots} label="Show page dots" onChange={(next) => saveIsland({ showDots: next })} />

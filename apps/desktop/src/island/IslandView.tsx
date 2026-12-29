@@ -18,7 +18,6 @@ import { LayoutGrid } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion, type Transition } from "motion/react";
 import { api, isTauriRuntime } from "../bridge/api";
 import type { IslandCardId, SearchResult, SearchScope } from "../bridge/types";
-import { Logo } from "../components/Logo";
 import { SearchCard, UnsupportedCard } from "./IslandCards";
 import { ArrangeCards } from "./ArrangeCards";
 import { AgentsCard } from "./cards/AgentsCard";
@@ -159,9 +158,10 @@ export default function IslandView() {
   const look = bootstrap.settings ? lookFrom(bootstrap.settings.launcher.island, bootstrap.settings.theme) : cachedLook;
   const resolvedTheme = useResolvedTheme(look.theme);
   const theme = useTheme();
-  // The orb wears the same look.
+  // The orb wears the same look. Its picture is also what the island turns into as it closes.
+  const [ball, setBall] = useState("");
   useEffect(() => {
-    if (isTauriRuntime()) void sendOrbFaces(theme, look).catch(() => undefined);
+    if (isTauriRuntime()) void sendOrbFaces(theme, look).then(setBall, () => undefined);
   }, [theme, look.glass, look.liquidGlassLevel]);
   useEffect(() => {
     if (bootstrap.settings) {
@@ -169,6 +169,10 @@ export default function IslandView() {
     }
   }, [bootstrap.settings]);
   const reduced = useReducedMotion();
+  // The user's speed: how much longer everything takes than designed.
+  const pace = 100 / Math.min(300, Math.max(50, settings?.animationSpeed ?? 100));
+  const paceRef = useRef(pace);
+  paceRef.current = pace;
   // task-58: every summon is the compact oval search pill.
   const [activeCard, setActiveCard] = useState<IslandCardId>("search");
   const [compact, setCompact] = useState(true);
@@ -333,7 +337,7 @@ export default function IslandView() {
     void api.setIslandGeometry(windowWidth, Math.ceil(height)).catch(() => undefined);
   }, [windowWidth]);
   // Grow before the morph and shrink after it, so the surface is never clipped.
-  const armSettle = useCallback((height: number, duration = MORPH_SETTLE_MS) => {
+  const armSettle = useCallback((height: number, duration = MORPH_SETTLE_MS * paceRef.current) => {
     if (geometrySettleTimerRef.current != null) window.clearTimeout(geometrySettleTimerRef.current);
     if (prefersReducedMotion()) {
       geometryHeightRef.current = height;
@@ -345,11 +349,18 @@ export default function IslandView() {
     geometryHeightRef.current = reserved;
     fitWindow(reserved);
     geometrySettleTimerRef.current = window.setTimeout(() => {
+      geometrySettleTimerRef.current = null;
+      // The island shrank away from under the mouse: keep the room it had, so the next swipe
+      // still lands here and the mouse has not left. Moving onto the island or away lets it go.
+      const surface = surfaceRef.current;
+      if (surface?.closest(".island-host")?.matches(":hover") && !surface.matches(":hover")) return;
       geometryHeightRef.current = height;
       fitWindow(height);
-      geometrySettleTimerRef.current = null;
     }, duration);
   }, [fitWindow]);
+  const letRoomGo = () => {
+    if (geometryHeightRef.current > surfaceDims.height && geometrySettleTimerRef.current == null) armSettle(surfaceDims.height);
+  };
   // Also once it is open: opening reserves a guess, which stays when the height is the same as last time.
   const settledOpen = visibility === "shown";
   useLayoutEffect(() => {
@@ -396,7 +407,7 @@ export default function IslandView() {
     recordFrames("island-close", 250);
     setVisibility("closing");
     if (closeTimerRef.current != null) window.clearTimeout(closeTimerRef.current);
-    closeTimerRef.current = window.setTimeout(finish, CLOSE_MS + 50 /* the animation starts a frame or two late */);
+    closeTimerRef.current = window.setTimeout(finish, CLOSE_MS * paceRef.current + 50 /* the animation starts a frame or two late */);
   }, [visibility, side, park]);
 
   hideRef.current = requestHide;
@@ -649,7 +660,7 @@ export default function IslandView() {
           setVisibility("opening");
           openTimerRef.current = window.setTimeout(
             () => setVisibility((current) => (current === "opening" ? "shown" : current)),
-            OPEN_MS,
+            OPEN_MS * paceRef.current,
           );
           // Focus now, not after the animation: keys typed right after the hotkey must land.
           inputRef.current?.focus();
@@ -953,21 +964,21 @@ export default function IslandView() {
       : orb && visibility !== "shown"
         ? // Swells out of the orb, and draws back into it.
           visibility === "opening"
-          ? { type: "spring", duration: 0.46, bounce: 0.2 }
-          : { duration: 0.24, ease: [0.4, 0, 0.2, 1] }
+          ? { type: "spring", duration: 0.46 * pace, bounce: 0.2 }
+          : { duration: 0.24 * pace, ease: [0.4, 0, 0.2, 1] }
       : visibility === "closing"
         ? // Narrows back to a small notch first, then slips into the edge.
           {
-            width: { duration: 0.2, ease: [0.4, 0, 0.6, 1] },
-            default: compact ? { duration: 0.18, delay: 0.08, ease: [0.5, 0, 0.9, 0.6] } : { duration: 0.24, ease: [0.3, 0, 0.3, 1] },
+            width: { duration: 0.2 * pace, ease: [0.4, 0, 0.6, 1] },
+            default: compact ? { duration: 0.18 * pace, delay: 0.08 * pace, ease: [0.5, 0, 0.9, 0.6] } : { duration: 0.24 * pace, ease: [0.3, 0, 0.3, 1] },
           }
         : visibility === "opening"
           ? // Drops out of the edge as a small notch, then stretches open.
             {
-              width: { type: "spring", duration: 0.52, bounce: 0.24, delay: 0.1 },
-              default: { type: "spring", duration: 0.36, bounce: 0.3 },
+              width: { type: "spring", duration: 0.52 * pace, bounce: 0.24, delay: 0.1 * pace },
+              default: { type: "spring", duration: 0.36 * pace, bounce: 0.3 },
             }
-          : { type: "spring", duration: 0.5, bounce: 0.18 };
+          : { type: "spring", duration: 0.5 * pace, bounce: 0.18 };
   // Without a theme, solid is always black, like the hardware it imitates. Only glass follows light mode.
   const light = theme ? isLight(theme) : look.glass && resolvedTheme === "light";
   const dots = showDots ? (
@@ -981,7 +992,16 @@ export default function IslandView() {
   ) : null;
 
   return (
-    <div className="island-host" data-anchor={anchor}>
+    <div
+      className="island-host"
+      data-anchor={anchor}
+      style={{ "--pace": pace } as React.CSSProperties}
+      onWheel={onWheel}
+      onPointerLeave={letRoomGo}
+      onPointerDown={(event) => {
+        if (event.target === event.currentTarget) hideRef.current();
+      }}
+    >
       {/* The frame hugs the surface, so the skin drawn on it follows every step of the morph. */}
       <div className="island-notch" style={{ "--island-r": radius + "px" } as React.CSSProperties}>
       {attached && visibility !== "hidden" ? (
@@ -1033,15 +1053,15 @@ export default function IslandView() {
         role="region"
         aria-label="Swoop island"
         tabIndex={-1}
-        onWheel={onWheel}
+        onPointerEnter={letRoomGo}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onClick={onSurfaceClick}
       >
-        {side ? (
+        {side && ball ? (
           <span className="island-orb" aria-hidden="true">
-            <Logo size={34} />
+            <img src={ball} width={ORB} height={ORB} alt="" />
           </span>
         ) : null}
         <div className={"island-inner" + (compact && !arranging ? " island-inner--compact" : " island-scrollable")}>
@@ -1053,8 +1073,8 @@ export default function IslandView() {
               style={{ display: "flex" }}
               aria-hidden={false}
               initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0, transition: { duration: reduced ? 0 : CARD_IN_S } }}
-              exit={{ opacity: 0, y: -6, transition: { duration: reduced ? 0 : CARD_OUT_S } }}
+              animate={{ opacity: 1, y: 0, transition: { duration: reduced ? 0 : CARD_IN_S * pace } }}
+              exit={{ opacity: 0, y: -6, transition: { duration: reduced ? 0 : CARD_OUT_S * pace } }}
             >
               {alertItem?.kind === "update" ? (
                 <UpdateAlert update={alertItem.update} onClose={() => {

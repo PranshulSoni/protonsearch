@@ -87,7 +87,7 @@ html[data-window="island"] #root {
 .island-notch {
   position: relative;
   flex: none;
-  transition: --island-r 400ms var(--island-ease);
+  transition: --island-r calc(400ms * var(--pace, 1)) var(--island-ease);
 }
 
 /* The shadow sits under the silhouette, so it never shows inside its corners. */
@@ -102,11 +102,11 @@ html[data-window="island"] #root {
 }
 
 .island-host[data-anchor^="top"] .island-notch:has(.island-surface--opening) {
-  animation: island-shadow-in 300ms ease-out both;
+  animation: island-shadow-in calc(300ms * var(--pace, 1)) ease-out both;
 }
 
 .island-host[data-anchor^="top"] .island-notch:has(.island-surface--closing) {
-  animation: island-shadow-out 260ms ease-in both;
+  animation: island-shadow-out calc(260ms * var(--pace, 1)) ease-in both;
 }
 
 /* The whole silhouette in one piece: shoulders flowing out of the edge, straight sides and
@@ -198,11 +198,11 @@ html[data-window="island"] #root {
 }
 
 .island-surface--opening {
-  animation: island-shadow-in 300ms ease-out both;
+  animation: island-shadow-in calc(300ms * var(--pace, 1)) ease-out both;
 }
 
 .island-surface--opening .island-inner {
-  animation: island-fade-in 220ms 110ms cubic-bezier(0, 0, 0.2, 1) both;
+  animation: island-fade-in calc(220ms * var(--pace, 1)) calc(110ms * var(--pace, 1)) cubic-bezier(0, 0, 0.2, 1) both;
 }
 
 .island-surface--hidden .island-dots {
@@ -210,16 +210,16 @@ html[data-window="island"] #root {
 }
 
 .island-surface--opening .island-dots {
-  animation-delay: 200ms;
+  animation-delay: calc(200ms * var(--pace, 1));
 }
 
 .island-surface--closing {
-  animation: island-shadow-out 260ms ease-in both;
+  animation: island-shadow-out calc(260ms * var(--pace, 1)) ease-in both;
 }
 
 .island-surface--closing .island-inner,
 .island-surface--closing .island-dots {
-  animation: island-fade-out 110ms ease-in both;
+  animation: island-fade-out calc(110ms * var(--pace, 1)) ease-in both;
 }
 
 /* Opened from the orb: the card's content stays put while the surface grows over it. */
@@ -261,9 +261,9 @@ html[data-window="island"] #root {
 
 .island-host[data-anchor$="_right"] .island-orb { right: -1px; left: auto; }
 
-.island-surface--opening .island-orb { animation: island-fade-out 130ms ease-out both; }
+.island-surface--opening .island-orb { animation: island-fade-out calc(130ms * var(--pace, 1)) ease-out both; }
 
-.island-surface--closing .island-orb { animation: island-fade-in 120ms 110ms ease-out both; }
+.island-surface--closing .island-orb { animation: island-fade-in calc(120ms * var(--pace, 1)) calc(60ms * var(--pace, 1)) ease-out both; }
 
 @keyframes island-shadow-in {
   from {
@@ -524,7 +524,7 @@ html[data-window="island"] #root {
   background: transparent;
   color: var(--ps-fg-3);
   cursor: pointer;
-  animation: island-fade-in 220ms 200ms both;
+  animation: island-fade-in calc(220ms * var(--pace, 1)) calc(200ms * var(--pace, 1)) both;
 }
 
 .island-arrange:hover {
@@ -537,7 +537,7 @@ html[data-window="island"] #root {
 }
 
 .island-surface--closing .island-arrange {
-  animation: island-fade-out 110ms ease-in both;
+  animation: island-fade-out calc(110ms * var(--pace, 1)) ease-in both;
 }
 
 .island-dots {
@@ -555,7 +555,7 @@ html[data-window="island"] #root {
   border-top: 1px solid var(--island-footer-border);
   z-index: 3;
   /* The compact rule swaps the keyframe name, so the dots fade into their new spot on every expand/collapse. */
-  animation: island-fade-in 220ms cubic-bezier(0, 0, 0.2, 1) both;
+  animation: island-fade-in calc(220ms * var(--pace, 1)) cubic-bezier(0, 0, 0.2, 1) both;
 }
 
 .island-dot-button {

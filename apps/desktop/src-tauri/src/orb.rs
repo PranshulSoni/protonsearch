@@ -232,7 +232,12 @@ mod native {
     /// The island opened from the orb, or closed back into it.
     pub fn covered(on: bool) {
         COVERED.store(on, Ordering::SeqCst);
-        sync();
+        let raw = WINDOW.load(Ordering::SeqCst);
+        if on || raw == 0 {
+            return sync();
+        }
+        // Waits until it is drawn: the island goes right after this, and there would be nothing for a moment.
+        unsafe { SendMessageTimeoutW(HWND(raw as _), SYNC, WPARAM(0), LPARAM(0), SMTO_ABORTIFHUNG, 200, None) };
     }
 
     /// The mouse is pulling the island off its place: the orb takes over under the cursor.

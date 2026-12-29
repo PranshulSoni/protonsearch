@@ -20,6 +20,11 @@
   text-align: left;
 }
 
+.ap-theme:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
 .ap-theme-preview {
   display: block;
   overflow: hidden;
@@ -123,6 +128,7 @@
 }
 
 .ap-amount input {
+  accent-color: var(--ps-accent);
   flex: 1;
   min-width: 0;
 }

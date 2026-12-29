@@ -154,7 +154,12 @@ export function PluginCard({ plugin }: { plugin: PluginInfo | undefined }) {
         return setHeight(next);
       }
       if (op === "error") return void api.pluginLogError(plugin.manifest.id, `Card: ${String(args?.message)}`).catch(() => undefined);
-      if (op === "escape") return void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      if (op === "key") return void window.dispatchEvent(new KeyboardEvent("keydown", { key: String(args?.key), ctrlKey: args?.ctrl === true, bubbles: true }));
+      if (op === "swipe") {
+        // As if it had been made on the island itself.
+        const swipe = { deltaX: Number(args?.x) || 0, deltaY: Number(args?.y) || 0, bubbles: true };
+        return void frameRef.current?.dispatchEvent(new WheelEvent("wheel", swipe));
+      }
       if (op === "settings") void openPage();
       try {
         frame.postMessage({ swoop, value: op === "settings" ? undefined : await pluginHost(plugin, op, args ?? {}) }, "*");

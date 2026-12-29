@@ -89,10 +89,12 @@ export function drawFace({ pad, grow = 1, label }: Face, theme: Theme | null, lo
   return canvas;
 }
 
-export async function sendOrbFaces(theme: Theme | null, look: IslandLook): Promise<void> {
+/** Sends the shell its pictures. Returns the resting ball without its shadow, for the island to turn into. */
+export async function sendOrbFaces(theme: Theme | null, look: IslandLook): Promise<string> {
   const logo = await load("/brand/transparent-p-128.png");
   await document.fonts.ready;
   const unit = Math.max(1, window.devicePixelRatio);
+  const ball = drawFace({ name: "rest", pad: 0 }, theme, look, logo, unit).toDataURL();
   for (const face of FACES) {
     const canvas = drawFace(face, theme, look, logo, unit);
     const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
@@ -100,4 +102,5 @@ export async function sendOrbFaces(theme: Theme | null, look: IslandLook): Promi
     for (let at = 0; at < data.length; at += 32768) text += String.fromCharCode(...data.subarray(at, at + 32768));
     await api.orbFace(face.name, canvas.width, canvas.height, unit, btoa(text));
   }
+  return ball;
 }

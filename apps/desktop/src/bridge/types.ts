@@ -489,6 +489,11 @@ export interface IslandSettings {
   hideOnFocusLoss: boolean;
   /** Opens when the mouse rests against the screen edge above it. */
   openOnHover?: boolean;
+  /** Closes when the mouse leaves it, after `closeDelayMs`. */
+  closeOnLeave?: boolean;
+  closeDelayMs?: number;
+  /** Percent of the usual speed. */
+  animationSpeed?: number;
   skipDisabled: boolean;
   returnToSearch: boolean;
 }

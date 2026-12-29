@@ -22,6 +22,8 @@
 - A calmer app window: bigger card pictures, one button per page, and the rarer settings under More.
 - New Plugins page. Drag cards to reorder them there, or hold the island's dots and drag in the island.
 - Move the mouse to the top centre of the screen to open the island. It closes when the mouse leaves. Turn it off in Appearance.
+- The island and the orb close when the mouse leaves, also after you clicked in them or opened them with the keyboard. Appearance sets how long they wait, and how fast the island moves.
+- Swiping works over plugin cards, and goes on when the next card is smaller. The orb closes without a black flash, and a theme changes the whole window at once.
 - `swoop`, a command line for the whole app: `swoop search`, `swoop show media`, `swoop open spotify`, `swoop remind Call Sam tomorrow 5pm`, `swoop settings set glass on`, `swoop look` for a picture, and `swoop call` for everything else. Short text for people, `--json` for programs and AI agents. `swoop help` lists it all.
 - Plugins page: smaller cards, and what is off keeps its picture, in grey, in its own group.
 - The Media and Quick Settings cards load three times faster.

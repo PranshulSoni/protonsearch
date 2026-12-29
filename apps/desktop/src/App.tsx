@@ -5,6 +5,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -168,7 +169,8 @@ export default function App({ view }: { view: ViewKind }) {
       .catch(() => undefined);
   }, []);
 
-  useEffect(() => {
+  // Before the paint, together with the theme's colours.
+  useLayoutEffect(() => {
     if (!settings) return;
     applyChrome(settings, look);
     const media = window.matchMedia("(prefers-color-scheme: dark)");

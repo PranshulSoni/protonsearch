@@ -2,7 +2,8 @@
 // (src-tauri/src/themes.rs stores and checks them); every other colour is worked out here, and
 // moved until it can be read. So a person or an AI can pick any colours they like.
 
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { api } from "../bridge/api";
 import { onPai } from "../app/paiActions";
 import type { Theme, Themes } from "../bridge/types";
@@ -192,28 +193,54 @@ export const currentTheme = (themes: Themes) => themes.list.find((theme) => them
 
 /** All themes, kept up to date with changes from any window, an AI or the command line. */
 export function useThemes(on = true): Themes {
-  const [themes, setThemes] = useState<Themes>(EMPTY_THEMES);
-  useEffect(() => {
-    if (!on) return;
-    const load = () => void api.themes().then(setThemes, () => undefined);
+  return useSyncExternalStore(on ? readThemes : readNothing, () => (on ? loaded : EMPTY_THEMES));
+}
+
+// One copy for the whole window: everything in it changes at the same moment.
+let loaded = EMPTY_THEMES;
+const readers = new Set<() => void>();
+let stopReading = () => undefined as void;
+const readNothing = () => () => undefined;
+
+function readThemes(reader: () => void) {
+  readers.add(reader);
+  if (readers.size === 1) {
+    const load = () => void api.themes().then(putThemes, () => undefined);
     load();
-    const offs = [onPai<Themes>("theme:changed", setThemes), onPai("plugins:changed", load)];
-    return () => offs.forEach((off) => off());
-  }, [on]);
-  return themes;
+    const offs = [onPai<Themes>("theme:changed", putThemes), onPai("plugins:changed", load)];
+    stopReading = () => offs.forEach((off) => off());
+  }
+  return () => {
+    readers.delete(reader);
+    if (readers.size === 0) stopReading();
+  };
+}
+
+function putThemes(next: Themes) {
+  if (JSON.stringify(next) === JSON.stringify(loaded)) return;
+  const root = document.documentElement;
+  const fades = loaded !== EMPTY_THEMES && root.dataset.window === "main" && root.dataset.motion !== "reduced" && document.visibilityState === "visible";
+  const put = () => {
+    loaded = next;
+    flushSync(() => readers.forEach((reader) => reader()));
+  };
+  if (!fades || !("startViewTransition" in document)) return put();
+  // The old picture of the window fades into the new one. On their own, its parts would each
+  // change at their own speed.
+  root.dataset.switching = "";
+  void document.startViewTransition(put).finished.finally(() => delete root.dataset.switching);
 }
 
 /** The theme that is on, applied to this window. The island applies its own, so App leaves it out there. */
 export function useTheme(on = true): Theme | null {
-  const [theme, setTheme] = useState(cachedTheme);
+  const [cached] = useState(cachedTheme);
   const themes = useThemes(on);
+  const text = JSON.stringify(themes === EMPTY_THEMES ? cached : currentTheme(themes));
+  // The same theme again must not redraw anything.
+  const theme = useMemo(() => JSON.parse(text) as Theme | null, [text]);
   useEffect(() => {
-    if (themes === EMPTY_THEMES) return;
-    const next = currentTheme(themes);
-    localStorage.setItem(CACHE, JSON.stringify(next));
-    // The same theme again must not redraw anything.
-    setTheme((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
-  }, [themes]);
+    if (themes !== EMPTY_THEMES) localStorage.setItem(CACHE, text);
+  }, [themes, text]);
   // Before the first paint, so nothing flashes in the usual colours.
   useLayoutEffect(() => {
     if (on) applyTheme(theme);
