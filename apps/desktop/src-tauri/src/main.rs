@@ -21,6 +21,7 @@ mod themes;
 mod hover;
 mod orb;
 mod winkey;
+mod web;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -1219,6 +1220,45 @@ async fn pick_files(app: AppHandle) -> Result<Vec<String>, String> {
     picked
 }
 
+/// Files copied in Explorer, or a copied picture (saved to a file), for a message to the AI.
+#[tauri::command(async)]
+fn paste_files(state: tauri::State<'_, AppState>) -> Result<Vec<String>, String> {
+    let copied = ps_windows::read_clipboard_snapshot();
+    if !copied.files.is_empty() {
+        return Ok(copied.files);
+    }
+    let Some(png) = copied.png else { return Ok(Vec::new()) };
+    let folder = state.data_dir.join("agent").join("pasted");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let month = std::time::Duration::from_secs(30 * 24 * 3600);
+    for old in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+        if old.metadata().and_then(|m| m.modified()).is_ok_and(|at| at.elapsed().is_ok_and(|age| age > month)) {
+            let _ = std::fs::remove_file(old.path());
+        }
+    }
+    let file = folder.join(format!("picture-{}.png", epoch_ms()));
+    std::fs::write(&file, png).map_err(|e| e.to_string())?;
+    Ok(vec![file.to_string_lossy().into_owned()])
+}
+
+/// A picture among the attached files, to show it small. None for any other file.
+#[tauri::command(async)]
+fn picture(path: String) -> Option<String> {
+    use base64::Engine;
+    let kind = match Path::new(&path).extension()?.to_str()?.to_ascii_lowercase().as_str() {
+        "png" => "png",
+        "jpg" | "jpeg" => "jpeg",
+        "gif" => "gif",
+        "webp" => "webp",
+        "bmp" => "bmp",
+        _ => return None,
+    };
+    if std::fs::metadata(&path).ok()?.len() > 12 * 1024 * 1024 {
+        return None;
+    }
+    Some(format!("data:image/{kind};base64,{}", base64::engine::general_purpose::STANDARD.encode(std::fs::read(path).ok()?)))
+}
+
 async fn pick(app: &AppHandle, owner: &str, folder: bool) -> Result<Vec<String>, String> {
     let owner = app
         .get_webview_window(owner)
@@ -1623,7 +1663,7 @@ async fn pi_connect(app: AppHandle) -> Result<(), String> {
     }).await?
 }
 
-use ps_agent::pi::apps::AiApp;
+use ps_agent::pi::apps::{AiApp, Chat};
 use ps_agent::pi::providers::{self, PiProvider};
 
 /// Providers Pi can use, from its auth.json and models.json. Keys never come back.
@@ -1712,7 +1752,24 @@ async fn agent_start(
     run_blocking(move || agent_start_blocking(&app, &app.state::<AppState>(), request, parent_id, context)).await?
 }
 
-/// Pi runs without a session, so a follow-up carries the earlier turns of its thread.
+/// The id an AI app keeps a chat under: a UUID made of the chat's own.
+fn chat_id(root: &str) -> String {
+    use sha2::Digest;
+    let mut id: [u8; 16] = sha2::Sha256::digest(root.as_bytes())[..16].try_into().unwrap_or_default();
+    (id[6], id[8]) = (id[6] & 0x0f | 0x40, id[8] & 0x3f | 0x80);
+    let hex: String = id.iter().map(|byte| format!("{byte:02x}")).collect();
+    [&hex[..8], &hex[8..12], &hex[12..16], &hex[16..20], &hex[20..]].join("-")
+}
+
+/// Whether every earlier turn of the chat ran on this app, so its own memory of it is complete.
+fn same_app(tasks: &[ps_agent::AgentTask], root: &str, skip: &str, app: AiApp) -> bool {
+    tasks
+        .iter()
+        .filter(|task| task.id != skip && (task.id == root || task.parent_id.as_deref() == Some(root)))
+        .all(|task| task.model.as_deref().and_then(AiApp::of).is_some_and(|(one, _)| one == app))
+}
+
+/// Where the app doesn't keep the chat, a follow-up carries the earlier turns of its thread.
 fn thread_prompt(tasks: &[ps_agent::AgentTask], root: &str, skip: &str, message: &str) -> String {
     let mut turns: Vec<&ps_agent::AgentTask> = tasks
         .iter()
@@ -1748,6 +1805,9 @@ fn agent_delete(state: tauri::State<'_, AppState>, task_id: String) -> Result<()
         }
     }
     state.agent_tasks.delete(&task_id);
+    if let Ok(config) = PiAgentConfig::for_app(AiApp::ClaudeCode, &state.engine.settings().agent, &state.data_dir) {
+        AiApp::ClaudeCode.forget(&chat_id(&task_id), &config.workspace);
+    }
     Ok(())
 }
 
@@ -1816,8 +1876,16 @@ fn agent_start_blocking(
     // The canonical task id becomes the runtime run id so events map 1:1.
     let mut run_request = request.clone();
     run_request.run_id = task.id.clone();
+    let chat = chat_id(parent_id.as_deref().unwrap_or(&task.id));
     if let Some(root) = parent_id.as_deref() {
-        run_request.prompt = thread_prompt(&state.agent_tasks.tasks(200), root, &task.id, &request.prompt);
+        let tasks = state.agent_tasks.tasks(200);
+        if config.app.is_some_and(|one| one.remembers(&chat, &config.workspace) && same_app(&tasks, root, &task.id, one)) {
+            config.chat = Some(Chat { id: chat, resume: true });
+        } else {
+            run_request.prompt = thread_prompt(&tasks, root, &task.id, &request.prompt);
+        }
+    } else {
+        config.chat = Some(Chat { id: chat, resume: false });
     }
     if let Some(context) = context {
         run_request.prompt.push_str("\n\n");
@@ -3350,6 +3418,8 @@ fn main() {
             open_windows_language_settings,
             pick_folder,
             pick_files,
+            paste_files,
+            picture,
             update_check,
             update_install,
             plugins_list,

@@ -112,6 +112,10 @@ type Bridge = {
   pickFolder(): Promise<string | null>;
   /** Files for a message to the agent; empty when cancelled. */
   pickFiles(): Promise<string[]>;
+  /** Files copied in Explorer, or a copied picture saved as a file. Empty when neither was copied. */
+  pasteFiles(): Promise<string[]>;
+  /** An attached picture to show; null for any other file. */
+  picture(path: string): Promise<string | null>;
   indexCommand(command: IndexCommand): Promise<void>;
   setLauncherGeometry(height: number, preview: boolean): Promise<void>;
   getPreview(resultId: string, maxChars?: number): Promise<PreviewPayload>;
@@ -324,6 +328,8 @@ const tauriBridge: Bridge = {
   openWindowsLanguageSettings: () => invoke<void>("open_windows_language_settings"),
   pickFolder: () => invoke<string | null>("pick_folder"),
   pickFiles: () => invoke<string[]>("pick_files"),
+  pasteFiles: () => invoke<string[]>("paste_files"),
+  picture: (path) => invoke<string | null>("picture", { path }),
   indexCommand: (command) => invoke<void>("index_command", { command }),
   setLauncherGeometry: (height, preview) =>
     invoke<void>("set_launcher_geometry", { height, preview }),

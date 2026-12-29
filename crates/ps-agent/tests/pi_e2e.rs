@@ -61,6 +61,7 @@ fn test_config(
     };
     PiAgentConfig {
         app: None,
+        chat: None,
         pi: PiInfo {
             path: pi_path,
             version: "1.5.0-fake".to_string(),
@@ -431,7 +432,7 @@ fn command_line_uses_mode_json_no_session_allowlist_and_flags() {
     assert!(joined.contains("--tools read,grep,find,ls"), "{joined}");
     assert!(joined.contains("--model fake-model"), "{joined}");
     assert!(joined.contains("--provider fake-provider"), "{joined}");
-    assert!(joined.contains("--system-prompt"), "{joined}");
+    assert!(joined.contains("--append-system-prompt"), "{joined}");
     assert!(!joined.contains("--tools read,grep,find,ls,edit"), "{joined}");
 }
 

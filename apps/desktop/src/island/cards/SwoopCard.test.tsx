@@ -21,6 +21,8 @@ vi.mock("../../bridge/api", () => ({
     swoopAiSources: vi.fn(async () => SOURCES),
     swoopAiConnect: vi.fn(async () => undefined),
     pickFiles: vi.fn(async () => ["C:\\Docs\\plan.docx"]),
+    pasteFiles: vi.fn(async () => ["C:\\Shots\\error.png"]),
+    picture: vi.fn(async (path: string) => (path.endsWith(".png") ? "data:image/png;base64,AA==" : null)),
     getSettings: vi.fn(async () => ({ swoop: { model: "codex/gpt-6-luna", thinking: "ultra", apps: ["codex"] } })),
     updateSettings: vi.fn(async () => undefined),
     pluginsList: vi.fn(async () => []),
@@ -94,6 +96,22 @@ it("sends with Enter, attached files included, and sends the whole message again
   expect(el.textContent).toContain("out of credit");
   await click("Try again");
   expect(vi.mocked(api.agentStart).mock.calls[1]).toMatchObject([{ prompt: LONG, contextPaths: ["C:\\Docs\\plan.docx"] }, "run-1", expect.any(String)]);
+});
+
+it("attaches what is pasted, leaves pasted text alone, and sends files without words", async () => {
+  await show(<SwoopCard ai={READY} tasks={[]} onChanged={vi.fn()} />);
+  const paste = async (...types: string[]) => {
+    const event = Object.assign(new Event("paste", { bubbles: true, cancelable: true }), { clipboardData: { types } });
+    await act(async () => box().dispatchEvent(event));
+    return event.defaultPrevented;
+  };
+  expect(await paste("text/plain", "Files")).toBe(false);
+  expect(api.pasteFiles).not.toHaveBeenCalled();
+  expect(await paste("Files")).toBe(true);
+  expect(el.textContent).toContain("error.png");
+  expect(el.querySelector("li img")).not.toBeNull();
+  await act(async () => box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  expect(vi.mocked(api.agentStart).mock.calls[0][0]).toMatchObject({ prompt: "Go through this.", contextPaths: ["C:\\Shots\\error.png"] });
 });
 
 it("asks for an AI when there is none, and connects one with a click", async () => {

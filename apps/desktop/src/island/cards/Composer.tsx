@@ -1,11 +1,25 @@
-import { useEffect, useRef, type FormEvent } from "react";
-import { ArrowUp, ChevronDown, Paperclip, Square, X } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowUp, ChevronDown, File, Paperclip, Square, X } from "lucide-react";
 import { api } from "../../bridge/api";
 import { levelName, modelName, sourceLogo } from "../../app/swoopAi";
 import { cn } from "@/lib/utils";
 import { ICON_BUTTON, INPUT, PRIMARY_BUTTON } from "./CardChrome";
 
-const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
+/** The message when files are sent without words. */
+export const ONLY_FILES = "Go through this.";
+
+export const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
+
+/** The file as it looks when it is a picture, else a page. */
+function FileFace({ path }: { path: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let gone = false;
+    void api.picture(path).then((found) => gone || setSrc(found), () => undefined);
+    return () => void (gone = true);
+  }, [path]);
+  return src ? <img src={src} alt="" className="size-9 shrink-0 rounded-[9px] object-cover" /> : <File size={16} aria-hidden="true" className="mx-1.5 shrink-0 text-fg-3" />;
+}
 
 /** The message box: grows with the text, Enter sends, Shift+Enter starts a new line. */
 export function Composer({
@@ -49,9 +63,11 @@ export function Composer({
     box?.setSelectionRange(box.value.length, box.value.length);
   }, [focusKey]);
   const logo = sourceLogo(model.split("/")[0]);
-  const attach = () =>
-    api.pickFiles().then((picked) => {
-      onFiles([...new Set([...files, ...picked])]);
+  const filesRef = useRef(files);
+  filesRef.current = files;
+  const attach = (from: Promise<string[]>) =>
+    from.then((picked) => {
+      onFiles([...new Set([...filesRef.current, ...picked])]);
       boxRef.current?.focus();
     }, onError);
   return (
@@ -66,13 +82,14 @@ export function Composer({
       {files.length ? (
         <ul aria-label="Attached files" className="flex flex-wrap gap-1.5 px-3 pt-3">
           {files.map((path) => (
-            <li key={path} title={path} className="flex h-7 max-w-48 items-center gap-1 rounded-full bg-active pr-1 pl-3 text-[12px] text-fg">
+            <li key={path} title={path} className="flex h-11 max-w-52 items-center gap-1.5 rounded-[13px] bg-active px-1 text-[12px] text-fg">
+              <FileFace path={path} />
               <span className="truncate">{fileName(path)}</span>
               <button
                 type="button"
                 aria-label={`Remove ${fileName(path)}`}
                 onClick={() => onFiles(files.filter((one) => one !== path))}
-                className={cn(ICON_BUTTON, "size-5")}
+                className={cn(ICON_BUTTON, "size-7")}
               >
                 <X size={12} aria-hidden="true" />
               </button>
@@ -89,6 +106,13 @@ export function Composer({
           rows={1}
           value={text}
           onChange={(event) => onText(event.target.value)}
+          onPaste={(event) => {
+            // Text wins: Word and Excel copy a picture of it as well.
+            const { types } = event.clipboardData;
+            if (!types.includes("Files") || types.includes("text/plain")) return;
+            event.preventDefault();
+            void attach(api.pasteFiles());
+          }}
           onKeyDown={(event) => {
             if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
             event.preventDefault();
@@ -99,7 +123,7 @@ export function Composer({
         />
       </div>
       <div className="flex items-center gap-1 p-2">
-        <button type="button" aria-label="Add files" title="Add files" onClick={() => void attach()} className={ICON_BUTTON}>
+        <button type="button" aria-label="Add files" title="Add files, or paste them with Ctrl+V" onClick={() => void attach(api.pickFiles())} className={ICON_BUTTON}>
           <Paperclip size={16} aria-hidden="true" />
         </button>
         <button
@@ -122,7 +146,7 @@ export function Composer({
           <button
             type="submit"
             aria-label="Send"
-            disabled={busy || !text.trim()}
+            disabled={busy || !(text.trim() || files.length)}
             className={cn(PRIMARY_BUTTON, "size-8 px-0 disabled:bg-active disabled:text-fg-3 disabled:opacity-100")}
           >
             <ArrowUp size={17} strokeWidth={2.5} aria-hidden="true" />

@@ -2,7 +2,13 @@
 
 ## Unreleased
 
-- The island lives on any edge or corner: pull it off the top and it becomes a small tab that grows out of the nearest side, slides along it and opens its cards from there. Drop it at the top middle and it is the notch again. Or choose Free orb in Appearance: a ball that stays wherever you drop it, on any screen.
+- Swoop's AI and agents now work with everything their app has: Claude Code, Codex and Gemini CLI keep their own instructions, web search, page reading, helpers and your skills. A follow-up to Claude Code goes on in the same session, so it still knows its files and steps. Runs may take up to an hour.
+- Cards made by Swoop's AI are designed around their subject, with real data that was looked up and tried first. The guide shows how to make something special: scenes, globes, dials, cards to swipe.
+- Paste anything into the Swoop and Agents message box with Ctrl+V: screenshots, pictures and any files or folders copied in Explorer. Pictures show small, and files can be sent without words.
+- The closed island is the same slim bar on every edge and corner. Pointing at it always opens it, also right after it closed.
+- Copying, pasting and the clipboard history no longer miss something when another program looks at the clipboard at the same moment.
+- `swoop web` searches the web or gives a page as text, for AIs without a web tool. Other AI apps can check a card and see its picture with `check_plugin` before they add it.
+- The island lives on any edge or corner: pull it off the top and it becomes a slim bar on the nearest side, slides along it and opens its cards from there. Drop it at the top middle and it is the notch again. Or choose Free orb in Appearance: a ball that stays wherever you drop it, on any screen.
 - The Windows key can open Swoop instead of the Start menu: turn it on in setup or Settings, or press it when you change the shortcut. Win+E, Win+D and the rest still work.
 - Themes: twelve looks for the whole island, its cards and the app window. Describe your own ("rainy Tokyo at night, pink neon") at the top of Appearance and the AI makes it. AI apps can make them too, and so can `swoop themes`. Text stays readable in any colours.
 - New Swoop card: a bigger message box that grows as you type, files, ideas to start from, all your chats, and the AI of your choice. Answers appear while they are written, and you can copy them or try again.

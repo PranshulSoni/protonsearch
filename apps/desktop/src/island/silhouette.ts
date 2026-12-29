@@ -10,14 +10,26 @@ export const EDGES: Edge[] = ["left", "right", "top", "bottom", "top_left", "top
 /** How far a shoulder reaches beside the surface: --s in island.css. */
 export const SHOULDER = 26;
 
-/** The resting tab, without its shoulders; the same as size() in src-tauri/src/orb.rs. */
+/** The closed island: a slim bar along its edge, or around its corner. Without its shoulders; the same as size() in src-tauri/src/orb.rs. */
 export function tabSize(edge: Edge): { width: number; height: number } {
-  if (edge.includes("_")) return { width: 50, height: 50 };
-  return edge === "top" || edge === "bottom" ? { width: 60, height: 44 } : { width: 44, height: 60 };
+  if (edge.includes("_")) return { width: 24, height: 24 };
+  return edge === "top" || edge === "bottom" ? { width: 104, height: 9 } : { width: 9, height: 104 };
 }
 
-/** The bar at the closed island's place; its height is also BAR_HEIGHT in src-tauri/src/orb.rs. */
-export const BAR = { width: 104, height: 9 };
+/** The line on the bar, 3 px thick, as an SVG path in a box of tabSize(). */
+export function barLine(edge: Edge): string {
+  const { width, height } = tabSize(edge);
+  if (edge.includes("_")) {
+    // Follows the round outer corner.
+    const [x, y] = [edge.includes("left") ? 0 : width, edge.includes("top") ? 0 : height];
+    const [dx, dy] = [x ? -1 : 1, y ? -1 : 1];
+    const at = (along: number, down: number) => `${x + dx * along} ${y + dy * down}`;
+    return `M${at(17.5, 5)} L${at(17.5, 9)} Q${at(17.5, 17.5)} ${at(9, 17.5)} L${at(5, 17.5)}`;
+  }
+  // 4.5 px from the edge.
+  if (edge === "top" || edge === "bottom") return `M${width / 2 - 18.5} 4.5 h37`;
+  return `M4.5 ${height / 2 - 18.5} v37`;
+}
 
 /** s: the shoulder. sy: its depth, less when the surface is low. r: the corner. ry: its depth. */
 type Length = "s" | "sy" | "r" | "ry";
@@ -75,8 +87,7 @@ export function silhouetteCss(edge: Edge): string {
 }
 
 /** The same on a canvas, with the surface's top left corner at x, y. */
-export function drawSilhouette(ctx: CanvasRenderingContext2D, edge: Edge, x: number, y: number, width: number, height: number, r: number) {
-  const s = SHOULDER;
+export function drawSilhouette(ctx: CanvasRenderingContext2D, edge: Edge, x: number, y: number, width: number, height: number, r: number, s = SHOULDER) {
   const sides = edge === "left" || edge === "right";
   const corner = edge.includes("_");
   // The box around it, shoulders included.

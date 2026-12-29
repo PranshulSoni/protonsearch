@@ -64,7 +64,7 @@ pub const DEFAULT_PI_IDLE_TIMEOUT: Duration = Duration::from_secs(120);
 /// Longer for the AI apps: Codex says nothing at all while it thinks.
 const APP_IDLE_TIMEOUT: Duration = Duration::from_secs(8 * 60);
 /// Hard cap for one Pi run (models can loop; we never let a run last forever).
-pub const DEFAULT_MAX_RUN_DURATION: Duration = Duration::from_secs(15 * 60);
+pub const DEFAULT_MAX_RUN_DURATION: Duration = Duration::from_secs(60 * 60);
 /// Default working directory when settings do not provide one.
 pub const DEFAULT_WORKSPACE_DIR_NAME: &str = "agent-workspace";
 /// Model used when settings name neither a model nor a provider (keep in sync with agentRun.ts).
@@ -79,6 +79,8 @@ pub struct PiAgentConfig {
     pub pi: PiInfo,
     /// Run this app of the user's instead of Pi; `pi.path` is then where it is.
     pub app: Option<apps::AiApp>,
+    /// The conversation this run belongs to, when the app keeps it.
+    pub chat: Option<apps::Chat>,
     /// Working directory for runs (created on demand).
     pub workspace: std::path::PathBuf,
     /// Application data directory; support files go to `<data_dir>/agent`.
@@ -153,6 +155,7 @@ impl PiAgentConfig {
         Ok(Self {
             pi,
             app: None,
+            chat: None,
             workspace: settings
                 .workspace
                 .as_ref()
@@ -176,6 +179,7 @@ impl PiAgentConfig {
         Ok(Self {
             pi: PiInfo { path: app.locate().ok_or(AgentError::NotAvailable)?, version: String::new(), node_ok: true, source: PiSource::Path },
             app: Some(app),
+            chat: None,
             workspace: workspace.map_or_else(|| data_dir.join(DEFAULT_WORKSPACE_DIR_NAME), Into::into),
             data_dir: data_dir.to_path_buf(),
             allow_writes: true,
@@ -228,6 +232,7 @@ mod tests {
                 source: PiSource::Managed,
             },
             app: None,
+            chat: None,
             workspace: "ws".into(),
             data_dir: "data".into(),
             allow_writes: false,

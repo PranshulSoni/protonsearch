@@ -43,15 +43,21 @@ fn handle(data_dir: &Path, message: &Value) -> Option<Value> {
                 "protocolVersion": if VERSIONS.contains(&asked) { asked } else { VERSIONS[0] },
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": "swoop", "version": env!("CARGO_PKG_VERSION")},
-                "instructions": "Swoop is the user's Windows Dynamic Island and launcher. You extend it with plugins: Swoop provides the frame, the UI kit and the rules, you build everything else. Call plugin_guide first and follow its UI rules, then create_plugin. Swoop checks the plugin, takes its picture and shows it to you: look at it, and if it is refused, or could look better, fix it and send it again. When a plugin doesn't work, plugin_status says why. Everything else in Swoop (cards, settings, search, reminders, sound...) has a command: run `swoop help` in a terminal.",
+                "instructions": "Swoop is the user's Windows Dynamic Island and launcher. You extend it with plugins: Swoop provides the frame, the UI kit and the rules, you build everything else. Call plugin_guide first and follow its UI rules. Design the card around its subject, not as a grid of plain tiles: the guide's \"Something special\" shows how. Look up real data sources and try them before you write code for them. Write the files in a folder and call check_plugin as often as you need: it names every problem and shows you the picture, without bothering the user. When you would be proud of it, call create_plugin once. When a plugin doesn't work, plugin_status says why. Everything else in Swoop (cards, settings, search, reminders, sound...) has a command: run `swoop help` in a terminal.",
             })
         }
         "ping" => json!({}),
         "tools/list" => tools(),
         "tools/call" => {
             let name = params["name"].as_str().unwrap_or("");
-            let (answer, failed) = if name == "create_plugin" {
-                match create(data_dir, &params["arguments"]) {
+            let (answer, failed) = if name == "create_plugin" || name == "check_plugin" {
+                let args = &params["arguments"];
+                let done = if name == "create_plugin" {
+                    create(data_dir, args)
+                } else {
+                    shot::check(data_dir, Path::new(args["folder"].as_str().unwrap_or("")), |manifest, files| shot::ask(data_dir, manifest, files))
+                };
+                match done {
                     Ok(answer) => (answer, false),
                     Err(refused) => (refused, true),
                 }
@@ -89,6 +95,12 @@ fn tools() -> Value {
             "name": "read_plugin",
             "description": "A plugin's manifest and source files, to learn from or to edit. unit-converter is a good example.",
             "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]},
+            "annotations": {"readOnlyHint": true},
+        },
+        {
+            "name": "check_plugin",
+            "description": "Checks a plugin you are making and returns its picture, without saving it or asking the user anything. Use it until the picture is as good as you can make it, then create_plugin.",
+            "inputSchema": {"type": "object", "properties": {"folder": {"type": "string", "description": "Full path of the folder with manifest.json and the files it names."}}, "required": ["folder"]},
             "annotations": {"readOnlyHint": true},
         },
         {

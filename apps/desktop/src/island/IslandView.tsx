@@ -48,8 +48,8 @@ import {
 import { isLight, themeRound, useTheme } from "../lib/themes";
 import { markTyping, recordFrames } from "../lib/perfProbe";
 import { groupResultsInRankOrder } from "../lib/results";
-import { LOGO, sendOrbFaces, TAB_LOGO } from "./orbFaces";
-import { SHOULDER, silhouetteCss, tabSize, type Edge } from "./silhouette";
+import { sendOrbFaces } from "./orbFaces";
+import { barLine, SHOULDER, silhouetteCss, tabSize, type Edge } from "./silhouette";
 import { lookFrom, readIslandLook, useResolvedTheme, writeIslandLook } from "../lib/islandLook";
 import "./island-tw.css";
 import "./island.css";
@@ -1069,7 +1069,7 @@ export default function IslandView() {
       >
         {side && ball ? (
           <span className="island-orb" aria-hidden="true" style={{ "--orb-w": rest.width + "px", "--orb-h": rest.height + "px" } as React.CSSProperties}>
-            {edge ? <img src={LOGO} width={TAB_LOGO} height={TAB_LOGO} alt="" /> : <img src={ball} width={ORB} height={ORB} alt="" />}
+            {edge ? <svg width={rest.width} height={rest.height} fill="none" stroke="var(--fg)" strokeOpacity={0.7} strokeWidth={3} strokeLinecap="round"><path d={barLine(edge)} /></svg> : <img src={ball} width={ORB} height={ORB} alt="" />}
           </span>
         ) : null}
         <div className={"island-inner" + (compact && !arranging ? " island-inner--compact" : " island-scrollable")}>

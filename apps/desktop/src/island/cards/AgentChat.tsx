@@ -1,7 +1,7 @@
 // A conversation with an agent: the Swoop card and the Agents card both show one.
 
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Brain, Check, ChevronRight, Copy, FilePen, FileText, Folder, Globe, RefreshCw, Search, SquareTerminal, Wrench } from "lucide-react";
+import { Bot, Brain, Check, ChevronRight, Copy, FilePen, FileText, Folder, Globe, Paperclip, RefreshCw, Search, Sparkles, SquareTerminal, Wrench } from "lucide-react";
 import { api } from "../../bridge/api";
 import type { AgentTask, PluginDraft, PluginInfo } from "../../bridge/types";
 import { autoRunnable, describePai, onPai, parsePai, runPaiAction, runPaiActions, type PaiAction } from "../../app/paiActions";
@@ -9,6 +9,7 @@ import { canDo } from "../../app/views/pluginLook";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { GROUP, ICON_BUTTON, PLAIN_BUTTON, PRIMARY_BUTTON, ROW_TITLE } from "./CardChrome";
+import { fileName } from "./Composer";
 // Markdown pulls in react-markdown + KaTeX; load it only when an answer is shown.
 const Markdown = lazy(() => import("./Markdown").then((m) => ({ default: m.Markdown })));
 
@@ -65,8 +66,11 @@ function Step({ icon, title, children }: { icon: ReactNode; title?: string; chil
 
 /** One "tool: name · detail" step as a chat row: command, file edit, web search or plain step. */
 export function ToolStep({ message }: { message: string }) {
-  const [tool, ...rest] = message.slice("tool: ".length).split(" · ");
-  const detail = rest.join(" · ");
+  const [used, ...rest] = message.slice("tool: ".length).split(" · ");
+  // `swoop web` is the web for an AI without its own.
+  const web = used === "powershell" || used === "bash" ? rest.join(" · ").match(/swoop(?:\.exe)?["']? web ["']?([^"'|]+)/i)?.[1] : undefined;
+  const tool = web ? (/^https?:/.test(web) ? "web_fetch" : "web_search") : used;
+  const detail = web ?? rest.join(" · ");
   if (/memory\.md/i.test(detail)) {
     return (
       <Step icon={<Brain size={14} strokeWidth={1.75} />}>
@@ -106,6 +110,14 @@ export function ToolStep({ message }: { message: string }) {
     find: ["Looked for files in", <Search size={14} strokeWidth={1.75} />],
     grep: ["Searched", <Search size={14} strokeWidth={1.75} />],
   };
+  if (tool === "web_search" || tool === "web_fetch" || tool === "agent" || tool === "skill") {
+    const words = { web_search: "Searched the web", web_fetch: "Read", agent: "Had a helper work on", skill: "Used the skill" }[tool];
+    return (
+      <Step icon={tool === "agent" ? <Bot size={14} strokeWidth={1.75} /> : tool === "skill" ? <Sparkles size={14} strokeWidth={1.75} /> : <Globe size={14} strokeWidth={1.75} />} title={detail}>
+        <span className="truncate">{words}{detail ? `${tool === "web_search" ? ":" : ""} ${detail.replace(/^https?:\/\/(www\.)?/, "")}` : ""}</span>
+      </Step>
+    );
+  }
   const [verb, icon] = known[tool] ?? [`Used ${tool}`, <Wrench size={14} strokeWidth={1.75} />];
   return (
     <Step icon={icon} title={detail}>
@@ -260,6 +272,8 @@ export function doing(task: AgentTask): string {
   const [tool, ...rest] = last.message.slice("tool: ".length).split(" · ");
   const detail = rest.join(" ");
   if (/duckduckgo|bing\.com\/search|google\.com\/search/i.test(detail)) return "Searching the web";
+  const own: Record<string, string> = { web_search: "Searching the web", web_fetch: "Reading a web page", agent: "Working with a helper", skill: "Using a skill" };
+  if (own[tool]) return own[tool];
   const file = detail.replace(/ \+\d+ -\d+$/, "").split(/[\\/]/).pop() ?? "";
   const verb: Record<string, string> = { read: "Reading", edit: "Editing", write: "Writing", ls: "Looking in", find: "Looking for files", grep: "Searching files" };
   return tool === "powershell" || tool === "bash" ? "Running a command" : `${verb[tool] ?? "Using " + tool}${["read", "edit", "write", "ls"].includes(tool) ? " " + file : ""}`;
@@ -363,6 +377,12 @@ function Turn({ task, readOutside, drafts, latest, onReply, onRetry }: { task: A
     <div className="flex flex-col gap-2.5">
       <p className="ml-12 self-end whitespace-pre-wrap rounded-[18px] rounded-br-[6px] bg-hi px-3.5 py-2 text-[14px] leading-5 text-on-hi">
         {task.promptSummary || task.title}
+        {sent.get(task.id)?.files.length ? (
+          <span className="mt-1 flex items-start gap-1.5 text-[12px] leading-4 opacity-80">
+            <Paperclip size={13} aria-hidden="true" className="mt-px shrink-0" />
+            <span className="min-w-0 break-words">{sent.get(task.id)!.files.map(fileName).join(", ")}</span>
+          </span>
+        ) : null}
       </p>
       {working ? (
         <>

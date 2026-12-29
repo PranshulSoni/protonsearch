@@ -49,6 +49,7 @@ fn pi_config(root: &Path, mode: &str, idle_timeout: Duration) -> PiAgentConfig {
     fs::write(workspace.join("ps_fake_pi_mode"), mode).expect("write fake mode");
     PiAgentConfig {
         app: None,
+        chat: None,
         pi: PiInfo {
             path: make_cmd_wrapper(root),
             version: "1.5.0-fake".to_string(),

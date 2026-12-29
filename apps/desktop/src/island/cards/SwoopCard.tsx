@@ -15,7 +15,7 @@ import { AgentRow } from "./AgentsCard";
 import { ChatLog, sent, threadOf, toResend } from "./AgentChat";
 import { localIso } from "./CalendarCard";
 import { CARD, CardEmpty, CardError, CardHeader, GLASS_ICON, GROUP, RowIcon } from "./CardChrome";
-import { Composer } from "./Composer";
+import { Composer, ONLY_FILES } from "./Composer";
 import { DrillHeader, Pane } from "./controlsShared";
 import { Connections, ModelPane } from "./SwoopAi";
 
@@ -235,7 +235,7 @@ export function SwoopCard({
         placeholder={thread.length ? "Reply" : "Ask, change or make anything"}
         focusKey={`${chat}:${filled}`}
         busy={sending}
-        onSend={() => void send(text.trim(), files)}
+        onSend={() => void send(text.trim() || (files.length ? ONLY_FILES : ""), files)}
         onStop={running ? () => void api.agentCancel(running.id).then(onChanged, (reason) => setError(String(reason))) : null}
         onError={(reason) => setError(String(reason))}
       />

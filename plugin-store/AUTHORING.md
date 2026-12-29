@@ -56,7 +56,7 @@ When you call `create_plugin`, Swoop draws the plugin with the example data in `
 
 Swoop measures the card: how big each control is and how far from the next one, text that is cut off, on top of other text or against the edge of its box, boxes in boxes, sharp corners, neighbours of different heights, icons that aren't level with their text, parts that don't share one left and right edge, more than five text sizes, too many words. Start from a layout below and all of that is right already.
 
-In a terminal, `swoop plugins check <folder>` does the same without saving: it names what is wrong and where the picture is.
+`check_plugin`, or `swoop plugins check <folder>` in a terminal, does the same without saving and without asking the user: it names what is wrong and shows the picture. Use it while you work, and `create_plugin` once at the end.
 
 **Look at the picture**, even when nothing is wrong. Does it look like something Apple would ship? Is it clear in one second what it shows? If text is cut off, a space is empty or things don't line up, improve it and send it again.
 
@@ -367,6 +367,18 @@ Colours: `var(--fg)`, `var(--fg-2)`, `var(--fg-3)` for text, `var(--raised)`, `v
 | Following progress (habits, downloads, goals) | `split`: `sw-ring` on the left, facts and one button on the right |
 | One thing with a picture (track, person, place) | `row`: `art big`, then `title`, `muted` and buttons |
 
+### Something special
+
+The layouts are for plain facts and lists. When the subject has a picture in it, design that instead: a sky that follows the weather, a globe with the thing that moves over it, a dial you turn, cards you swipe, a small game. People remember these cards, and show them to others.
+
+- **One scene, and the kit around it.** The scene is a block as wide as the card, 120 to 260 px high, with `border-radius: calc(20px * var(--round))` and `overflow: hidden`. The controls, tiles and text under it come from the kit, so the card still belongs in Swoop.
+- **Draw it** with `<canvas>` (2D or WebGL), inline SVG or CSS. Everything is inline: no libraries from the internet. A small library can be pasted into a script of the card, which may be up to 512 KB. Make a canvas `devicePixelRatio` times larger than it looks, or it is blurry.
+- **Inside the scene** gradients, glows and your own colours are welcome: they are the picture. Keep it one idea with a few related colours, light it from one side, and give it depth. Text on it needs a calm, dark enough spot, `#fff`, and no more than two short lines.
+- **It shows the truth.** What moves, moves because the data says so: the real position, the real hour, the real level.
+- **It may keep moving,** with `requestAnimationFrame` and never a timer. Swoop pauses that when the island is closed. Work out positions from the time that passed. Aim for under 4 ms a frame. When `matchMedia("(prefers-reduced-motion: reduce)").matches`, draw one still picture.
+- **Touch it.** Pointer events with `setPointerCapture` for turning, dragging and swiping, `touch-action: none` on that block, and buttons that do the same for the keyboard.
+- **The first frame is complete.** Swoop's picture is taken soon after the card opens, so draw at once from `sample`, not after an animation.
+
 ### Start from a layout
 
 Copy the layout that fits, put your own data in, and leave out what you don't need. Each passes every check as it is, so change the content before you change the structure. `safe` is for any text that comes from outside.
@@ -569,7 +581,7 @@ Swoop's rules, drawn from Apple's Human Interface Guidelines (widgets, Live Acti
 5. **Three levels of text, no more:** large for the answer, 14 px for content, 12 px for the rest. Use size, weight and `--fg-2` for importance, not colour. Nothing under 11 px.
 6. **Space in steps of 4:** 4 or 8 px inside a group, 12 px between groups. Things that belong together sit closer together; use space, not lines or boxes, to separate them. Line everything up on the same left edge.
 7. **The same look as every other card.** Build from the kit's classes and leave their sizes, paddings and corners alone. Blocks of `var(--raised)` on the island, or the kit's `glass`; no outlines, no boxes in boxes, no shadows of your own. Inner corners are rounder than sharp and never rounder than what they sit in.
-8. **Swoop's colours and one accent,** on what matters most only. Every other colour must mean something, and never alone: add a word, sign or icon. The card must work in light and dark, so never hard-code text or background colours. No gradients or glows as decoration, and icons from the kit, not emoji.
+8. **Swoop's colours and one accent,** on what matters most only. Every other colour must mean something, and never alone: add a word, sign or icon. The card must work in light and dark, so never hard-code text or background colours. No gradients or glows as decoration (a scene is different, see "Something special"), and icons from the kit, not emoji.
 9. **Contrast:** at least 4.5:1 for text and 3:1 for large text, icons and chart marks.
 10. **Charts:** bars to compare amounts, starting at 0; a line for a trend; a ring for part of a whole. One series, few labels, and the latest value written out next to it.
 
@@ -579,7 +591,7 @@ Swoop's rules, drawn from Apple's Human Interface Guidelines (widgets, Live Acti
 12. **Answer every click at once:** a pressed state, a changed value or `swoop.toast("Saved")`. Disable a button while it works. Let people undo instead of asking "Are you sure?".
 13. **Everything works by keyboard.** Real `<button>` elements, a label or `aria-label` on every input, icon button, ring and chart. Never remove the focus outline or catch Escape.
 14. **Easy to hit:** controls are at least 34 px high, with 8 px between them. The whole tile or row reacts, not only the word in it. Everything that looks like a button is a `<button>`, and nothing else looks like one.
-15. **Motion explains a change,** lasts 100 to 300 ms, easing out, and uses `transform` or `opacity`. Nothing moves forever.
+15. **Motion explains a change,** lasts 100 to 300 ms, easing out, and uses `transform` or `opacity`. Only a scene may keep moving.
 16. **Real, not a mock-up.** Every button does what it says, every number comes from the source, and a card that can't get its data says so. Never show made-up data outside `sample`.
 17. **Remember for the user.** Save their last choice with `swoop.storage` and open on it.
 18. **Fit first.** Aim for under 350 px. Long lists scroll inside `list`.

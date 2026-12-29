@@ -32,5 +32,5 @@ it("agrees with the shell", () => {
     const { width, height } = tabSize(edge);
     expect(rust).toContain(`${rule} => (${width}.0, ${height}.0)`);
   }
-  expect(rust).toContain(`"back", ${EDGES.map((edge) => `"${edge}"`).join(", ")}, "bar"]`);
+  expect(rust).toContain(`"back", ${EDGES.map((edge) => `"${edge}"`).join(", ")}]`);
 });

@@ -19,6 +19,8 @@ use crate::AgentError;
 const ASK_TIMEOUT: Duration = Duration::from_secs(10);
 /// Codex prints each model's whole system prompt with its list.
 const CODEX_LIST_BYTES: usize = 8 * 1024 * 1024;
+/// Claude Code's own tools that make no sense in one unattended run, or reach the user's other sessions.
+const CLAUDE_LEFT_OUT: &str = "CronCreate,CronDelete,CronList,RemoteTrigger,ScheduleWakeup,EnterWorktree,ExitWorktree,ReportFindings,ListAgents,SendMessage";
 const CLAUDE_LEVELS: &[&str] = &["low", "medium", "high", "xhigh", "max"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,6 +28,15 @@ pub enum AiApp {
     ClaudeCode,
     Codex,
     GeminiCli,
+}
+
+/// A conversation the app keeps itself, so a follow-up still knows its files and steps, not only the words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Chat {
+    /// A UUID.
+    pub id: String,
+    /// The app has it already.
+    pub resume: bool,
 }
 
 /// A model to choose. `id` is `source/model`.
@@ -155,24 +166,50 @@ impl AiApp {
         }
     }
 
-    /// One run; the prompt goes to stdin. The user's own plugins, hooks and MCP servers for the
-    /// app stay out of it.
-    pub(crate) fn run_command(self, path: &Path, model: &str, thinking: Option<&str>, system_prompt: &Path) -> Result<std::process::Command, AgentError> {
+    /// Where the app keeps a chat that was held in `workspace`. Only Claude Code takes an id of ours.
+    fn chat_file(self, chat: &str, workspace: &Path) -> Option<PathBuf> {
+        if self != Self::ClaudeCode {
+            return None;
+        }
+        let home = std::env::var_os("CLAUDE_CONFIG_DIR").map(PathBuf::from).or_else(|| Some(home_dir()?.join(".claude")))?;
+        let folder: String = workspace.to_string_lossy().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+        Some(home.join("projects").join(folder).join(format!("{chat}.jsonl")))
+    }
+
+    pub fn remembers(self, chat: &str, workspace: &Path) -> bool {
+        self.chat_file(chat, workspace).is_some_and(|file| file.is_file())
+    }
+
+    /// The user deleted the chat.
+    pub fn forget(self, chat: &str, workspace: &Path) {
+        if let Some(file) = self.chat_file(chat, workspace) {
+            let _ = std::fs::remove_file(file);
+        }
+    }
+
+    /// It can't add Swoop's instructions to its own, only replace its own: they go before the request instead.
+    pub(crate) fn told_in_prompt(self) -> bool {
+        self != Self::ClaudeCode
+    }
+
+    /// One run; the prompt goes to stdin. The app keeps its own instructions, tools and the user's
+    /// skills. The user's hooks and MCP servers stay out: nobody is there to approve what they do.
+    pub(crate) fn run_command(self, path: &Path, model: &str, thinking: Option<&str>, system_prompt: &Path, chat: Option<&Chat>) -> Result<std::process::Command, AgentError> {
         let plain = |text: &str| !text.is_empty() && !text.starts_with('-') && text.chars().all(|c| c.is_ascii_alphanumeric() || "-._:".contains(c));
         if !plain(model) || !thinking.is_none_or(plain) {
             return Err(AgentError::Pi("invalid model value".into()));
         }
         let prompt = system_prompt.to_string_lossy();
+        let settings = system_prompt.with_file_name("claude-settings.json");
         let mut args: Vec<String> = match self {
             Self::ClaudeCode => vec![
-                "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--no-session-persistence",
-                "--safe-mode", "--strict-mcp-config", "--disable-slash-commands",
-                "--tools", "Bash,PowerShell,Read,Edit,Write,Glob,Grep", "--permission-mode", "bypassPermissions",
-                "--system-prompt-file", &prompt, "--model", model,
+                "-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+                "--setting-sources", "user", "--strict-mcp-config", "--disallowedTools", CLAUDE_LEFT_OUT, "--permission-mode", "bypassPermissions",
+                "--append-system-prompt-file", &prompt, "--system-prompt-snapshot", "off", "--model", model,
             ],
             Self::Codex => vec![
                 "exec", "--json", "--ephemeral", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules",
-                "--disable", "plugins", "--disable", "apps", "--disable", "hooks", "-s", "danger-full-access", "-m", model,
+                "--disable", "plugins", "--disable", "apps", "--disable", "hooks", "-s", "danger-full-access", "-c", "web_search=live", "-m", model,
             ],
             Self::GeminiCli => vec!["--output-format", "stream-json", "--approval-mode", "yolo", "--model", model],
         }
@@ -181,15 +218,23 @@ impl AiApp {
         .collect();
         let mut env = Vec::new();
         match self {
-            Self::ClaudeCode => args.extend(thinking.into_iter().flat_map(|level| ["--effort".into(), level.into()])),
+            Self::ClaudeCode => {
+                // A file: quotes don't get through a .cmd launcher.
+                std::fs::write(&settings, r#"{"disableAllHooks":true}"#).map_err(AgentError::Io)?;
+                args.extend(["--settings".into(), settings.to_string_lossy().into_owned()]);
+                args.extend(match chat {
+                    Some(Chat { id, resume: true }) => vec!["--resume".into(), id.clone()],
+                    Some(Chat { id, .. }) => vec!["--session-id".into(), id.clone()],
+                    None => vec!["--no-session-persistence".into()],
+                });
+                args.extend(thinking.into_iter().flat_map(|level| ["--effort".into(), level.into()]));
+            }
             Self::Codex => {
-                // ''' quotes the path in TOML, whatever is in it.
-                args.extend(["-c".into(), format!("model_instructions_file='''{prompt}'''")]);
                 args.extend(thinking.into_iter().flat_map(|level| ["-c".into(), format!("model_reasoning_effort={level}")]));
                 args.push("-".into());
             }
             Self::GeminiCli => {
-                env = vec![("GEMINI_SYSTEM_MD".to_string(), prompt.to_string()), ("GEMINI_CLI_TRUST_WORKSPACE".to_string(), "true".to_string())];
+                env = vec![("GEMINI_CLI_TRUST_WORKSPACE".to_string(), "true".to_string())];
             }
         }
         let mut command = pi_command(path, &args)?;
@@ -312,7 +357,7 @@ fn codex(event: &Value) -> Vec<Value> {
                 .flatten()
                 .flat_map(|change| [start("edit", json!({ "path": change["path"] })), end("edit", &Value::Null, item["status"] == "failed")])
                 .collect(),
-            Some("web_search") if begun => vec![start("web_search", Value::Null)],
+            Some("web_search") if begun => vec![start("web_search", json!({ "query": item["query"].as_str().filter(|query| !query.is_empty()) }))],
             Some("web_search") if done => vec![end("web_search", &Value::Null, false)],
             _ => Vec::new(),
         },
@@ -335,6 +380,10 @@ fn tool(name: &str, input: &Value) -> (String, Value) {
         "edit" | "replace" => ("edit".into(), json!({ "path": path, "edits": [{ "oldText": input["old_string"], "newText": input["new_string"] }] })),
         "glob" => ("find".into(), json!({ "pattern": input["pattern"] })),
         "grep" | "grep_search" | "search_file_content" => ("grep".into(), json!({ "pattern": input["pattern"] })),
+        "websearch" | "google_web_search" => ("web_search".into(), json!({ "query": input["query"] })),
+        "webfetch" | "web_fetch" => ("web_fetch".into(), json!({ "url": input["url"].as_str().or(input["prompt"].as_str()) })),
+        "task" | "agent" => ("agent".into(), json!({ "name": input["description"] })),
+        "skill" => ("skill".into(), json!({ "name": input["skill"] })),
         "list_directory" => ("ls".into(), json!({ "path": path })),
         _ => (lower, Value::Null),
     }
@@ -448,11 +497,29 @@ mod tests {
         assert!(codex_models("oops").is_empty());
     }
 
+    /// Its own instructions, web and helpers stay, Swoop's are added, and a chat goes on where it was.
+    #[test]
+    fn claude_code_runs_as_itself() {
+        let dir = std::env::temp_dir().join(format!("swoop-claude-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let args = |chat: Option<Chat>| -> String {
+            let command = AiApp::ClaudeCode.run_command(Path::new("claude.exe"), "opus", Some("high"), &dir.join("p.txt"), chat.as_ref()).unwrap();
+            command.get_args().map(|arg| arg.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ")
+        };
+        let new = args(Some(Chat { id: "a-b".into(), resume: false }));
+        assert!(new.contains("--append-system-prompt-file") && new.contains("--session-id a-b") && new.contains("--effort high"), "{new}");
+        assert!(!new.contains("--tools") && !new.contains("--safe-mode") && !new.contains("--system-prompt-file"), "{new}");
+        assert!(args(Some(Chat { id: "a-b".into(), resume: true })).contains("--resume a-b"));
+        assert!(args(None).contains("--no-session-persistence"));
+        let _ = std::fs::remove_dir_all(dir);
+        assert!(!AiApp::Codex.remembers("a-b", Path::new("C:\\")));
+    }
+
     #[test]
     fn a_run_takes_only_plain_models_and_levels() {
-        let command = |model, level| AiApp::Codex.run_command(Path::new("codex.exe"), model, level, Path::new(r"C:\Users\O'Neil\p.txt"));
+        let command = |model, level| AiApp::Codex.run_command(Path::new("codex.exe"), model, level, Path::new("p.txt"), None);
         let args: Vec<String> = command("gpt-6-luna", Some("ultra")).unwrap().get_args().map(|arg| arg.to_string_lossy().into_owned()).collect();
-        assert!(args.contains(&r"model_instructions_file='''C:\Users\O'Neil\p.txt'''".to_string()), "{args:?}");
+        assert!(!args.iter().any(|arg| arg.starts_with("model_instructions_file")) && args.contains(&"web_search=live".to_string()), "{args:?}");
         assert!(args.contains(&"model_reasoning_effort=ultra".to_string()), "{args:?}");
         assert!(command("--config=x", None).is_err() && command("m", Some("low sandbox=1")).is_err());
     }

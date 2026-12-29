@@ -11,7 +11,7 @@ import { relativeTime } from "../islandData";
 import { ChatLog, doing, plainError, sent, threadOf, took, toResend, useSeconds } from "./AgentChat";
 import { AgentPane, AgentSetup } from "./AgentChoice";
 import { CARD, CardEmpty, CardError, CardHeader, GLASS_ICON, GROUP, ICON_BUTTON, ROW, ROW_DETAIL, ROW_TITLE, RowIcon } from "./CardChrome";
-import { Composer } from "./Composer";
+import { Composer, ONLY_FILES } from "./Composer";
 import { Pane } from "./controlsShared";
 
 const STATE: Record<AgentTaskState, string> = {
@@ -133,7 +133,7 @@ export function AgentsCard({
   };
   // A new agent has no parent; a chat message continues the open thread.
   const send = async ({ text, files }: Draft) => {
-    const message = text.trim();
+    const message = text.trim() || (files.length ? ONLY_FILES : "");
     if (!message || busy) return;
     setBusy(true);
     setError(null);

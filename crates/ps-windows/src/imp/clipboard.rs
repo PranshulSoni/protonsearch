@@ -35,8 +35,8 @@ use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, Global
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Shell::DROPFILES;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, PostQuitMessage, PostThreadMessageW,
-    RegisterClassW, TranslateMessage, HMENU, MSG, WINDOW_EX_STYLE, WINDOW_STYLE, WM_DESTROY, WM_QUIT,
+    CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW, PostQuitMessage,
+    PostThreadMessageW, RegisterClassW, TranslateMessage, HMENU, HWND_MESSAGE, MSG, WINDOW_EX_STYLE, WINDOW_STYLE, WM_DESTROY, WM_QUIT,
     WNDCLASSW,
 };
 
@@ -71,18 +71,38 @@ static CAPTURE_SIGNAL: Mutex<Option<SyncSender<()>>> = Mutex::new(None);
 // Clipboard session and low-level readers
 // ---------------------------------------------------------------------------
 
-struct ClipboardSession;
+/// Holds the clipboard with a hidden window of its own. Opened without a window,
+/// any other program that does the same takes it over halfway through.
+struct ClipboardSession(HWND);
 
 impl ClipboardSession {
     fn open() -> anyhow::Result<Self> {
+        let window = unsafe {
+            CreateWindowExW(
+                WINDOW_EX_STYLE(0),
+                w!("STATIC"),
+                None,
+                WINDOW_STYLE(0),
+                0,
+                0,
+                0,
+                0,
+                HWND_MESSAGE,
+                HMENU::default(),
+                windows::Win32::Foundation::HINSTANCE::default(),
+                None,
+            )
+        }
+        .context("CreateWindowExW(clipboard session)")?;
         // Another process can hold the clipboard open briefly (copy/paste
         // handoff). Retry for ~250 ms total, never spin forever.
         for _ in 0..25 {
-            if unsafe { OpenClipboard(HWND::default()) }.is_ok() {
-                return Ok(Self);
+            if unsafe { OpenClipboard(window) }.is_ok() {
+                return Ok(Self(window));
             }
             thread::sleep(std::time::Duration::from_millis(10));
         }
+        unsafe { DestroyWindow(window).ok() };
         bail!("could not open the clipboard (held by another process)")
     }
 
@@ -176,7 +196,10 @@ impl ClipboardSession {
 
 impl Drop for ClipboardSession {
     fn drop(&mut self) {
-        unsafe { CloseClipboard().ok() };
+        unsafe {
+            CloseClipboard().ok();
+            DestroyWindow(self.0).ok();
+        }
     }
 }
 

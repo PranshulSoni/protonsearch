@@ -1,6 +1,6 @@
-//! Opens the island when the mouse rests against the screen edge where it lives.
-//! The island is hidden then, so nothing of ours is under the cursor to receive an event:
-//! a thread looks at the cursor's position a few times a second instead.
+//! Opens the island when the mouse rests on its bar or orb, or against the top edge where it
+//! lives, and closes it when the mouse leaves. A thread looks at the cursor's position a few times
+//! a second: messages about the mouse get lost when windows come and go under it.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -79,18 +79,33 @@ struct Watch {
     spent: bool,
     /// The mouse has been on the open island: opened with the keyboard, it waits for the mouse.
     visited: bool,
+    /// The mouse left the open island and it is closing: coming back is a new visit.
+    left: bool,
+}
+
+/// What the mouse does at one moment.
+#[derive(Clone, Copy)]
+struct Mouse {
+    at: (f64, f64),
+    /// On the resting bar or orb.
+    on_orb: bool,
+    /// A button is down, or the orb is being carried.
+    pressed: bool,
 }
 
 impl Watch {
-    fn look(&mut self, surface: &Surface, (x, y): (f64, f64), pressed: bool, visible: bool, peeking: bool, leaving: Leaving) -> Step {
+    fn look(&mut self, surface: &Surface, Mouse { at: (x, y), on_orb, pressed }: Mouse, visible: bool, peeking: bool, leaving: Leaving) -> Step {
         let inside = surface.is_inside(x, y);
         self.visited = visible && (self.visited || inside);
         let counting = if visible {
             (peeking || (leaving.closes && self.visited)) && !pressed && !inside && !leaving.busy
         } else {
-            surface.is_edge(x, y)
+            on_orb || surface.is_edge(x, y)
         };
-        if visible || (counting && pressed) {
+        self.left &= visible;
+        if visible {
+            self.spent = inside && !self.left;
+        } else if counting && pressed {
             self.spent = true;
         } else if !counting {
             self.spent = false;
@@ -104,7 +119,8 @@ impl Watch {
             return Step::Nothing;
         }
         self.ticks = 0;
-        self.spent = true;
+        self.spent = !visible;
+        self.left = visible;
         if visible { Step::Close } else { Step::Open }
     }
 }
@@ -145,7 +161,8 @@ pub fn watch(app: tauri::AppHandle) {
                     busy: typed.elapsed() < TYPING || crate::PICKING.load(Ordering::SeqCst) || crate::shot::TAKING.load(Ordering::SeqCst) > 0 || on_popup(&island),
                 };
             }
-            match watch.look(&surface, at, pressed, visible, PEEKING.load(Ordering::SeqCst), leaving) {
+            let mouse = Mouse { at, on_orb: crate::orb::is_on(at.0, at.1) || crate::orb::carried(), pressed: pressed || crate::orb::carried() };
+            match watch.look(&surface, mouse, visible, PEEKING.load(Ordering::SeqCst), leaving) {
                 Step::Nothing => {}
                 Step::Open => {
                     let wanted = app.state::<crate::AppState>().engine.settings().launcher.island.open_on_hover;
@@ -208,7 +225,7 @@ mod tests {
         let mut watch = Watch::default();
         let leaving = Leaving { closes: true, ticks: 5, busy: false };
         let mut run = |at, pressed, visible, peeking, times: u32| -> Vec<Step> {
-            (0..times).map(|_| watch.look(&surface, at, pressed, visible, peeking, leaving)).filter(|s| *s != Step::Nothing).collect()
+            (0..times).map(|_| watch.look(&surface, Mouse { at, on_orb: false, pressed }, visible, peeking, leaving)).filter(|s| *s != Step::Nothing).collect()
         };
         assert!(run(edge, false, false, false, 2).is_empty(), "passing by does nothing");
         assert_eq!(run(edge, false, false, false, 1), [Step::Open]);
@@ -218,6 +235,7 @@ mod tests {
         assert!(run(away, false, true, false, 30).is_empty(), "opened with the keyboard: waits for the mouse");
         run(edge, false, true, false, 3);
         assert_eq!(run(away, false, true, false, 5), [Step::Close], "clicked or not, leaving closes it");
+        run(away, false, false, false, 1);
         assert!(run(edge, false, true, false, 1).is_empty());
         assert!(run(edge, false, false, false, 9).is_empty(), "closed with the mouse still there");
         run(away, false, false, false, 1);
@@ -227,13 +245,33 @@ mod tests {
         assert_eq!(run(edge, false, false, false, 3), [Step::Open]);
     }
 
+    /// Coming back while it is still closing used to do nothing until the mouse left once more.
+    #[test]
+    fn coming_back_opens_it_again_and_so_does_a_bar_on_any_edge() {
+        let surface = Surface { x: 700.0, y: 400.0, width: 500.0, height: 300.0, attached: false, scale: 1.0 };
+        let leaving = Leaving { closes: true, ticks: 2, busy: false };
+        let (on, off) = (Mouse { at: (1190.0, 500.0), on_orb: true, pressed: false }, Mouse { at: (0.0, 0.0), on_orb: false, pressed: false });
+        let mut watch = Watch::default();
+        let mut run = |mouse, visible, times: u32| (0..times).map(|_| watch.look(&surface, mouse, visible, true, leaving)).filter(|s| *s != Step::Nothing).collect::<Vec<_>>();
+        assert_eq!(run(on, false, 3), [Step::Open]);
+        run(on, true, 2);
+        assert_eq!(run(off, true, 2), [Step::Close]);
+        assert!(run(on, true, 2).is_empty(), "back while it is closing");
+        assert_eq!(run(on, false, 3), [Step::Open]);
+        run(on, true, 2);
+        assert!(run(on, false, 9).is_empty(), "closed with Escape under the mouse: stays closed");
+        run(off, false, 1);
+        run(Mouse { pressed: true, ..on }, false, 4);
+        assert!(run(on, false, 9).is_empty(), "dropped there: stays closed");
+    }
+
     #[test]
     fn it_stays_while_it_is_needed_or_told_to() {
         let surface = Surface { x: 700.0, y: 0.0, width: 500.0, height: 300.0, attached: false, scale: 1.0 };
         let closes = |leaving: Leaving, pressed: bool| {
             let mut watch = Watch::default();
-            watch.look(&surface, (800.0, 100.0), false, true, false, leaving);
-            (0..20).any(|_| watch.look(&surface, (0.0, 0.0), pressed, true, false, leaving) == Step::Close)
+            watch.look(&surface, Mouse { at: (800.0, 100.0), on_orb: false, pressed: false }, true, false, leaving);
+            (0..20).any(|_| watch.look(&surface, Mouse { at: (0.0, 0.0), on_orb: false, pressed }, true, false, leaving) == Step::Close)
         };
         let leaving = Leaving { closes: true, ticks: 3, busy: false };
         assert!(closes(leaving, false));

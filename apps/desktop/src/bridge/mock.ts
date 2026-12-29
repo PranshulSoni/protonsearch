@@ -538,6 +538,12 @@ export const mockBridge = {
     return settings;
   },
   async indexCommand(_command: IndexCommand): Promise<void> {},
+  async pasteFiles(): Promise<string[]> {
+    return ["C:\\Users\\Alex\\Pictures\\sketch.png"];
+  },
+  async picture(path: string): Promise<string | null> {
+    return path.endsWith(".png") ? "/brand/transparent-p-128.png" : null;
+  },
   async pickFiles(): Promise<string[]> {
     return [USER + "\\Documents\\Trip plan.docx"];
   },

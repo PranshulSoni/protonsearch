@@ -31,9 +31,9 @@ pub struct Spot {
 fn size(side: Side) -> (f64, f64) {
     match side {
         (0, 0) => (SIZE, SIZE),
-        (0, _) => (60.0, 44.0),
-        (_, 0) => (44.0, 60.0),
-        _ => (50.0, 50.0),
+        (0, _) => (104.0, 9.0),
+        (_, 0) => (9.0, 104.0),
+        _ => (24.0, 24.0),
     }
 }
 
@@ -65,9 +65,6 @@ pub fn spot<'a>(placement: &IslandPlacement, monitors: &'a [MonitorInfo]) -> Opt
     Some((monitor, settle(&area, area.x + place.x * area.w, area.y + place.y * area.h, placement.orb_free)))
 }
 
-/// The same as BAR in src/island/silhouette.ts.
-const BAR_HEIGHT: f64 = 9.0;
-
 /// Where the small bar goes that marks the closed island at the top of the screen.
 fn bar(island: &IslandSettings, monitors: &[MonitorInfo]) -> Option<Spot> {
     let place = &island.placement;
@@ -85,7 +82,7 @@ fn bar(island: &IslandSettings, monitors: &[MonitorInfo]) -> Option<Spot> {
     // Room for the bar and its shoulders beside the screen's edge.
     let side = 80.0 * area.unit;
     let x = (area.x + area.w * share + f64::from(place.offset_x) * monitor.scale_factor).clamp(area.x + side, (area.x + area.w - side).max(area.x + side));
-    Some(Spot { x, y: area.y + BAR_HEIGHT / 2.0 * area.unit - 1.0, unit: area.unit, side: (0, -1) })
+    Some(Spot { x, y: area.y + size((0, -1)).1 / 2.0 * area.unit - 1.0, unit: area.unit, side: (0, -1) })
 }
 
 /// Never off the screen, whatever is saved.
@@ -256,12 +253,11 @@ pub fn set_face(name: &str, width: usize, height: usize, unit: f64, rgba: &str) 
     Ok(())
 }
 
-/// Resting, being carried, over the notch's place, attached (the page's names for the edges), and the bar.
-const NAMES: [&str; 12] = ["rest", "held", "back", "left", "right", "top", "bottom", "top_left", "top_right", "bottom_left", "bottom_right", "bar"];
+/// Resting, being carried, over the notch's place, and attached (the page's names for the edges).
+const NAMES: [&str; 11] = ["rest", "held", "back", "left", "right", "top", "bottom", "top_left", "top_right", "bottom_left", "bottom_right"];
 const REST: usize = 0;
 const HELD: usize = 1;
 const BACK: usize = 2;
-const BAR: usize = 11;
 
 /// The picture of an orb resting there.
 fn picture(side: Side) -> usize {
@@ -277,8 +273,36 @@ fn picture(side: Side) -> usize {
 
 static FACES: std::sync::Mutex<[Option<Face>; NAMES.len()]> = std::sync::Mutex::new([const { None }; NAMES.len()]);
 
+/// Where the mouse has to rest to open it: left, top, right, bottom. None while it isn't there.
+static ZONE: std::sync::Mutex<Option<[f64; 4]>> = std::sync::Mutex::new(None);
+
+fn set_zone(zone: Option<[f64; 4]>) {
+    if let Ok(mut slot) = ZONE.lock() {
+        *slot = zone;
+    }
+}
+
+/// The orb, or the bar with its shoulders and some room: a bar is too thin to aim at.
+fn zone(spot: &Spot) -> [f64; 4] {
+    let (w, h) = size(spot.side);
+    let (along, off) = if spot.side == (0, 0) { (0.0, 0.0) } else { (20.0, 5.0) };
+    let (x, y) = match spot.side {
+        (0, 0) => (0.0, 0.0),
+        (0, _) => (along, off),
+        (_, 0) => (off, along),
+        _ => (off, off),
+    };
+    let (rx, ry) = ((w / 2.0 + x) * spot.unit, (h / 2.0 + y) * spot.unit);
+    [spot.x - rx, spot.y - ry, spot.x + rx, spot.y + ry]
+}
+
+/// The mouse is on the resting orb or bar.
+pub fn is_on(x: f64, y: f64) -> bool {
+    ZONE.lock().ok().and_then(|zone| *zone).is_some_and(|[left, top, right, bottom]| x >= left && x <= right && y >= top && y <= bottom)
+}
+
 #[cfg(windows)]
-pub use native::{covered, grab, start, sync};
+pub use native::{carried, covered, grab, start, sync};
 
 #[cfg(windows)]
 mod native {
@@ -292,10 +316,10 @@ mod native {
     use windows::Win32::Graphics::Dwm::DwmFlush;
     use windows::Win32::Graphics::Gdi::{
         CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, ReleaseDC, SelectObject, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER,
-        BLENDFUNCTION, DIB_RGB_COLORS, PtInRect,
+        BLENDFUNCTION, DIB_RGB_COLORS,
     };
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
-    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, TrackMouseEvent, TME_LEAVE, TRACKMOUSEEVENT, VK_LBUTTON, VK_RBUTTON};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
     use windows::Win32::UI::WindowsAndMessaging::*;
 
     static APP: OnceLock<AppHandle> = OnceLock::new();
@@ -303,16 +327,9 @@ mod native {
     static CARRIED: AtomicBool = AtomicBool::new(false);
     /// The island is open in the orb's place.
     static COVERED: AtomicBool = AtomicBool::new(false);
-    /// It came to rest under the mouse: resting there opens it only after the mouse has left once.
-    static LANDED: AtomicBool = AtomicBool::new(false);
 
     pub const SYNC: u32 = WM_APP + 1;
     const GRAB: u32 = WM_APP + 2;
-    /// How long the mouse rests on the orb before it opens. Long enough to grab it first.
-    const HOVER_MS: u32 = 260;
-    /// The mouse is on it, and the timer that opens it is running or done.
-    static UNDER: AtomicBool = AtomicBool::new(false);
-    const HOVER_TIMER: usize = 2;
 
     pub fn tell(message: u32) {
         let raw = WINDOW.load(Ordering::SeqCst);
@@ -341,6 +358,11 @@ mod native {
     pub fn grab() {
         CARRIED.store(true, Ordering::SeqCst);
         tell(GRAB);
+    }
+
+    /// The mouse is dragging it, or it is on its way to its place.
+    pub fn carried() -> bool {
+        CARRIED.load(Ordering::SeqCst)
     }
 
     pub fn start(app: &AppHandle) {
@@ -385,38 +407,28 @@ mod native {
         }
         let monitors = crate::monitors::enumerate();
         let spot = island().and_then(|island| match spot(&island.placement, &monitors) {
-            Some((_, spot)) => Some((picture(spot.side), spot)),
-            None => bar(&island, &monitors).map(|spot| (BAR, spot)),
+            Some((_, spot)) => Some(spot),
+            None => bar(&island, &monitors),
         });
         match spot {
-            Some((face, spot)) if !COVERED.load(Ordering::SeqCst) && !crate::hover::busy() => {
-                draw(window, &pixels(face, spot.unit), spot, 255);
-                if !ShowWindow(window, SW_SHOWNOACTIVATE).as_bool() {
-                    landed(window);
-                }
+            Some(spot) if !COVERED.load(Ordering::SeqCst) && !crate::hover::busy() => {
+                draw(window, &pixels(picture(spot.side), spot.unit), spot, 255);
+                let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
+                set_zone(Some(zone(&spot)));
             }
             _ => {
                 let _ = ShowWindow(window, SW_HIDE);
-                // A hidden window isn't told that the mouse left.
-                UNDER.store(false, Ordering::SeqCst);
-                let _ = KillTimer(window, HOVER_TIMER);
+                set_zone(None);
             }
         }
     }
 
-    unsafe fn landed(window: HWND) {
-        let (mut rect, mut at) = (Default::default(), POINT::default());
-        let _ = GetWindowRect(window, &mut rect);
-        let _ = GetCursorPos(&mut at);
-        LANDED.store(PtInRect(&rect, at).as_bool(), Ordering::SeqCst);
-    }
-
     fn pixels(face: usize, unit: f64) -> Pixels {
         let faces = FACES.lock().unwrap_or_else(|broken| broken.into_inner());
-        match faces[face].as_ref().or(faces[REST].as_ref()) {
+        match faces[face].as_ref() {
             Some(face) => scaled(face, unit),
             // The bar waits for its picture: a ball there would look like another app.
-            None if face == BAR => (1, 1, vec![0; 4]),
+            None if face > BACK => (1, 1, vec![0; 4]),
             None => scaled(&plain(), unit),
         }
     }
@@ -512,6 +524,11 @@ mod native {
         let free = saved.orb_free;
         let start = cursor();
         let (dx, dy) = from.unwrap_or_default();
+        // Taken at the end of a bar, the ball it turns into still comes under the mouse.
+        let ball_at = |(x, y): (f64, f64), unit: f64, share: f64| {
+            let held = |d: f64| d.clamp(-SIZE * 0.35 * unit, SIZE * 0.35 * unit) * (1.0 - share) + d * share;
+            Spot { x: x - held(dx), y: y - held(dy), unit, side: (0, 0) }
+        };
         let began = Instant::now();
         let mut moved = from.is_none();
         let mut flight = Flight { window, drawn: None, size: (1, 1) };
@@ -533,7 +550,7 @@ mod native {
                 CARRIED.store(true, Ordering::SeqCst);
             }
             if moved {
-                let ball = Spot { x: x - dx, y: y - dy, unit: area.unit, side: (0, 0) };
+                let ball = ball_at((x, y), area.unit, smooth(share));
                 let edge = attach(&area, ball.x, ball.y);
                 let near = !free && (ball.x - area.x).min(area.x + area.w - ball.x).min(ball.y - area.y).min(area.y + area.h - ball.y) < PULL * area.unit;
                 let back = near && is_notch(monitor, &edge);
@@ -555,7 +572,7 @@ mod native {
         let (x, y) = cursor();
         let Some(monitor) = monitor_at(&monitors, x, y) else { return };
         let area = area(monitor);
-        let held = Spot { x: x - dx, y: y - dy, unit: area.unit, side: (0, 0) };
+        let held = ball_at((x, y), area.unit, smooth(share));
         let rest = settle(&area, held.x, held.y, free);
         // From wherever it is now, a ball or already a tab, into its place.
         let begin = smooth(share);
@@ -586,7 +603,6 @@ mod native {
                 crate::open_island_window(app, false);
             });
         }
-        landed(window);
         let place = place_at(monitor, rest.x, rest.y);
         crate::dispatch_window_action(app, move |app| {
             crate::change_placement(app, |placement| placement.orb = Some(place));
@@ -631,13 +647,15 @@ mod native {
     unsafe extern "system" fn on_message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         match message {
             SYNC | WM_DISPLAYCHANGE | WM_SETTINGCHANGE => show(window),
-            WM_TIMER if wparam.0 == HOVER_TIMER => hovered(window),
             // Only when a full-screen app came or went.
             WM_TIMER => {
                 static BUSY: AtomicBool = AtomicBool::new(false);
                 let busy = crate::hover::busy();
                 if BUSY.swap(busy, Ordering::SeqCst) != busy {
                     show(window);
+                } else if ZONE.lock().is_ok_and(|zone| zone.is_some()) {
+                    // Another window that is always on top may have been put over it.
+                    let _ = SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
                 }
             }
             GRAB => carry(window, None),
@@ -648,33 +666,9 @@ mod native {
                 carry(window, Some((x - f64::from(rect.left + rect.right) / 2.0, y - f64::from(rect.top + rect.bottom) / 2.0)));
             }
             WM_RBUTTONUP => menu(window),
-            WM_MOUSEMOVE => {
-                // From when the mouse arrives, moving or not: Windows' own hover wants it perfectly still.
-                if !UNDER.swap(true, Ordering::SeqCst) {
-                    let mut track = TRACKMOUSEEVENT { cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: window, dwHoverTime: 0 };
-                    let _ = TrackMouseEvent(&mut track);
-                    SetTimer(window, HOVER_TIMER, HOVER_MS, None);
-                }
-            }
-            // WM_MOUSELEAVE
-            0x02A3 => {
-                UNDER.store(false, Ordering::SeqCst);
-                LANDED.store(false, Ordering::SeqCst);
-                let _ = KillTimer(window, HOVER_TIMER);
-            }
             _ => return DefWindowProcW(window, message, wparam, lparam),
         }
         LRESULT(0)
-    }
-
-    unsafe fn hovered(window: HWND) {
-        let _ = KillTimer(window, HOVER_TIMER);
-        if LANDED.load(Ordering::SeqCst) || pressed() || !island().is_some_and(|island| island.open_on_hover) {
-            return;
-        }
-        if let Some(app) = APP.get() {
-            crate::dispatch_window_action(app, |app| crate::open_island_window(app, true));
-        }
     }
 }
 
@@ -687,9 +681,9 @@ mod tests {
     #[test]
     fn attached_goes_to_the_nearest_edge_or_corner_and_free_stays() {
         let at = |x, y| attach(&AREA, x, y);
-        assert_eq!(at(20.0, 890.0), Spot { x: 24.0, y: 888.0, unit: 1.0, side: (-1, 1) }, "bottom left corner");
-        assert_eq!(at(1300.0, 400.0), Spot { x: 1515.0, y: 400.0, unit: 1.0, side: (1, 0) }, "right edge, from far away");
-        assert_eq!(at(700.0, 300.0), Spot { x: 700.0, y: 21.0, unit: 1.0, side: (0, -1) });
+        assert_eq!(at(20.0, 890.0), Spot { x: 11.0, y: 901.0, unit: 1.0, side: (-1, 1) }, "bottom left corner");
+        assert_eq!(at(1300.0, 400.0), Spot { x: 1532.5, y: 400.0, unit: 1.0, side: (1, 0) }, "right edge, from far away");
+        assert_eq!(at(700.0, 300.0), Spot { x: 700.0, y: 3.5, unit: 1.0, side: (0, -1) });
         assert_eq!(at(-900.0, 9000.0).side, (-1, 1), "never off the screen");
         for (x, y) in [(3.0, 95.0), (60.0, 300.0), (1530.0, 890.0), (800.0, 900.0), (89.0, 12.0)] {
             let once = at(x, y);
@@ -706,7 +700,7 @@ mod tests {
         let monitors = [monitor("a", 0, true), monitor("b", 1536, false)];
         let mut island = IslandSettings::default();
         let unit = area(&monitors[0]).unit;
-        assert_eq!(bar(&island, &monitors), Some(Spot { x: 768.0, y: BAR_HEIGHT / 2.0 * unit - 1.0, unit, side: (0, -1) }));
+        assert_eq!(bar(&island, &monitors), Some(Spot { x: 768.0, y: size((0, -1)).1 / 2.0 * unit - 1.0, unit, side: (0, -1) }));
         island.placement.monitor = Some("b".into());
         assert_eq!(bar(&island, &monitors).unwrap().x, 1536.0 + 768.0);
         island.placement.anchor = IslandAnchor::TopRight;
@@ -748,6 +742,17 @@ mod tests {
         assert_eq!(mixed(&big, &small, 0.0), big);
         let (w, h, half) = mixed(&big, &small, 0.5);
         assert_eq!((w, h, half[0], half[4]), (4, 2, 100, 150));
+    }
+
+    #[test]
+    fn a_bar_opens_from_a_little_beside_it_too() {
+        let right = Spot { x: 995.5, y: 500.0, unit: 1.0, side: (1, 0) };
+        let [left, top, _, bottom] = zone(&right);
+        assert!(left < 990.0 && top < 430.0 && bottom > 570.0, "wider than the 9 x 104 bar");
+        set_zone(Some(zone(&right)));
+        assert!(is_on(999.0, 500.0) && !is_on(970.0, 500.0));
+        set_zone(None);
+        assert!(!is_on(999.0, 500.0));
     }
 
     #[test]

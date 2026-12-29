@@ -100,6 +100,8 @@ SWOOP ITSELF
   swoop quit
 
 FOR PROGRAMS AND AI AGENTS
+  swoop web <words>                  search the web
+  swoop web <address>                a web page as plain text
   Add --json to any command for all the data. Exit code 0: it worked. 1: it didn't, and the text says what to do.
   A lone - is replaced by what is piped in.
   Commands that give access or delete ask for --yes. Only add it when the user agreed.
@@ -708,6 +710,8 @@ async function run(input: Words, folder: string): Promise<unknown> {
       else await pai({ do: "app", page: pages.includes(alias) ? alias : `plugin:${(await plugin(text)).manifest.id}` });
       return "Swoop's window is open.";
     }
+    case "web":
+      return invoke<string>("cli_tool", { tool: "web", args: { what: words.slice(1).join(" ") } });
     case "look": {
       const file = words.slice(1).find((word) => /\.png$/i.test(word));
       const card = words.slice(1).filter((word) => word !== file).join(" ");

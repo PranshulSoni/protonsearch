@@ -183,6 +183,9 @@ impl PiEventMapper {
                         format!("{p} · +{add} -{del}")
                     }),
                     "read" | "ls" | "find" | "grep" => text("path").or(text("pattern")).map(str::to_string),
+                    "web_search" => text("query").map(str::to_string),
+                    "web_fetch" => text("url").map(str::to_string),
+                    "agent" | "skill" => text("name").map(str::to_string),
                     _ => None,
                 };
                 vec![AgentEvent::Progress {
