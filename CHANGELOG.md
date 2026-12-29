@@ -8,6 +8,8 @@
 - New Swoop card: a bigger message box that grows as you type, files, ideas to start from, all your chats, and the AI of your choice. Answers appear while they are written, and you can copy them or try again.
 - Swoop's AI has its own connections: use Claude Code, Codex or Gemini CLI with the plan you already have, one click each, or your own API key. Models are sorted by where they come from, with a search, and you choose how much each one thinks.
 - Agents and Swoop are apart now. Agents work on tasks and can't change Swoop; Swoop's own AI does that, on a model of its own, also with agents turned off.
+- Agents run on Claude Code, Codex, Gemini CLI or your own API keys. Pick the agent, its model and how much it thinks from the message box or the Agents page; Swoop remembers it.
+- The Agents card is redesigned to match the rest: each task shows who does it and how it went, you can add files, stop or try again, and what you were typing stays when the island closes.
 - A key you add now works at once: agents turn on and use it. Errors from an AI company are said in plain words, with the button that fixes them.
 - Liquid glass for plugin cards: `class="glass"` on buttons, tiles, lists, tabs, switches and sliders.
 - Donna and her voice are gone. The Swoop card is a typed agent that can use the whole app, make new cards and edit existing ones.

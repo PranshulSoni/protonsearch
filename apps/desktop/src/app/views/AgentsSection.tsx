@@ -1,17 +1,15 @@
-// The Agents plugin's settings: on/off, install state, the default model the
-// island Agents card runs, and the AI providers. Keys go to Pi's own config and
-// are never shown again.
+// The Agents plugin's settings: who does the work, on which model, and the AI keys.
+// Keys go to Pi's own config and are never shown again.
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useApp } from "../../App";
 import { api } from "../../bridge/api";
-import type { AgentModel, AgentSettings, PiProvider } from "../../bridge/types";
+import type { PiProvider } from "../../bridge/types";
 import { Select } from "@/components/ui/select";
-import { Dot, Panel, Switch } from "../ui";
-import { PiSetup } from "./PiSetup";
+import { Dot, Icon, Panel, Switch } from "../ui";
 import { PrefRow } from "./PrefRow";
 import { DEFAULT_AGENT_MODEL } from "../agentRun";
-import { installAgent } from "../swoopAi";
+import { installAgent, levelFor, levelName, modelName, sourceLogo, useAgentChoice } from "../swoopAi";
 
 /** The add choice for an OpenAI-compatible endpoint. */
 const ENDPOINT = "endpoint";
@@ -109,7 +107,7 @@ export function Providers({ onChanged }: { onChanged: () => void }) {
   const addable = providers.filter((provider) => !provider.custom && !provider.saved && !provider.fromEnv);
   const choiceName = choice === ENDPOINT ? "Custom endpoint" : providers.find((provider) => provider.id === choice)?.name ?? choice;
   return (
-    <Panel id="workflows-providers" title="AI providers">
+    <Panel id="workflows-providers" title="API keys">
       <div className="prefs-rows">
         {listed.map((provider) => (
           <PrefRow
@@ -119,7 +117,7 @@ export function Providers({ onChanged }: { onChanged: () => void }) {
           >
             <span className="provider-status">
               <Dot tone="ok" />
-              {provider.fromEnv && !provider.saved ? "Connected (environment)" : "Connected"}
+              {provider.fromEnv && !provider.saved ? "From this PC's environment" : "Connected"}
             </span>
             {provider.saved ? (
               <button
@@ -154,9 +152,9 @@ export function Providers({ onChanged }: { onChanged: () => void }) {
             }
           />
         ) : (
-          <PrefRow title="Add a provider">
+          <PrefRow title="Add a key">
             <Select
-              label="Add a provider"
+              label="Add a key"
               value=""
               placeholder="Choose…"
               options={[
@@ -179,67 +177,99 @@ export function Providers({ onChanged }: { onChanged: () => void }) {
   );
 }
 
-/** Agents and AI providers. Setup leaves the providers to Swoop's AI. */
+/** Who does the agents' work, and the keys. Setup leaves the keys to Swoop's AI. */
 export default function AgentsSection({ providers = true }: { providers?: boolean } = {}) {
   const { settings, updateSettings } = useApp();
-  const [models, setModels] = useState<AgentModel[]>([]);
+  const { agent } = settings;
   const [notice, setNotice] = useState<string | null>(null);
-
-  const loadModels = useCallback(() => {
-    api.agentModels().then(setModels, () => setModels([]));
-  }, []);
-  useEffect(loadModels, [loadModels]);
-
-  const save = async (agent: AgentSettings) => {
-    setNotice(null);
-    try {
-      await updateSettings({ agent });
-    } catch (reason) {
-      setNotice(String(reason));
-    }
-  };
-
-  const model = settings.agent.model ?? DEFAULT_AGENT_MODEL;
-  const options = models.map((item) => `${item.provider}/${item.id}`);
-  if (!options.includes(model)) options.unshift(model);
+  const { options, current, model, thinking, levels, pick, describe, act, reload, error } = useAgentChoice({
+    model: agent.provider && agent.model ? `${agent.provider}/${agent.model}` : agent.model ?? DEFAULT_AGENT_MODEL,
+    thinking: agent.thinking ?? null,
+    save: updateSettings,
+    onAddKey: providers ? () => document.getElementById("workflows-providers")?.scrollIntoView({ behavior: "smooth" }) : undefined,
+  });
+  const models = current?.sources.flatMap((source) => source.models.map((one) => ({ ...one, source: source.name }))) ?? [];
+  const chosen = models.find((one) => one.id === model);
 
   return (
     <>
-      <Panel id="workflows-agents" title="Agents" hint="Agents run user-prompted tasks on their own, in the island's Agents card.">
-        <PiSetup onChanged={loadModels} />
-        <div className="prefs-rows">
-          <PrefRow title="Agent runs" description="Allow agents to start.">
-            <Switch
-              checked={settings.agent.enabled}
-              label="Agent runs"
-              onChange={(enabled) => void save({ ...settings.agent, enabled })}
-            />
-          </PrefRow>
-          <PrefRow title="Default model" description="Used when you start an agent.">
-            <Select
-              label="Default model"
-              value={model}
-              options={options.map((option) => ({ value: option, label: option }))}
-              onChange={(value) => void save({ ...settings.agent, model: value || null })}
-              className="prefs-select"
-            />
-          </PrefRow>
-        </div>
+      <Panel id="workflows-agents" title="Who does the work" hint="Give an agent a task in the Agents card, and it works while you do something else.">
+        <ul className="connect-apps swoop-ai-apps" aria-label="Agents">
+          {options ? null : <li className="connect-app">Looking for your AI apps…</li>}
+          {options?.map((option) => {
+            const { detail, button } = describe(option);
+            const logo = sourceLogo(option.id);
+            const inUse = option === current && button === "Use";
+            return (
+              <li key={option.id} className="connect-app">
+                <span className={logo ? "connect-logo connect-logo--tile" : "connect-logo connect-logo--key"}>{logo ? <img src={logo} alt="" /> : <Icon name="key" size={18} />}</span>
+                <span className="connect-copy" aria-live="polite">
+                  {option.name}
+                  <small>{detail}</small>
+                </span>
+                {inUse ? (
+                  <span className="connect-on">
+                    <Icon name="check" size={14} /> In use
+                  </span>
+                ) : button ? (
+                  <button type="button" className="btn" aria-label={`${button} ${option.name}`} onClick={() => act(option)}>
+                    {button}
+                  </button>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+        {models.length ? (
+          <div className="prefs-rows">
+            <PrefRow title="Model">
+              <Select
+                label="Model"
+                value={chosen?.id ?? ""}
+                placeholder="Choose…"
+                options={models.map((one) => ({ value: one.id, label: modelName(one.id), group: one.source }))}
+                onChange={(id) => pick(models.find((one) => one.id === id)!)}
+                className="prefs-select"
+              />
+            </PrefRow>
+            {chosen && levels.length ? (
+              <PrefRow title="Reasoning" description="More is smarter, less is faster.">
+                <Select
+                  label="Reasoning"
+                  value={levelFor(levels, thinking)!}
+                  options={levels.map((level) => ({ value: level, label: levelName(level) }))}
+                  onChange={(level) => pick(chosen, level)}
+                  className="prefs-select"
+                />
+              </PrefRow>
+            ) : null}
+          </div>
+        ) : null}
         <details className="agent-safety">
-          <summary>What agents can access</summary>
+          <summary>What agents can do on your PC</summary>
           <p>
-            Pi runs with your Windows permissions. Read tools can open any file you can read; the workspace is
-            not a sandbox. It can edit files and run PowerShell and Bash commands. There is no per-tool approval.
-            Your prompt and the files it reads are sent to the configured provider.
+            Agents run with your Windows permissions. Read tools can open any file you can read; their folder is
+            not a sandbox. They can edit files and run PowerShell and Bash commands. There is no per-tool approval.
+            Your task and the files they read are sent to the configured AI.
           </p>
+          <PrefRow title="Let agents run" description="Off stops every new task.">
+            <Switch
+              checked={agent.enabled}
+              label="Let agents run"
+              onChange={(enabled) => {
+                setNotice(null);
+                updateSettings({ agent: { ...agent, enabled } }).catch((reason) => setNotice(String(reason)));
+              }}
+            />
+          </PrefRow>
         </details>
-        {notice ? (
+        {notice ?? error ? (
           <p role="alert" className="agent-notice">
-            {notice}
+            {notice ?? error}
           </p>
         ) : null}
       </Panel>
-      {providers ? <Providers onChanged={loadModels} /> : null}
+      {providers ? <Providers onChanged={reload} /> : null}
     </>
   );
 }

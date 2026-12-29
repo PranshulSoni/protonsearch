@@ -118,8 +118,7 @@
   overflow-wrap: anywhere;
 }
 
-.prefs-rows + .agent-safety,
-.pi-plan {
+.prefs-rows + .agent-safety {
   margin-top: var(--space-4);
 }
 
@@ -572,6 +571,10 @@
   color: var(--ps-ink-2);
 }
 
+.plugin-page > div + .panel {
+  margin-top: var(--space-5);
+}
+
 .plugin-page .prefs-group {
   margin-top: var(--space-8);
 }
@@ -753,6 +756,7 @@
 }
 
 .swoop-ai-apps + .prefs-rows {
+  border-radius: 0;
   border-top: var(--ps-border) solid var(--ps-line-soft);
 }
 
@@ -763,6 +767,14 @@
   border-radius: 8px;
   background: #fff;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.08);
+}
+
+.connect-logo--key {
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--ps-surface-soft);
+  color: var(--ps-ink-2);
 }
 
 .connect-logo--tile img {

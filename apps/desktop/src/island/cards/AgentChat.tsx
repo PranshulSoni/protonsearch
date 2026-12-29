@@ -1,7 +1,7 @@
 // A conversation with an agent: the Swoop card and the Agents card both show one.
 
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Brain, Check, ChevronRight, Copy, FilePen, Globe, RefreshCw, SquareTerminal } from "lucide-react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Brain, Check, ChevronRight, Copy, FilePen, FileText, Folder, Globe, RefreshCw, Search, SquareTerminal, Wrench } from "lucide-react";
 import { api } from "../../bridge/api";
 import type { AgentTask, PluginInfo } from "../../bridge/types";
 import { autoRunnable, describePai, onPai, parsePai, runPaiAction, runPaiActions, type PaiAction } from "../../app/paiActions";
@@ -16,6 +16,11 @@ const Markdown = lazy(() => import("./Markdown").then((m) => ({ default: m.Markd
 export function threadOf(root: AgentTask, tasks: AgentTask[]): AgentTask[] {
   return [root, ...tasks.filter((task) => task.parentId === root.id).sort((a, b) => a.createdAt - b.createdAt)];
 }
+
+/** Whole messages by run id: a task keeps only the start of a long one. */
+export const sent = new Map<string, { message: string; files: string[] }>();
+/** What was sent for a task; null when only its start is known. */
+export const toResend = (task: AgentTask) => sent.get(task.id) ?? (task.promptSummary.endsWith("…") ? null : { message: task.promptSummary, files: [] });
 
 /** Counts up from 0; each new value rolls in from below. */
 function RollingCount({ value, sign, className }: { value: number; sign: string; className: string }) {
@@ -48,49 +53,65 @@ function PowerShellLogo() {
   );
 }
 
+/** A step: its icon in a column of its own, so every line starts at the same place. */
+function Step({ icon, title, children }: { icon: ReactNode; title?: string; children: ReactNode }) {
+  return (
+    <li className="flex min-w-0 items-center gap-2" title={title}>
+      <span aria-hidden="true" className="grid size-4 shrink-0 place-items-center">{icon}</span>
+      {children}
+    </li>
+  );
+}
+
 /** One "tool: name · detail" step as a chat row: command, file edit, web search or plain step. */
 export function ToolStep({ message }: { message: string }) {
   const [tool, ...rest] = message.slice("tool: ".length).split(" · ");
   const detail = rest.join(" · ");
   if (/memory\.md/i.test(detail)) {
     return (
-      <li className="flex min-w-0 items-center gap-2">
-        <Brain size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-hi" />
+      <Step icon={<Brain size={14} strokeWidth={1.75} />}>
         <span className="truncate">{tool === "read" ? "Checked memory" : "Updated memory"}</span>
-      </li>
+      </Step>
     );
   }
   if ((tool === "powershell" || tool === "bash") && /duckduckgo|bing\.com\/search|google\.com\/search/i.test(detail)) {
     const query = decodeURIComponent((detail.match(/[?&]q=([^"'&\s)]+)/)?.[1] ?? "").replace(/\+/g, " "));
     return (
-      <li className="flex min-w-0 items-center gap-2">
-        <Globe size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-hi" />
+      <Step icon={<Globe size={14} strokeWidth={1.75} />}>
         <span className="truncate">Searched the web{query ? `: ${query}` : ""}</span>
-      </li>
+      </Step>
     );
   }
   if (tool === "powershell" || tool === "bash") {
     return (
-      <li className="flex min-w-0 items-center gap-2">
-        {tool === "powershell" ? <PowerShellLogo /> : <SquareTerminal size={15} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />}
-        <code className="truncate rounded-[6px] bg-raised px-1.5 py-0.5 font-mono text-[11px] text-fg-2">{detail || tool}</code>
-      </li>
+      <Step icon={tool === "powershell" ? <PowerShellLogo /> : <SquareTerminal size={14} strokeWidth={1.75} />} title={detail}>
+        <code className="truncate font-mono text-[11px]">{detail || tool}</code>
+      </Step>
     );
   }
   const counts = detail.match(/^(.*) · \+(\d+) -(\d+)$/);
   if ((tool === "edit" || tool === "write") && counts) {
     const file = counts[1].split(/[\\/]/).pop();
     return (
-      <li className="flex min-w-0 items-center gap-2" title={counts[1]}>
-        <FilePen size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0" />
-        <span className="truncate text-fg-2">{tool === "write" ? "Created" : "Edited"} {file}</span>
+      <Step icon={<FilePen size={14} strokeWidth={1.75} />} title={counts[1]}>
+        <span className="truncate">{tool === "write" ? "Created" : "Edited"} {file}</span>
         <RollingCount value={Number(counts[2])} sign="+" className="text-ok" />
-        <RollingCount value={Number(counts[3])} sign="-" className="text-danger" />
-      </li>
+        {counts[3] === "0" ? null : <RollingCount value={Number(counts[3])} sign="-" className="text-danger" />}
+      </Step>
     );
   }
-  const verb: Record<string, string> = { read: "Read", ls: "Listed", find: "Found files in", grep: "Searched" };
-  return <li className="truncate">{verb[tool] ? `${verb[tool]} ${detail}` : message}</li>;
+  const known: Record<string, [string, ReactNode]> = {
+    read: ["Read", <FileText size={14} strokeWidth={1.75} />],
+    ls: ["Looked in", <Folder size={14} strokeWidth={1.75} />],
+    find: ["Looked for files in", <Search size={14} strokeWidth={1.75} />],
+    grep: ["Searched", <Search size={14} strokeWidth={1.75} />],
+  };
+  const [verb, icon] = known[tool] ?? [`Used ${tool}`, <Wrench size={14} strokeWidth={1.75} />];
+  return (
+    <Step icon={icon} title={detail}>
+      <span className="truncate">{verb} {tool === "read" ? detail.split(/[\\/]/).pop() : detail}</span>
+    </Step>
+  );
 }
 
 /** Runs whose app actions already ran, so a re-render or reopen never repeats them. */
@@ -189,7 +210,7 @@ export function doing(task: AgentTask): string {
   const [tool, ...rest] = last.message.slice("tool: ".length).split(" · ");
   const detail = rest.join(" ");
   if (/duckduckgo|bing\.com\/search|google\.com\/search/i.test(detail)) return "Searching the web";
-  const file = detail.split(/[\\/]/).pop() ?? "";
+  const file = detail.replace(/ \+\d+ -\d+$/, "").split(/[\\/]/).pop() ?? "";
   const verb: Record<string, string> = { read: "Reading", edit: "Editing", write: "Writing", ls: "Looking in", find: "Looking for files", grep: "Searching files" };
   return tool === "powershell" || tool === "bash" ? "Running a command" : `${verb[tool] ?? "Using " + tool}${["read", "edit", "write", "ls"].includes(tool) ? " " + file : ""}`;
 }
@@ -295,7 +316,7 @@ function Turn({ task, readOutside, onReply, onRetry }: { task: AgentTask; readOu
       {working ? (
         <>
           <p role="status" className="flex items-center gap-2 text-[13px] text-fg-2">
-            <span aria-hidden="true" className="size-3.5 animate-spin rounded-full border-2 border-hi/25 border-t-hi motion-reduce:animate-none" />
+            <span aria-hidden="true" className="size-4 shrink-0 animate-spin rounded-full border-2 border-hi/25 border-t-hi motion-reduce:animate-none" />
             <span className="min-w-0 truncate">{live ? "Writing" : doing(task)}</span>
             <span className="shrink-0 tabular-nums text-fg-3">{took(task)}</span>
           </p>
@@ -308,11 +329,11 @@ function Turn({ task, readOutside, onReply, onRetry }: { task: AgentTask; readOu
         </>
       ) : list ? (
         <details className="group/steps text-[12px] text-fg-3">
-          <summary className="flex w-fit cursor-pointer list-none items-center gap-1 rounded-full pr-2 outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-hi">
-            <ChevronRight size={13} aria-hidden="true" className="transition-transform group-open/steps:rotate-90" />
+          <summary className="flex w-fit cursor-pointer list-none items-center gap-2 rounded-full pr-2 outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-hi">
+            <ChevronRight size={16} aria-hidden="true" className="transition-transform group-open/steps:rotate-90" />
             Worked for {took(task)}, {steps.length === 1 ? "1 step" : `${steps.length} steps`}
           </summary>
-          <div className="pt-2 pl-1">{list}</div>
+          <div className="pt-2">{list}</div>
         </details>
       ) : null}
       {speech ? (
@@ -398,6 +419,7 @@ export function ChatLog({
     if (!node) return;
     const onScroll = () => {
       atBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 32;
+      wrapRef.current?.toggleAttribute("data-scrolled", node.scrollTop > 4);
     };
     node.addEventListener("scroll", onScroll, { passive: true });
     return () => node.removeEventListener("scroll", onScroll);
@@ -412,7 +434,7 @@ export function ChatLog({
     }
   }, [content, thread.length]);
   return (
-    <div ref={wrapRef} data-part="chat" className="flex min-h-0 flex-1 flex-col">
+    <div ref={wrapRef} data-part="chat" className="flex min-h-0 flex-1 flex-col data-scrolled:[mask-image:linear-gradient(to_bottom,transparent,#000_20px)]">
       <ScrollArea className="min-h-0 flex-1">
         <div role="log" aria-label="Conversation" className="flex flex-col gap-4">
           {thread.map((task, index) => (

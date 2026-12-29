@@ -1,17 +1,29 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import type { AgentStatus, AgentTask } from "../../bridge/types";
+import type { AgentStatus, AgentTask, AiSource } from "../../bridge/types";
 import { api } from "../../bridge/api";
 import { AgentsCard } from "./AgentsCard";
 
+const SOURCES = vi.hoisted((): AiSource[] => {
+  const app = { app: true, fromEnv: false, site: null };
+  return [
+    { ...app, id: "claude-code", name: "Claude Code", state: "connected", models: ["fable", "opus", "sonnet"].map((id) => ({ id: `claude-code/${id}`, detail: null, levels: ["low", "high"] })) },
+    { ...app, id: "codex", name: "Codex", state: "sign_in", models: [] },
+    { id: "opencode", name: "OpenCode Zen", state: "connected", app: false, fromEnv: true, site: null, models: [{ id: "opencode/gpt-5.4", detail: null, levels: [] }, { id: "opencode/claude-haiku-5-5", detail: null, levels: ["off", "high"] }] },
+  ];
+});
+const AGENT = vi.hoisted(() => ({ enabled: false, provider: "opencode", model: "gpt-5.4", thinking: null, allowWrites: true }));
 vi.mock("../../bridge/api", () => ({
   api: {
     agentStart: vi.fn(async () => undefined),
     agentDelete: vi.fn(async () => undefined),
     agentRename: vi.fn(async () => undefined),
     agentCancel: vi.fn(async () => undefined),
-    agentModels: vi.fn(async () => []),
+    swoopAiSources: vi.fn(async () => SOURCES),
+    swoopAiSignIn: vi.fn(async () => undefined),
+    getSettings: vi.fn(async () => ({ agent: AGENT })),
+    updateSettings: vi.fn(async () => undefined),
   },
   isTauriRuntime: () => false,
 }));
@@ -22,7 +34,7 @@ vi.mock("../../app/agentRun", async (importOriginal) => ({
 }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const RUNNING: AgentStatus = { state: "running", runtime: "pi", model: null, detail: null };
+const RUNNING: AgentStatus = { state: "running", runtime: "pi", model: "claude-code/opus", thinking: "high", detail: null };
 
 function task(overrides: Partial<AgentTask> = {}): AgentTask {
   return {
@@ -97,16 +109,21 @@ function buttonWith(el: HTMLElement, text: string): HTMLButtonElement | undefine
   return [...el.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.includes(text));
 }
 
-function setInput(input: HTMLInputElement, value: string) {
-  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, value);
+function setInput(input: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), "value")?.set?.call(input, value);
   input.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
 describe("AgentsCard", () => {
-  it("offers the ways to get an AI when none is set up, and hides the composer", async () => {
+  it("offers every agent when none is set up, and hides the composer", async () => {
     const el = await mount(<AgentsCard status={{ ...RUNNING, state: "not_configured" }} tasks={[]} onPause={vi.fn()} onResume={vi.fn()} />);
-    expect(el.textContent).toContain("Use my own API key");
     expect(el.querySelector("form")).toBeNull();
+    expect(api.swoopAiSources).toHaveBeenCalledWith(true);
+    await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label="Sign in Codex"]')!.click());
+    expect(api.swoopAiSignIn).toHaveBeenCalledWith("codex");
+    await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label="Use Claude Code"]')!.click());
+    // Agents run from now on, on that app's model in the middle.
+    expect(api.updateSettings).toHaveBeenCalledWith({ agent: { ...AGENT, enabled: true, provider: null, model: "claude-code/opus", thinking: "low" } });
   });
 
   it("marks each agent with a status dot and shows no task count", async () => {
@@ -121,9 +138,9 @@ describe("AgentsCard", () => {
     const el = await mount(
       <AgentsCard status={RUNNING} tasks={[]} onPause={vi.fn()} onResume={vi.fn()} onChanged={onChanged} />,
     );
-    await act(async () => setInput(el.querySelector<HTMLInputElement>('input[aria-label="Give an agent a task"]')!, "Summarize notes"));
+    await act(async () => setInput(el.querySelector<HTMLTextAreaElement>('textarea[aria-label="Give an agent a task"]')!, "Summarize notes"));
     await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!.click());
-    expect(api.agentStart).toHaveBeenCalledWith({ runId: "run-1", prompt: "Summarize notes", model: null, thinking: null }, null);
+    expect(api.agentStart).toHaveBeenCalledWith({ runId: "run-1", prompt: "Summarize notes", model: null, thinking: null, contextPaths: [] }, null);
     expect(onChanged).toHaveBeenCalled();
   });
 
@@ -151,35 +168,38 @@ describe("AgentsCard", () => {
     await act(async () => buttonWith(el, "Index docs")!.click());
     expect(el.textContent).toContain("The AI is busy.");
     expect(el.textContent).toContain("All done.");
-    await act(async () => setInput(el.querySelector<HTMLInputElement>('input[aria-label="Reply…"]')!, "Try again"));
+    await act(async () => setInput(el.querySelector<HTMLTextAreaElement>('textarea[aria-label="Reply"]')!, "Try again"));
     await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!.click());
-    expect(api.agentStart).toHaveBeenCalledWith({ runId: "run-1", prompt: "Try again", model: null, thinking: null }, "t2");
+    expect(api.agentStart).toHaveBeenCalledWith({ runId: "run-1", prompt: "Try again", model: null, thinking: null, contextPaths: [] }, "t2");
     await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label="Delete agent"]')!.click());
     expect(api.agentDelete).toHaveBeenCalledWith("t2");
   });
 
-  it("sends the model and thinking level picked in the options, found and picked with the keyboard", async () => {
-    vi.mocked(api.agentModels).mockResolvedValueOnce([
-      { provider: "opencode", id: "claude-sonnet-4-6", thinking: true },
-      { provider: "opencode", id: "gpt-5.4", thinking: true },
-    ]);
+  it("chooses the agent, its model and how much it thinks", async () => {
     const el = await mount(<AgentsCard status={RUNNING} tasks={[]} onPause={vi.fn()} onResume={vi.fn()} />);
-    const options = () => el.querySelector<HTMLButtonElement>('button[aria-label="Options"]')!;
-    const key = (input: HTMLInputElement, name: string) => input.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
-    expect(options().title).toContain("Default");
-    await act(async () => options().click());
-    await act(async () => buttonWith(el.querySelector('[aria-label="Thinking"]')!, "High")!.click());
-    const filter = el.querySelector<HTMLInputElement>('input[aria-label="Filter models"]')!;
-    await act(async () => setInput(filter, "gpt"));
-    expect([...el.querySelectorAll('[role="option"]')].map((item) => item.textContent)).toEqual(["GPT 5.4"]);
-    await act(async () => key(filter, "Enter"));
-    expect(options().title).toContain("GPT 5.4");
-    await act(async () => setInput(el.querySelector<HTMLInputElement>('input[aria-label="Give an agent a task"]')!, "Summarize notes"));
-    await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!.click());
-    expect(api.agentStart).toHaveBeenCalledWith({ runId: "run-1", prompt: "Summarize notes", model: "opencode/gpt-5.4", thinking: "high" }, null);
-    await act(async () => options().click());
-    await act(async () => key(el.querySelector<HTMLInputElement>('input[aria-label="Filter models"]')!, "Escape"));
-    expect(el.querySelector('[role="listbox"]')).toBeNull();
+    const saved = () => vi.mocked(api.updateSettings).mock.lastCall![0].agent;
+    await act(async () => buttonWith(el, "Claude Opus")!.click());
+    expect(el.querySelector('[role="radio"][aria-checked="true"]')!.textContent).toContain("Claude Code");
+    await act(async () => buttonWith(el, "Claude Sonnet")!.click());
+    expect(saved()).toMatchObject({ model: "claude-code/sonnet", thinking: "high" });
+    await act(async () => buttonWith(el.querySelector('[aria-label="Reasoning"]')!, "Low")!.click());
+    expect(saved()).toMatchObject({ model: "claude-code/sonnet", thinking: "low" });
+    // The keys start on a quick model; one without levels has none to choose.
+    await act(async () => buttonWith(el, "My API keys")!.click());
+    expect(saved()).toMatchObject({ model: "opencode/claude-haiku-5-5", provider: null });
+    await act(async () => buttonWith(el, "GPT 5.4")!.click());
+    expect(saved()).toMatchObject({ model: "opencode/gpt-5.4", thinking: null });
+    expect(el.querySelector('[aria-label="Reasoning"]')).toBeNull();
+  });
+
+  it("keeps an unsent task when the island closes", async () => {
+    const card = <AgentsCard status={RUNNING} tasks={[]} onPause={vi.fn()} onResume={vi.fn()} />;
+    const box = (el: HTMLElement) => el.querySelector<HTMLTextAreaElement>('textarea[aria-label="Give an agent a task"]')!;
+    const el = await mount(card);
+    await act(async () => setInput(box(el), "Half a thought"));
+    await act(async () => root?.unmount());
+    el.remove();
+    expect(box(await mount(card)).value).toBe("Half a thought");
   });
 
   it("stops a working agent from the list", async () => {

@@ -58,11 +58,15 @@ pub fn model(settings: &Settings, data_dir: &Path) -> Option<String> {
             providers::agent_dir().and_then(|dir| providers::connected(&dir, provider)).unwrap_or(false) && has_pi()
         }
     };
-    let agents = match (&settings.agent.provider, &settings.agent.model) {
+    settings.swoop.model.clone().filter(works).or(Some(agents_model(settings)).filter(works))
+}
+
+/// The model the agents run on, as `source/model`.
+pub fn agents_model(settings: &Settings) -> String {
+    match (&settings.agent.provider, &settings.agent.model) {
         (Some(provider), Some(model)) => format!("{provider}/{model}"),
         (_, model) => model.clone().unwrap_or_else(|| ps_agent::pi::DEFAULT_PI_MODEL.into()),
-    };
-    settings.swoop.model.clone().filter(works).or(Some(agents).filter(works))
+    }
 }
 
 fn save(app: &AppHandle, swoop: SwoopSettings) -> Result<(), String> {
@@ -81,15 +85,16 @@ pub async fn swoop_ai_status(app: AppHandle) -> Result<Status, String> {
     .await
 }
 
-/// Every source and its models. Asks each app, all at once (under a second).
+/// Every source and its models. Asks each app, all at once (under a second). The user gives a
+/// task to an agent by hand, so `agents` get every app they are signed in to.
 #[tauri::command]
-pub async fn swoop_ai_sources(app: AppHandle) -> Result<Vec<Source>, String> {
+pub async fn swoop_ai_sources(app: AppHandle, agents: bool) -> Result<Vec<Source>, String> {
     run_blocking(move || {
         let state = app.state::<AppState>();
         let settings = state.engine.settings();
         std::thread::scope(|scope| {
             let apps = AiApp::ALL.map(|one| {
-                let on = settings.swoop.apps.iter().any(|id| id == one.id());
+                let on = agents || settings.swoop.apps.iter().any(|id| id == one.id());
                 scope.spawn(move || app_source(one, on))
             });
             let keys = key_sources(&settings, &state.data_dir);

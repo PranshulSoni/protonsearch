@@ -1515,6 +1515,7 @@ impl Engine {
                 },
                 runtime: None,
                 model: settings.agent.model.clone(),
+                thinking: settings.agent.thinking.clone(),
                 detail: Some(if settings.agent.enabled {
                     "Agent workflows are enabled but the sidecar is not running.".into()
                 } else {

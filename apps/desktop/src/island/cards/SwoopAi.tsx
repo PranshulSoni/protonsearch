@@ -102,7 +102,7 @@ export function ModelPane({
             sources={withModels}
             value={picked.model}
             placeholder="Search models"
-            onPick={(next) => next && pick(next.id, next.levels, picked.thinking)}
+            onPick={(next) => pick(next.id, next.levels, picked.thinking)}
             className="flex-1"
           />
         ) : (

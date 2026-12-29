@@ -1,8 +1,8 @@
-// Swoop's own AI: its connections and the names of models, shared by the Swoop card and its page.
+// The AI Swoop and the agents run on: connections, models and their names, shared by the cards and the pages.
 
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../bridge/api";
-import type { AiModel, AiSource } from "../bridge/types";
+import type { AiModel, AiSource, Settings, SettingsPatch } from "../bridge/types";
 
 const LOGOS = import.meta.glob<string>("../assets/ai/*.svg", { query: "?url", import: "default", eager: true });
 const LOGO: Record<string, string> = { "gemini-cli": "gemini", google: "gemini", anthropic: "claude", "opencode-go": "opencode" };
@@ -47,23 +47,24 @@ export async function installAgent(): Promise<void> {
 }
 
 // Kept outside the page: the island closes while the user signs in, and the list is there at once next time.
-let known: AiSource[] | null = null;
+const known: { swoop: AiSource[] | null; agents: AiSource[] | null } = { swoop: null, agents: null };
 let signingIn: string | null = null;
 
 export type ConnectStep = "working" | "signing_in" | null;
 
 /** Every source of models, and connecting one. */
-export function useAiSources(onChanged?: () => void) {
-  const [sources, setSources] = useState(known);
+export function useAiSources(onChanged?: () => void, who: "swoop" | "agents" = "swoop") {
+  const [sources, setSources] = useState(known[who]);
   const [busy, setBusy] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(signingIn);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
     // The AI apps list their own best first.
-    known = (await api.swoopAiSources()).map((source) => (source.app ? source : { ...source, models: sortModels(source.models) }));
-    setSources(known);
-    return known;
-  }, []);
+    const list = (await api.swoopAiSources(who === "agents")).map((source) => (source.app ? source : { ...source, models: sortModels(source.models) }));
+    known[who] = list;
+    setSources(list);
+    return list;
+  }, [who]);
   useEffect(() => {
     load().catch((reason) => setError(String(reason)));
   }, [load]);
@@ -93,7 +94,7 @@ export function useAiSources(onChanged?: () => void) {
       void load().then((list) => {
         if (signingIn !== waiting || list.find((one) => one.id === waiting)?.state === "sign_in") return;
         wait(null);
-        void act(waiting, () => api.swoopAiConnect(waiting, true));
+        if (who === "swoop") void act(waiting, () => api.swoopAiConnect(waiting, true));
       }, () => undefined);
     }, 3000);
     return () => window.clearInterval(timer);
@@ -135,4 +136,82 @@ export function describeSource(source: AiSource, step: ConnectStep): { detail: s
     case "not_installed":
       return { detail: "Not on this PC", button: "Get" };
   }
+}
+
+/** Something that can do the work: an AI app on this PC, or Swoop's own agent on the user's keys. */
+export interface AgentOption {
+  id: string;
+  name: string;
+  /** Set for an AI app. */
+  app: AiSource | null;
+  sources: AiSource[];
+}
+
+export function agentOptions(sources: AiSource[]): AgentOption[] {
+  return [
+    ...sources.filter((source) => source.app).map((app) => ({ id: app.id, name: app.name, app, sources: [app] })),
+    { id: "keys", name: "My API keys", app: null, sources: sources.filter((source) => !source.app) },
+  ];
+}
+
+/** The model an agent starts on. An app lists its most capable, and most costly, first: one in the middle. */
+export function startModel({ app, sources }: AgentOption): AiModel | undefined {
+  const models = sources.flatMap((source) => source.models);
+  return app ? models[Math.floor(models.length / 2)] : models.find((model) => /flash|haiku|luna|mini|small/.test(model.id)) ?? models[0];
+}
+
+/** Which agent does the work, on which model, and how much it thinks. */
+export function useAgentChoice({
+  model,
+  thinking,
+  onChanged,
+  onAddKey,
+  save = api.updateSettings,
+}: {
+  model: string | null;
+  thinking: string | null;
+  onChanged?: () => void;
+  /** Where the user adds an API key; without it there is no button for that. */
+  onAddKey?: () => void;
+  save?: (patch: SettingsPatch) => Promise<Settings | void>;
+}) {
+  const { sources, error, step, connect, stopWaiting, reload } = useAiSources(undefined, "agents");
+  const [failed, setFailed] = useState<string | null>(null);
+  // Shown at once; the settings follow.
+  const [picked, setPicked] = useState<{ model: string; thinking: string | null } | null>(null);
+  const now = picked ?? { model, thinking };
+  const options = sources && agentOptions(sources);
+  const from = now.model?.split("/")[0];
+  const current = options?.find((one) => one.sources.some((source) => source.id === from)) ?? null;
+  const levels = current?.sources.flatMap((source) => source.models).find((one) => one.id === now.model)?.levels ?? [];
+
+  const pick = (next: AiModel, level = now.thinking) => {
+    const choice = { model: next.id, thinking: levelFor(next.levels, level) };
+    setPicked(choice);
+    setFailed(null);
+    api
+      .getSettings()
+      // Choosing an agent is what allows agents to run.
+      .then(({ agent }) => save({ agent: { ...agent, ...choice, provider: null, enabled: true } }))
+      .then(() => onChanged?.(), (reason) => setFailed(String(reason)));
+  };
+
+  /** What an agent's row says, and its button. */
+  const describe = (option: AgentOption): { detail: string; button: string | null } => {
+    const needs = option.app ?? option.sources.find((source) => !source.models.length && !option.sources.some((one) => one.models.length));
+    if (needs && (needs.state !== "connected" || step(needs) || !option.app)) return describeSource(needs, step(needs));
+    const count = option.sources.reduce((sum, source) => sum + source.models.length, 0);
+    if (!option.app && !count) return { detail: "OpenAI, Google and more", button: onAddKey ? "Add key" : null };
+    return { detail: count === 1 ? "1 model" : `${count} models`, button: "Use" };
+  };
+  const act = (option: AgentOption) => {
+    const { button } = describe(option);
+    const first = startModel(option);
+    if (button === "Use") return void (option !== current && first && pick(first));
+    if (button === "Add key") return onAddKey?.();
+    if (button === "Cancel") return stopWaiting();
+    if (button) void connect(option.app ?? option.sources[0]);
+  };
+
+  return { options, current, model: now.model, thinking: now.thinking, levels, pick, describe, act, reload, error: failed ?? error };
 }

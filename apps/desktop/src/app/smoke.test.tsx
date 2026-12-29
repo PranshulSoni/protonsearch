@@ -242,16 +242,15 @@ describe("desktop app shell smoke", () => {
     expect(container.textContent).not.toContain("acceptance");
   });
 
-  it("shows Pi and its providers, and no other agent", async () => {
+  it("shows every agent to choose from, and the API keys", async () => {
     window.localStorage.clear();
     await openPlugin("Agents");
     await flush(8);
     const text = container.textContent ?? "";
     expect(text).toContain("Agents");
-    expect(text).toContain("AI providers");
-    expect(text).toContain("Connected");
-    expect(text).not.toContain("Claude Code");
-    expect(text).not.toContain("Gemini CLI");
+    expect(text).toContain("Who does the work");
+    expect(text).toContain("Claude Code");
+    expect(text).toContain("My API keys");
     expect(container.querySelector("#workflows-agents")).not.toBeNull();
     expect(container.querySelector("#workflows-providers")).not.toBeNull();
   });

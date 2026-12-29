@@ -132,16 +132,17 @@ describe("onboarding smoke", () => {
     expect(container.querySelector<HTMLSelectElement>("#ocr-engine")?.value).toBe("windows");
     await click(primary());
 
-    // AI: optional; Swoop's own with its connections, agents on their own tab, their switch saves at once.
+    // AI: optional; Swoop's own with its connections, agents on their own tab, where choosing one lets them run.
     expect(title()).toBe("Connect an AI");
     expect(container.textContent).toContain("Claude Code");
-    expect(container.textContent).toContain("Add a provider");
+    expect(container.textContent).toContain("Add a key");
     await click(button("Agents"));
-    expect(container.textContent).not.toContain("Add a provider");
-    const agents = container.querySelector<HTMLElement>('[role="switch"][aria-label="Agent runs"]');
-    const before = agents?.getAttribute("aria-checked");
-    await click(agents);
-    expect(container.querySelector('[role="switch"][aria-label="Agent runs"]')?.getAttribute("aria-checked")).not.toBe(before);
+    expect(container.textContent).not.toContain("Add a key");
+    const allowed = () => container.querySelector('[role="switch"][aria-label="Let agents run"]')?.getAttribute("aria-checked");
+    expect(allowed()).toBe("false");
+    await click(container.querySelector<HTMLElement>('button[aria-label="Use Claude Code"]'));
+    expect(container.textContent).toContain("In use");
+    expect(allowed()).toBe("true");
     await click(primary());
 
     // Look: the Appearance page's own controls, saved as they change.

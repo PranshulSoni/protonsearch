@@ -101,7 +101,7 @@ Agents take on longer tasks while you keep working: sort a messy Downloads folde
 
 - **Your provider, your key.** OpenAI, Anthropic, OpenRouter or any OpenAI-compatible endpoint, including local models. Your key stays on your PC, and a remote endpoint must use HTTPS.
 - **You stay in control.** Every step an agent takes (each file it reads, each command it runs) shows up live, and you can stop it at any time. Agents can't change Swoop itself; its own AI does that, below.
-- **Powered by [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)**, an open-source agent runtime. Swoop can install it for you after showing you exactly what it will install.
+- **Your choice of agent.** Claude Code, Codex or Gemini CLI with the plan you already have, or your own API keys, which run on [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent), an open-source agent runtime Swoop sets up when you add a key.
 - Agents are optional and never run unless you start one.
 
 ### The Swoop agent

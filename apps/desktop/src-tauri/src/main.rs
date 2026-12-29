@@ -1544,6 +1544,16 @@ fn probe_agent_status(state: &AppState) -> AgentStatus {
     let settings = state.engine.settings();
     let running = state.pi_agent.lock().ok()
         .map(|slot| slot.iter().any(|client| client.is_running())).unwrap_or(false);
+    let model = swoop_ai::agents_model(&settings);
+    if let Some((one, _)) = AiApp::of(&model) {
+        return AgentStatus {
+            state: if one.locate().is_none() { AgentState::NotConfigured } else if running { AgentState::Running } else { AgentState::Stopped },
+            runtime: Some(one.name().into()),
+            model: Some(model),
+            thinking: settings.agent.thinking,
+            detail: None,
+        };
+    }
     let status = ps_agent::pi::status::status(&state.data_dir,
         settings.agent.pi_path.as_deref().map(Path::new), settings.agent.provider.as_deref(), running);
     AgentStatus {
@@ -1554,7 +1564,8 @@ fn probe_agent_status(state: &AppState) -> AgentStatus {
             _ => AgentState::Stopped,
         },
         runtime: Some(status.version.map(|version| format!("Pi {version}")).unwrap_or_else(|| "Pi".into())),
-        model: settings.agent.model,
+        model: Some(model),
+        thinking: settings.agent.thinking,
         detail: Some(status.detail),
     }
 }
@@ -1634,7 +1645,7 @@ fn run_agents_on(app: &AppHandle, provider: &str, model: Option<String>) -> Resu
         let model = agent.model.as_deref().unwrap_or(ps_agent::pi::DEFAULT_PI_MODEL);
         model.split('/').next().unwrap_or_default().to_string()
     });
-    if !providers::connected(&providers::agent_dir()?, &current)? {
+    if AiApp::from_id(&current).is_none() && !providers::connected(&providers::agent_dir()?, &current)? {
         let quick = |id: &str| ["flash", "haiku", "luna", "mini", "small"].iter().any(|name| id.contains(name)) && !id.contains(':');
         // The list is sorted, so the last quick one is about the newest.
         let model = model.or_else(|| {
@@ -1759,9 +1770,12 @@ fn agent_start_blocking(
         request.model = Some(swoop_ai::model(&settings, &state.data_dir).ok_or("Choose an AI for Swoop first.")?);
         request.thinking = settings.swoop.thinking.clone().or_else(|| Some("low".into()));
     } else if !settings.agent.enabled {
-        return Err("Agent runs are off. Turn them on on the Agents plugin's page.".into());
+        return Err("Agents are turned off. Choose who does the work on the Agents page.".into());
+    } else {
+        request.model.get_or_insert_with(|| swoop_ai::agents_model(&settings));
+        request.thinking = request.thinking.or_else(|| settings.agent.thinking.clone());
     }
-    let mut config = match request.model.as_deref().and_then(AiApp::of).filter(|_| request.swoop) {
+    let mut config = match request.model.as_deref().and_then(AiApp::of) {
         Some((one, _)) => PiAgentConfig::for_app(one, &settings.agent, &state.data_dir).map_err(|_| format!("{} isn't on this PC any more.", one.name()))?,
         None => PiAgentConfig::from_settings(&settings.agent, &state.data_dir).map_err(|_| {
             "The Pi CLI agent is not available. Install it from pi.dev or from the Agents plugin's page."
@@ -1788,7 +1802,7 @@ fn agent_start_blocking(
         .begin_pi(
             &request,
             &config.pi,
-            request.model.clone().or_else(|| settings.agent.model.clone()),
+            request.model.clone(),
             config.allow_writes,
             parent_id.clone(),
         )

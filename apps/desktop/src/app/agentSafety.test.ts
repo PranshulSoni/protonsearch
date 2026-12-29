@@ -13,7 +13,7 @@ describe("Pi agent security copy and write gate", () => {
   });
 
   it("states Windows permissions, no approvals and provider egress", () => {
-    expect(source).toContain("Pi runs with your Windows permissions");
+    expect(source).toContain("Agents run with your Windows permissions");
     expect(source).toContain("Read tools can open any file you can read");
     expect(source).toContain("There is no per-tool approval");
     expect(source).toContain("sent to the configured");

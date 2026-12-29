@@ -1,11 +1,10 @@
 // Swoop's own agent: type what you want, and it controls the app, changes cards and makes new ones.
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { ArrowUp, Bell, ChevronDown, History, Paperclip, Search, SlidersHorizontal, Square, SquarePen, SquarePlus, X } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { Bell, History, Search, SlidersHorizontal, SquarePen, SquarePlus } from "lucide-react";
 import { api } from "../../bridge/api";
 import type { AgentTask, SwoopAiStatus } from "../../bridge/types";
 import { buildAgentRunRequest, createAgentRunId } from "../../app/agentRun";
-import { levelName, modelName } from "../../app/swoopAi";
 import { listEvents } from "../../lib/calendarStore";
 import { listNotes } from "../../lib/notesStore";
 import { pluginContextForPai } from "../../lib/plugins";
@@ -13,17 +12,15 @@ import { EMPTY_THEMES } from "../../lib/themes";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { AgentRow } from "./AgentsCard";
-import { ChatLog, threadOf } from "./AgentChat";
+import { ChatLog, sent, threadOf, toResend } from "./AgentChat";
 import { localIso } from "./CalendarCard";
-import { CARD, CardEmpty, CardError, CardHeader, GLASS_ICON, GROUP, ICON_BUTTON, INPUT, PRIMARY_BUTTON, RowIcon } from "./CardChrome";
+import { CARD, CardEmpty, CardError, CardHeader, GLASS_ICON, GROUP, RowIcon } from "./CardChrome";
+import { Composer } from "./Composer";
 import { DrillHeader, Pane } from "./controlsShared";
 import { Connections, ModelPane } from "./SwoopAi";
 
 const CHAT_KEY = "swoop.chat";
 const currentChat = () => localStorage.getItem(CHAT_KEY);
-
-/** Whole messages by run id: a task keeps only the start of a long one. */
-const sent = new Map<string, { message: string; files: string[] }>();
 
 /** Beginnings of a message. They fill the box instead of sending, so nothing is spent by a stray click. */
 const IDEAS: { icon: ReactNode; color: string; title: string; detail: string; start: string }[] = [
@@ -32,8 +29,6 @@ const IDEAS: { icon: ReactNode; color: string; title: string; detail: string; st
   { icon: <Search size={16} />, color: "#1f8a4c", title: "Find something", detail: "Files, apps and pages", start: "Find " },
   { icon: <Bell size={16} />, color: "#d9542b", title: "Remind me", detail: "At a time you say", start: "Remind me to " },
 ];
-
-const fileName = (path: string) => path.split(/[\\/]/).pop() ?? path;
 
 /** "Sat 2026-11-29 14:05": lets the agent turn "today" or "Friday" into real dates. */
 function localNow(): string {
@@ -65,127 +60,6 @@ async function contextFor(prompt: string): Promise<string> {
     parts.push(`The user's calendar, next 7 days:\n${text || "(nothing scheduled)"}`);
   }
   return parts.join("\n\n");
-}
-
-/** The message box: grows with the text, Enter sends, Shift+Enter starts a new line. */
-function Composer({
-  text,
-  onText,
-  files,
-  onFiles,
-  model,
-  thinking,
-  onModel,
-  placeholder,
-  focusKey,
-  busy,
-  onSend,
-  onStop,
-  onError,
-}: {
-  text: string;
-  onText: (text: string) => void;
-  files: string[];
-  onFiles: (files: string[]) => void;
-  model: string;
-  thinking: string | null;
-  onModel: () => void;
-  placeholder: string;
-  /** The box takes the cursor when this changes. */
-  focusKey: unknown;
-  busy: boolean;
-  onSend: () => void;
-  /** Set while an answer is being written. */
-  onStop: (() => void) | null;
-  onError: (reason: unknown) => void;
-}) {
-  const boxRef = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    const box = boxRef.current;
-    box?.focus();
-    box?.setSelectionRange(box.value.length, box.value.length);
-  }, [focusKey]);
-  const attach = () =>
-    api.pickFiles().then((picked) => {
-      onFiles([...new Set([...files, ...picked])]);
-      boxRef.current?.focus();
-    }, onError);
-  return (
-    <form
-      data-part="add"
-      onSubmit={(event: FormEvent) => {
-        event.preventDefault();
-        onSend();
-      }}
-      className="ps-glass shrink-0 rounded-[24px] outline-hi/60 focus-within:outline-[1.5px]"
-    >
-      {files.length ? (
-        <ul aria-label="Attached files" className="flex flex-wrap gap-1.5 px-3 pt-3">
-          {files.map((path) => (
-            <li key={path} title={path} className="flex h-7 max-w-48 items-center gap-1 rounded-full bg-active pr-1 pl-3 text-[12px] text-fg">
-              <span className="truncate">{fileName(path)}</span>
-              <button
-                type="button"
-                aria-label={`Remove ${fileName(path)}`}
-                onClick={() => onFiles(files.filter((one) => one !== path))}
-                className={cn(ICON_BUTTON, "size-5")}
-              >
-                <X size={12} aria-hidden="true" />
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      {/* The hidden copy of the text gives the box its height. */}
-      <div className="grid max-h-28 overflow-y-auto px-4 pt-3 text-[15px] leading-[21px] [scrollbar-width:none] *:[grid-area:1/1]">
-        <span aria-hidden="true" className="invisible whitespace-pre-wrap break-words">{text + "\u200b"}</span>
-        <textarea
-          ref={boxRef}
-          aria-label="Message Swoop"
-          rows={1}
-          value={text}
-          onChange={(event) => onText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
-            event.preventDefault();
-            onSend();
-          }}
-          placeholder={placeholder}
-          className={cn(INPUT, "resize-none overflow-hidden break-words text-[15px] leading-[21px]")}
-        />
-      </div>
-      <div className="flex items-center gap-1 p-2">
-        <button type="button" aria-label="Add files" title="Add files" onClick={() => void attach()} className={ICON_BUTTON}>
-          <Paperclip size={16} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          title="Choose the AI and how much it thinks"
-          onClick={onModel}
-          className="flex h-8 min-w-0 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium text-fg-2 outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-hi"
-        >
-          <span className="truncate">{modelName(model)}</span>
-          {thinking ? <span className="shrink-0 text-fg-3">{levelName(thinking)}</span> : null}
-          <ChevronDown size={13} aria-hidden="true" className="shrink-0" />
-        </button>
-        <span className="flex-1" />
-        {onStop ? (
-          <button type="button" aria-label="Stop" title="Stop" onClick={onStop} className={cn(ICON_BUTTON, "bg-active text-fg")}>
-            <Square size={12} fill="currentColor" aria-hidden="true" />
-          </button>
-        ) : (
-          <button
-            type="submit"
-            aria-label="Send"
-            disabled={busy || !text.trim()}
-            className={cn(PRIMARY_BUTTON, "size-8 px-0 disabled:bg-active disabled:text-fg-3 disabled:opacity-100")}
-          >
-            <ArrowUp size={17} strokeWidth={2.5} aria-hidden="true" />
-          </button>
-        )}
-      </div>
-    </form>
-  );
 }
 
 const NO_DRAFT = { text: "", send: false };
@@ -263,7 +137,7 @@ export function SwoopCard({
     void send(draft.text, [], true);
   }, [draft, model]);
   const last = thread[thread.length - 1];
-  const again = last && (sent.get(last.id) ?? (last.promptSummary.endsWith("…") ? null : { message: last.promptSummary, files: [] }));
+  const again = last && toResend(last);
 
   if (!ai) return <div className={CARD} />;
   if (pane === "connections" || (!model && pane !== "model")) {
@@ -350,6 +224,7 @@ export function SwoopCard({
       )}
       {error ? <CardError>{error}</CardError> : null}
       <Composer
+        label="Message Swoop"
         text={text}
         onText={setText}
         files={files}

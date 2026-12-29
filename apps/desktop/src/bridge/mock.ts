@@ -159,6 +159,18 @@ function sampleTasks(): import("./types").AgentTask[] {
     }),
     task("chat-2", 90, "Make the Media card green", { answer: "Done. The Media card is green now." }),
     task("chat-3", 1500, "Compare these two phone plans", { state: "failed", error: { code: "provider_error", message: '402 {"error":{"message":"This request requires more credits"}}' } }),
+    task("agent-1", 1, "Sort my Downloads folder by type", {
+      swoop: false, model: "claude-code/sonnet", state: "running", endedAt: null,
+      log: [step("tool: ls · Downloads"), step("tool: bash · Get-ChildItem Downloads | Group-Object Extension"), step("tool: write · Downloads/plan.md · +14 -0")],
+    }),
+    task("agent-2", 35, "Compare the two lease PDFs", {
+      swoop: false, model: "codex/gpt-6.2-sol", endedAt: now - 33 * 60_000,
+      log: [step("tool: read · Documents/Lease A.pdf"), step("tool: read · Documents/Lease B.pdf"), step("tool: write · Documents/Lease comparison.md · +38 -0")],
+      answer: "**Lease B is cheaper over two years**, by about 640.\n\n| | Lease A | Lease B |\n|---|---|---|\n| Rent | 1,450 | 1,390 |\n| Deposit | 2 months | 3 months |\n| Notice | 60 days | 90 days |\n\nI saved the full comparison as `Lease comparison.md` in Documents.",
+    }),
+    task("agent-2b", 30, "Which one is easier to leave early?", { swoop: false, parentId: "agent-2", model: "codex/gpt-6.2-sol", answer: "Lease A. It asks for 60 days' notice and has no break fee." }),
+    task("agent-3", 300, "Find duplicate photos from the summer trip", { swoop: false, model: "opencode/glm-5.2", state: "failed", error: { code: "provider_error", message: "429 rate limit" } }),
+    task("agent-4", 1600, "Summarise this week's meeting notes", { swoop: false, model: "claude-code/opus", answer: "Five meetings, three decisions. The launch moved to the 14th." }),
   ];
 }
 
@@ -795,7 +807,8 @@ export const mockBridge = {
   },
 
   async agentStatus(): Promise<import("./types").AgentStatus> {
-    if (AGENT) return { state: "stopped", runtime: "Pi", model: null, detail: null };
+    const { model, thinking } = settings.agent;
+    if (AGENT || model) return { state: "stopped", runtime: "Pi", model: model ?? "claude-code/sonnet", thinking: thinking ?? "medium", detail: null };
     return {
       state: "not_configured",
       runtime: null,
@@ -822,8 +835,8 @@ export const mockBridge = {
     const { model, thinking } = settings.swoop;
     return { model: model ?? (AGENT ? "claude-code/sonnet" : null), thinking: thinking ?? (AGENT ? "low" : null) };
   },
-  async swoopAiSources(): Promise<import("./types").AiSource[]> {
-    const on = (id: string) => settings.swoop.apps.includes(id) || Boolean(AGENT);
+  async swoopAiSources(agents: boolean): Promise<import("./types").AiSource[]> {
+    const on = (id: string) => (agents && id === "claude-code") || settings.swoop.apps.includes(id) || Boolean(AGENT);
     const levels = ["low", "medium", "high", "xhigh", "max"];
     const list = (source: string, models: [string, string | null][], steps = levels) => models.map(([id, detail]) => ({ id: `${source}/${id}`, detail, levels: steps }));
     return [

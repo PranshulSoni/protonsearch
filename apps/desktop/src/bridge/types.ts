@@ -199,7 +199,9 @@ export type AgentState = "not_configured" | "stopped" | "running" | "error";
 export interface AgentStatus {
   state: AgentState;
   runtime?: string | null;
+  /** `source/model` the agents run on. */
   model?: string | null;
+  thinking?: string | null;
   detail?: string | null;
 }
 

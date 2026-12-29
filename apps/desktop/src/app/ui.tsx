@@ -8,6 +8,7 @@ import { indexPhaseText } from "./describe";
 import "./ui.css";
 
 export type IconName =
+  | "key"
   | "home"
   | "search"
   | "activity"
@@ -80,6 +81,12 @@ const PATHS: Record<IconName, ReactNode> = {
   arrowRight: <path d="M4 12h15M13 6l6 6-6 6" />,
   arrowUpRight: <path d="M7 17 17 7M8 7h9v9" />,
   check: <path d="m5 13 4 4L19 7" />,
+  key: (
+    <>
+      <circle cx="7.5" cy="15.5" r="4.5" />
+      <path d="m11 12 9-9M15.5 7.5 19 11" />
+    </>
+  ),
   alert: (
     <>
       <path d="M12 4 21 20H3z" />

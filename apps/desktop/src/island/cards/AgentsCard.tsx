@@ -1,19 +1,18 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowUp, Check, ChevronLeft, Pause, Pencil, Play, SlidersHorizontal, Square, Trash2, X } from "lucide-react";
+import { useRef, useState } from "react";
+import { Bot, Check, ChevronLeft, Pause, Pencil, Play, Square, Trash2, X } from "lucide-react";
 import { api } from "../../bridge/api";
-import type { AgentModel, AgentStatus, AgentTask, AgentTaskState } from "../../bridge/types";
-import { buildAgentRunRequest, createAgentRunId, THINKING_LEVELS } from "../../app/agentRun";
+import type { AgentStatus, AgentTask, AgentTaskState } from "../../bridge/types";
+import { buildAgentRunRequest, createAgentRunId } from "../../app/agentRun";
 import { parsePai } from "../../app/paiActions";
-import { modelName } from "../../app/swoopAi";
+import { modelName, sourceLogo } from "../../app/swoopAi";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { relativeTime } from "../islandData";
-import { AnimatedTabs } from "../ui/AnimatedTabs";
-import { AiSetup } from "./AiSetup";
-import { ChatLog, doing, plainError, threadOf, took, useSeconds } from "./AgentChat";
-import { CARD, CardEmpty, CardError, CardHeader, FIELD, GLASS_ICON, GROUP, ICON_BUTTON, INPUT, PRIMARY_BUTTON, ROW, ROW_DETAIL, ROW_TITLE } from "./CardChrome";
+import { ChatLog, doing, plainError, sent, threadOf, took, toResend, useSeconds } from "./AgentChat";
+import { AgentPane, AgentSetup } from "./AgentChoice";
+import { CARD, CardEmpty, CardError, CardHeader, GLASS_ICON, GROUP, ICON_BUTTON, ROW, ROW_DETAIL, ROW_TITLE, RowIcon } from "./CardChrome";
+import { Composer } from "./Composer";
 import { Pane } from "./controlsShared";
-import { ModelList } from "./ModelList";
 
 const STATE: Record<AgentTaskState, string> = {
   queued: "Working",
@@ -25,115 +24,33 @@ const STATE: Record<AgentTaskState, string> = {
 };
 const isWorking = (task: AgentTask) => task.state === "queued" || task.state === "running";
 
-/** A turning ring while an agent works, then a tick or a mark. */
-function StateIcon({ state }: { state: AgentTaskState }) {
-  const working = state === "queued" || state === "running";
+/** Who did the work, with how it went in the corner. */
+function AgentIcon({ task }: { task: AgentTask }) {
+  const logo = sourceLogo(task.model?.split("/")[0] ?? "");
+  const working = isWorking(task);
   return (
-    <span
-      role="img"
-      aria-label={STATE[state]}
-      title={STATE[state]}
-      className={cn(
-        "grid size-7 shrink-0 place-items-center rounded-full",
-        working ? "" : state === "completed" ? "bg-ok/15 text-ok" : state === "failed" ? "bg-danger/15 text-danger" : "bg-active text-fg-3",
-      )}
-    >
-      {working ? (
-        <span className="size-5 animate-spin rounded-full border-2 border-hi/25 border-t-hi motion-reduce:animate-none" />
-      ) : state === "completed" ? (
-        <Check size={15} strokeWidth={2.5} />
-      ) : state === "failed" ? (
-        <X size={15} strokeWidth={2.5} />
-      ) : (
-        <Pause size={13} />
-      )}
+    <span className="relative shrink-0">
+      <RowIcon color={logo ? "#fff" : undefined}>{logo ? <img src={logo} alt="" className="size-5" /> : <Bot size={17} aria-hidden="true" />}</RowIcon>
+      <span
+        role="img"
+        aria-label={STATE[task.state]}
+        title={STATE[task.state]}
+        className={cn(
+          "absolute -right-1 -bottom-1 grid size-4 place-items-center rounded-full text-on-hi",
+          working ? "bg-hi" : task.state === "completed" ? "bg-ok" : task.state === "failed" ? "bg-danger" : "bg-fg-3",
+        )}
+      >
+        {working ? (
+          <span className="size-2.5 animate-spin rounded-full border-[1.5px] border-on-hi/30 border-t-on-hi motion-reduce:animate-none" />
+        ) : task.state === "completed" ? (
+          <Check size={11} strokeWidth={3} />
+        ) : task.state === "failed" ? (
+          <X size={11} strokeWidth={3} />
+        ) : (
+          <Pause size={9} strokeWidth={3} />
+        )}
+      </span>
     </span>
-  );
-}
-
-const THINKING = ["", ...THINKING_LEVELS].map((level) => ({ id: level as string, label: level ? level[0].toUpperCase() + level.slice(1) : "Auto" }));
-
-/** The message box. Model and thinking level are behind its one options button. */
-function Composer({
-  placeholder,
-  busy,
-  models,
-  model,
-  onModel,
-  thinking,
-  onThinking,
-  onSend,
-}: {
-  placeholder: string;
-  busy: boolean;
-  models: AgentModel[];
-  /** `provider/id`; null is the one in settings. */
-  model: string | null;
-  onModel: (model: string | null) => void;
-  thinking: string;
-  onThinking: (level: string) => void;
-  onSend: (text: string) => Promise<boolean>;
-}) {
-  const [text, setText] = useState("");
-  const [options, setOptions] = useState(false);
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    const value = text.trim();
-    if (value && !busy && (await onSend(value))) setText("");
-  };
-  return (
-    <div data-part="add" className="flex min-h-0 shrink-0 flex-col gap-2">
-      <form onSubmit={submit} className={cn(FIELD, "flex h-11 shrink-0 items-center gap-1 rounded-full pr-1.5 pl-4")}>
-        <input
-          aria-label={placeholder}
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder={placeholder}
-          className={cn(INPUT, "flex-1 text-[15px]")}
-        />
-        <button
-          type="button"
-          aria-label="Options"
-          aria-expanded={options}
-          title={`Model: ${model ? modelName(model) : "Default"}. Thinking: ${THINKING.find((level) => level.id === thinking)?.label}.`}
-          onClick={() => setOptions((open) => !open)}
-          className={cn(ICON_BUTTON, "aria-expanded:bg-active aria-expanded:text-fg")}
-        >
-          <SlidersHorizontal size={16} aria-hidden="true" />
-        </button>
-        <button
-          type="submit"
-          aria-label="Send"
-          disabled={busy || !text.trim()}
-          className={cn(PRIMARY_BUTTON, "size-8 px-0 disabled:bg-active disabled:text-fg-3 disabled:opacity-100")}
-        >
-          <ArrowUp size={17} strokeWidth={2.5} aria-hidden="true" />
-        </button>
-      </form>
-      {options ? (
-        <div
-          onKeyDown={(event) => {
-            // Escape closes the options only, not the chat behind them.
-            if (event.key !== "Escape") return;
-            event.stopPropagation();
-            setOptions(false);
-          }}
-          className={cn(GROUP, "flex flex-col gap-2 p-2")}
-        >
-          <AnimatedTabs tabs={THINKING} value={thinking} onChange={onThinking} label="Thinking" />
-          <ModelList
-            sources={[...new Set(models.map((one) => one.provider))].map((id) => ({ id, name: modelName(id), models: models.filter((one) => one.provider === id).map((one) => ({ id: `${id}/${one.id}`, detail: null, levels: [] })) }))}
-            value={model}
-            placeholder={`Model: ${model ? modelName(model) : "Default"}`}
-            withDefault
-            onPick={(next) => {
-              onModel(next && next.id);
-              setOptions(false);
-            }}
-          />
-        </div>
-      ) : null}
-    </div>
   );
 }
 
@@ -145,16 +62,16 @@ export function AgentRow({ thread, onOpen, onDelete, onStop }: { thread: AgentTa
   return (
     <div className="group flex items-center rounded-[16px] pr-1.5 hover:bg-hover">
       <button type="button" onClick={onOpen} className={cn(ROW, "flex-1")}>
-        <StateIcon state={last.state} />
+        <AgentIcon task={last} />
         <span className="min-w-0 flex-1">
           <span className={ROW_TITLE}>{root.title}</span>
           <span className={cn(ROW_DETAIL, !working && last.state === "failed" && "text-danger")}>
-            {working ? doing(last) : (last.answer && parsePai(last.answer).speech.replace(/[*_`#]/g, "")) || (last.error && plainError(last.error.message).text) || last.promptSummary}
+            {working ? `${doing(last)}, ${took(last)}` : (last.answer && parsePai(last.answer).speech.replace(/[*_`#]/g, "")) || (last.error && plainError(last.error.message).text) || last.promptSummary}
           </span>
         </span>
-        <span className={cn("shrink-0 text-[12px] tabular-nums text-fg-3", !working && "group-hover:hidden group-focus-within:hidden")}>
-          {working ? took(last) : relativeTime(last.endedAt ?? last.updatedAt)}
-        </span>
+        {working ? null : (
+          <span className="shrink-0 text-[12px] text-fg-3 group-hover:hidden group-focus-within:hidden">{relativeTime(last.endedAt ?? last.updatedAt)}</span>
+        )}
       </button>
       {working ? (
         <button type="button" aria-label={`Stop ${root.title}`} title="Stop" onClick={onStop} className={cn(ICON_BUTTON, "bg-active text-fg")}>
@@ -175,62 +92,60 @@ export function AgentRow({ thread, onOpen, onDelete, onStop }: { thread: AgentTa
   );
 }
 
+interface Draft {
+  text: string;
+  files: string[];
+}
+const NO_DRAFT: Draft = { text: "", files: [] };
+/** What is being written, per chat. The island closes when the mouse leaves it, and the words must not go with it. */
+const drafts = new Map<string | null, Draft>();
+
 export function AgentsCard({
   status,
   tasks,
   onPause,
   onResume,
-  onChanged,
+  onChanged = () => undefined,
 }: {
   status: AgentStatus | null;
   tasks: AgentTask[];
   onPause: (taskId: string) => void;
   onResume: (taskId: string) => void;
-  /** Reload the task list after a start or delete, so the change shows at once. */
+  /** Reload after a start, a delete or another choice, so the change shows at once. */
   onChanged?: () => void;
 }) {
   const [openId, setOpenId] = useState<string | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [, redraw] = useState(0);
   // The title being edited in the chat header; null when not renaming.
   const [renameDraft, setRenameDraft] = useState<string | null>(null);
   // Enter or Escape unmounts the input, which can fire one more blur; the first end wins.
   const renameEnded = useRef(true);
-  // Models Pi can run, read when the card opens.
-  const [models, setModels] = useState<AgentModel[]>([]);
-  // Null is the default model in settings.
-  const [model, setModel] = useState<string | null>(null);
-  // "" leaves the level to settings.
-  const [thinking, setThinking] = useState("");
-  useEffect(() => {
-    let current = true;
-    api.agentModels().then(
-      (list) => {
-        if (current) setModels(list);
-      },
-      () => {
-        if (current) setModels([]);
-      },
-    );
-    return () => {
-      current = false;
-    };
-  }, []);
-  const configured = status?.state !== "not_configured";
   const roots = tasks.filter((task) => !task.parentId);
   const open = roots.find((task) => task.id === openId) ?? null;
 
+  const draft = drafts.get(openId) ?? NO_DRAFT;
+  const write = (next: Draft) => {
+    drafts.set(openId, next);
+    redraw((count) => count + 1);
+  };
   // A new agent has no parent; a chat message continues the open thread.
-  const send = async (text: string, parentId: string | null): Promise<boolean> => {
+  const send = async ({ text, files }: Draft) => {
+    const message = text.trim();
+    if (!message || busy) return;
     setBusy(true);
     setError(null);
+    write(NO_DRAFT);
+    const id = createAgentRunId();
+    sent.set(id, { message, files });
     try {
-      await api.agentStart(buildAgentRunRequest(createAgentRunId(), text, model, thinking || null), parentId);
-      onChanged?.();
-      return true;
+      await api.agentStart({ ...buildAgentRunRequest(id, message), contextPaths: files }, openId);
+      onChanged();
     } catch (reason) {
       setError(String(reason));
-      return false;
+      write({ text, files });
     } finally {
       setBusy(false);
     }
@@ -239,27 +154,54 @@ export function AgentsCard({
   const remove = (id: string) => {
     if (openId === id) setOpenId(null);
     api.agentDelete(id).then(
-      () => onChanged?.(),
+      () => onChanged(),
       (reason) => setError(String(reason)),
     );
   };
 
-  const stop = (id: string) => void api.agentCancel(id).then(() => onChanged?.(), (reason) => setError(String(reason)));
+  const stop = (id: string) => void api.agentCancel(id).then(() => onChanged(), (reason) => setError(String(reason)));
 
   const errorLine = error ? <CardError>{error}</CardError> : null;
 
-  if (!configured) {
+  if (!status) return <div className={CARD} />;
+  if (status.state === "not_configured" || !status.model) {
     return (
       <div className={CARD}>
-        <CardHeader logo="agents" title="Agents" subtitle="Choose how they get their AI" />
-        <AiSetup />
+        <CardHeader logo="agents" title="Agents" subtitle="Choose who does the work" />
+        <AgentSetup onChanged={onChanged} />
       </div>
     );
   }
+  if (choosing) {
+    return (
+      <div className={CARD}>
+        <AgentPane model={status.model} thinking={status.thinking ?? null} onBack={() => setChoosing(false)} onChanged={onChanged} />
+      </div>
+    );
+  }
+  const composer = (label: string, focusKey?: string, stopId?: string) => (
+    <Composer
+      label={label}
+      placeholder={label}
+      text={draft.text}
+      onText={(text) => write({ ...draft, text })}
+      files={draft.files}
+      onFiles={(files) => write({ ...draft, files })}
+      model={status.model!}
+      thinking={status.thinking ?? null}
+      onModel={() => setChoosing(true)}
+      focusKey={focusKey}
+      busy={busy}
+      onSend={() => void send(draft)}
+      onStop={stopId ? () => stop(stopId) : null}
+      onError={(reason) => setError(String(reason))}
+    />
+  );
 
   if (open) {
     const thread = threadOf(open, tasks);
     const last = thread[thread.length - 1];
+    const again = toResend(last);
     const beginRename = () => {
       renameEnded.current = false;
       setRenameDraft(open.title);
@@ -271,23 +213,23 @@ export function AgentsCard({
       const text = renameDraft?.trim() ?? "";
       setRenameDraft(null);
       if (save && text && text !== open.title) {
-        api.agentRename(open.id, text).then(() => onChanged?.(), (reason) => setError(String(reason)));
+        api.agentRename(open.id, text).then(() => onChanged(), (reason) => setError(String(reason)));
       }
     };
     return (
       <div className={CARD}>
         <Pane onEscape={() => setOpenId(null)}>
-          <div className="flex items-center gap-2">
-            <button type="button" aria-label="Back" autoFocus onClick={() => setOpenId(null)} className={GLASS_ICON}>
+          <div className="flex min-h-9 items-center gap-3">
+            <button type="button" aria-label="Back" onClick={() => setOpenId(null)} className={GLASS_ICON}>
               <ChevronLeft size={18} className="-ml-0.5" aria-hidden="true" />
             </button>
             {renameDraft === null ? (
-              <>
-                <h3 className="min-w-0 truncate text-[16px] font-semibold leading-5 tracking-[-0.015em]">{open.title}</h3>
-                <button type="button" aria-label="Rename agent" onClick={beginRename} className={ICON_BUTTON}>
-                  <Pencil size={15} strokeWidth={1.75} aria-hidden="true" />
-                </button>
-              </>
+              <div className="min-w-0 flex-1">
+                <h3 className="truncate text-[16px] font-semibold leading-5 tracking-[-0.015em]">{open.title}</h3>
+                <p className="truncate text-[12px] leading-4 text-fg-3">
+                  {[last.model && modelName(last.model), `${STATE[last.state].toLowerCase()}${isWorking(last) ? "" : ` ${relativeTime(last.endedAt ?? last.updatedAt)}`}`].filter(Boolean).join(", ")}
+                </p>
+              </div>
             ) : (
               <input
                 aria-label="Agent title"
@@ -303,42 +245,35 @@ export function AgentsCard({
                   }
                 }}
                 onBlur={() => endRename(true)}
-                className="h-8 min-w-0 flex-1 rounded-[12px] bg-raised px-3 text-[15px] font-semibold text-fg outline-none focus:ring-[1.5px] focus:ring-hi/70"
+                className="h-9 min-w-0 flex-1 rounded-[12px] bg-raised px-3 text-[15px] font-semibold text-fg outline-none focus:ring-[1.5px] focus:ring-hi/70"
               />
             )}
-            <span className="flex-1" />
-            {isWorking(last) ? null : <StateIcon state={last.state} />}
-            {isWorking(last) ? (
-              <button type="button" aria-label="Stop" title="Stop" onClick={() => stop(last.id)} className={cn(ICON_BUTTON, "bg-active text-fg")}>
-                <Square size={11} fill="currentColor" aria-hidden="true" />
+            <span className="flex shrink-0 gap-2">
+              {last.controls.canPause ? (
+                <button type="button" aria-label="Pause" title="Pause" onClick={() => onPause(last.id)} className={GLASS_ICON}>
+                  <Pause size={15} aria-hidden="true" />
+                </button>
+              ) : null}
+              {last.controls.canResume ? (
+                <button type="button" aria-label="Resume" title="Resume" onClick={() => onResume(last.id)} className={GLASS_ICON}>
+                  <Play size={15} aria-hidden="true" />
+                </button>
+              ) : null}
+              <button type="button" aria-label="Rename agent" title="Rename" onClick={beginRename} className={GLASS_ICON}>
+                <Pencil size={15} aria-hidden="true" />
               </button>
-            ) : null}
-            {last.controls.canPause ? (
-              <button type="button" aria-label="Pause" onClick={() => onPause(last.id)} className={ICON_BUTTON}>
-                <Pause size={15} strokeWidth={1.75} aria-hidden="true" />
+              <button type="button" aria-label="Delete agent" title="Delete" onClick={() => remove(open.id)} className={GLASS_ICON}>
+                <Trash2 size={15} aria-hidden="true" />
               </button>
-            ) : null}
-            {last.controls.canResume ? (
-              <button type="button" aria-label="Resume" onClick={() => onResume(last.id)} className={ICON_BUTTON}>
-                <Play size={15} strokeWidth={1.75} aria-hidden="true" />
-              </button>
-            ) : null}
-            <button type="button" aria-label="Delete agent" onClick={() => remove(open.id)} className={ICON_BUTTON}>
-              <Trash2 size={15} strokeWidth={1.75} aria-hidden="true" />
-            </button>
+            </span>
           </div>
-          <ChatLog thread={thread} onReply={(text) => void send(text, open.id)} />
-          {errorLine}
-          <Composer
-            placeholder="Reply…"
-            busy={busy}
-            models={models}
-            model={model}
-            onModel={setModel}
-            thinking={thinking}
-            onThinking={setThinking}
-            onSend={(text) => send(text, open.id)}
+          <ChatLog
+            thread={thread}
+            onReply={(text) => void send({ text, files: [] })}
+            onRetry={again && !isWorking(last) ? () => void send({ text: again.message, files: again.files }) : undefined}
           />
+          {errorLine}
+          {composer("Reply", open.id, isWorking(last) ? last.id : undefined)}
         </Pane>
       </div>
     );
@@ -350,7 +285,7 @@ export function AgentsCard({
   const section = (title: string, part: string, list: AgentTask[][]) =>
     list.length ? (
       <section data-part={part} aria-label={title}>
-        <h3 className="px-2.5 pb-1 text-[12px] font-semibold text-fg-3">{title}</h3>
+        <h3 className="px-3.5 pb-1 text-[12px] font-semibold text-fg-3">{title}</h3>
         <div className={cn(GROUP, "flex flex-col")}>
           {list.map((thread) => (
             <AgentRow
@@ -372,16 +307,7 @@ export function AgentsCard({
         title="Agents"
         subtitle={working.length ? `${working.length} working` : "They work while you do something else"}
       />
-      <Composer
-        placeholder="Give an agent a task"
-        busy={busy}
-        models={models}
-        model={model}
-        onModel={setModel}
-        thinking={thinking}
-        onThinking={setThinking}
-        onSend={(text) => send(text, null)}
-      />
+      {composer("Give an agent a task")}
       {errorLine}
       {roots.length === 0 ? (
         <CardEmpty title="No tasks yet" hint="Try “Sort my Downloads folder by type” or “Compare these two PDFs”." />

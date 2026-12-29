@@ -75,8 +75,8 @@ type Bridge = {
   piEndpointSave(name: string, baseUrl: string, apiKey: string, models: string[]): Promise<PiProvider[]>;
   piProviderRemove(provider: string): Promise<PiProvider[]>;
   swoopAiStatus(): Promise<SwoopAiStatus>;
-  /** Asks every AI app on this PC; under a second. */
-  swoopAiSources(): Promise<AiSource[]>;
+  /** Asks every AI app on this PC; about a second. Agents get all of them, Swoop the connected ones. */
+  swoopAiSources(agents: boolean): Promise<AiSource[]>;
   swoopAiConnect(id: string, on: boolean): Promise<void>;
   /** Opens the app's own sign-in in a window. */
   swoopAiSignIn(id: string): Promise<void>;
@@ -288,7 +288,7 @@ const tauriBridge: Bridge = {
     invoke<PiProvider[]>("pi_endpoint_save", { name, baseUrl, apiKey, models }),
   piProviderRemove: (provider) => invoke<PiProvider[]>("pi_provider_remove", { provider }),
   swoopAiStatus: () => invoke<SwoopAiStatus>("swoop_ai_status"),
-  swoopAiSources: () => invoke<AiSource[]>("swoop_ai_sources"),
+  swoopAiSources: (agents) => invoke<AiSource[]>("swoop_ai_sources", { agents }),
   swoopAiConnect: (id, on) => invoke<void>("swoop_ai_connect", { id, on }),
   swoopAiSignIn: (id) => invoke<void>("swoop_ai_sign_in", { id }),
   agentStart: (request, parentId, context) => invoke<void>("agent_start", { request, parentId: parentId ?? null, context: context ?? null }),

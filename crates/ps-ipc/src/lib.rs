@@ -444,6 +444,9 @@ pub struct AgentStatus {
     pub runtime: Option<String>,
     #[serde(default)]
     pub model: Option<String>,
+    /// How much it thinks first; None is the model's own choice.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thinking: Option<String>,
     #[serde(default)]
     pub detail: Option<String>,
 }

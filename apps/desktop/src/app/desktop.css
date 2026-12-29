@@ -1177,7 +1177,6 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  max-width: 68ch;
   margin: 0;
   color: var(--ps-ink-3);
   font-size: var(--ps-text-meta);
@@ -1185,6 +1184,7 @@
 }
 
 .agent-safety p {
+  max-width: 68ch;
   margin: 0;
 }
 
