@@ -127,7 +127,7 @@ function AgentsStep() {
 }
 
 /** Search always stays on, so setup doesn't offer it. */
-const choice = (plugin: PluginInfo) => plugin.builtin && plugin.manifest.nativeCard !== "search";
+const choice = (plugin: PluginInfo) => plugin.builtin && !plugin.hidden && plugin.manifest.nativeCard !== "search";
 
 /** Setup's plugin step: every built-in plugin with its Release/Beta tag and a switch. */
 function PluginChoices() {

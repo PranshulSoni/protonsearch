@@ -55,9 +55,78 @@
         if (!name?.trim()) found.add(`A <${element.localName}> has no name. Add an aria-label.`);
         const box = element.getBoundingClientRect();
         const target = element.closest("label")?.getBoundingClientRect() ?? box;
-        if (Math.min(target.width, target.height) < 20) found.add(`${quote(name || element.localName)} is only ${Math.round(target.width)}x${Math.round(target.height)} px. Controls are at least 34 px high.`);
+        const least = element.matches("button, select, [role=button]") ? 32 : 20;
+        if (Math.min(target.width, target.height) < least) found.add(`${quote(name || element.localName)} is only ${Math.round(target.width)}x${Math.round(target.height)} px, which is hard to hit. Use the kit's buttons as they are: 34 px high or more.`);
       }
     }
+    // How the parts sit: what makes a card look made by a designer, or not.
+    const box = (element) => element.getBoundingClientRect();
+    const name = (element) => quote(element.ariaLabel || element.textContent || "") + ` (<${element.localName}${element.classList[0] ? ` class="${element.classList[0]}"` : ""}>)`;
+    const meet = (a, b) => [Math.min(a.right, b.right) - Math.max(a.left, b.left), Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top)];
+    const drawn = "svg, sw-chart, sw-ring, progress, canvas";
+    const chainOf = (element) => (element && element !== document.body ? [element, ...chainOf(element.parentElement)] : []);
+    // Every line of text as it is on screen, without what a list or strip has scrolled away.
+    const lines = [];
+    for (const element of all) {
+      if (element.closest(drawn)) continue;
+      for (const node of element.childNodes) {
+        if (node.nodeType !== 3 || !node.data.trim()) continue;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const at = range.getBoundingClientRect();
+        const scroller = element.closest(".list, .strip");
+        // The letters, without the empty space above and below them.
+        const air = at.height * 0.2;
+        const ink = { left: at.left, right: at.right, top: at.top + air, bottom: at.bottom - air, height: at.height };
+        const frame = element.closest(".list, .strip") ? null : chainOf(element).find((one) => getComputedStyle(one).overflowX === "hidden");
+        if (frame && getComputedStyle(frame).textOverflow !== "ellipsis" && getComputedStyle(frame).webkitLineClamp === "none" && at.width && (ink.right > box(frame).right + 2 || ink.bottom > box(frame).bottom + 2 || ink.left < box(frame).left - 2)) found.add(`${quote(node.data)} is cut off. Give it more room, fewer words or the class "truncate".`);
+        if (at.width && at.height && !(scroller && (at.bottom > box(scroller).bottom || at.right > box(scroller).right))) lines.push({ element, at: ink, text: node.data });
+      }
+    }
+    lines.slice(0, 150).forEach((one, index) => {
+      const other = lines.slice(index + 1, 150).find((next) => meet(one.at, next.at).every((part) => part > 3));
+      if (other) found.add(`${quote(one.text)} and ${quote(other.text)} are on top of each other.`);
+    });
+    const clear = (color) => read(color)[3] < 0.03;
+    const controls = all.filter((element) => element.matches("button, input, select, textarea, [role=button]") && !element.closest(".list"));
+    controls.forEach((one, index) => {
+      for (const other of controls.slice(index + 1)) {
+        if (one.contains(other) || (one.closest(".segmented") && one.parentElement === other.parentElement)) continue;
+        const [across, down] = meet(box(one), box(other));
+        if (across > 1 && down > 1) found.add(`${name(one)} and ${name(other)} overlap.`);
+        // Tabs without a background of their own may sit close.
+        else if (![one, other].some((control) => clear(getComputedStyle(control).backgroundColor)) && Math.max(across, down) > 4 && Math.min(across, down) > -5) found.add(`${name(one)} and ${name(other)} almost touch. Put them in a "row" or "grid": it leaves 8 px between them.`);
+      }
+    });
+    const blocks = all.filter((element) => !element.closest(drawn) && !element.matches("button, input, select, textarea, li, kbd, .dot, .bar") && (!clear(getComputedStyle(element).backgroundColor) || element.matches(".glass")) && box(element).width > 40 && box(element).height > 15);
+    for (const block of blocks) {
+      const css = getComputedStyle(block);
+      const at = box(block);
+      if (parseFloat(css.borderTopLeftRadius) < 6 && !block.parentElement.closest(".art")) found.add(`${name(block)} has sharp corners. Use a "tile" or border-radius: calc(16px * var(--round)).`);
+      const inner = blocks.find((other) => other !== block && block.contains(other) && !other.matches(".badge, .art") && box(other).width * box(other).height > at.width * at.height * 0.3);
+      if (inner) found.add(`${name(inner)} is a box inside a box. Give only one of the two a background.`);
+      const tight = lines.find(({ element, at: line }) => block.contains(element) && !element.closest("button, .strip") && (line.left - at.left < 5.5 || at.right - line.right < 3 || line.top - at.top < 1 || at.bottom - line.bottom < 1));
+      if (tight) found.add(`${quote(tight.text)} touches the edge of its box. A box needs 8 to 12 px of padding, as "tile" has.`);
+    }
+    for (const element of all) {
+      // Things side by side: the same kind has the same height, and an icon is level with its text.
+      const twins = [...element.children].filter((child) => child.matches(".tile, .toggle, .art") && shown(child));
+      const tall = twins.map((twin) => box(twin)).filter((at) => Math.abs(at.top - box(twins[0]).top) < 40).map((at) => at.height);
+      if (tall.length > 1 && Math.max(...tall) - Math.min(...tall) > 2 && new Set(twins.map((twin) => twin.classList[0])).size === 1) found.add(`The boxes next to ${name(twins[0])} have different heights. Put them in a "grid", with the same parts in each.`);
+      if (element.localName === "sw-icon") {
+        const icon = box(element);
+        const word = lines.find((line) => line.element.parentElement === element.parentElement || line.element === element.parentElement);
+        if (word && word.at.height < 34 && meet(icon, word.at)[1] > 4 && Math.abs((icon.top + icon.bottom - word.at.top - word.at.bottom) / 2) > 3.5) found.add(`The icon beside ${quote(word.text)} isn't level with it. Put both in a "row", or in a "tile" to stand under each other.`);
+      }
+    }
+    // One left and one right edge for the whole card. Something centred, or well inside, is on purpose.
+    const rows = [...document.body.children].filter((element) => all.includes(element) && getComputedStyle(element).position !== "absolute").map(box);
+    const off = (at, side) => rows.some((other) => Math.abs(other[side] - at[side]) > 1.5 && Math.abs(other[side] - at[side]) < 16);
+    if (rows.some((at) => off(at, "left")) || rows.filter((at) => at.width > width * 0.7).some((at) => rows.filter((other) => other.width > width * 0.7).some((other) => Math.abs(other.right - at.right) > 1.5 && Math.abs(other.right - at.right) < 16))) found.add("The parts of the card don't start or end at the same edge. Leave out side margins and paddings of your own: the kit lines everything up.");
+    const sizes = new Set(lines.filter(({ element }) => !element.closest(".badge, kbd")).map(({ element }) => Math.round(parseFloat(getComputedStyle(element).fontSize))));
+    if (sizes.size > 5) found.add(`There are ${sizes.size} sizes of text (${[...sizes].sort((a, b) => b - a).join(", ")} px). Use at most four: "hero", "title" or a tile's value, plain text and "muted".`);
+    const words = lines.filter(({ element }) => !element.closest(".list, textarea")).map(({ text }) => text.trim()).join(" ").split(/\s+/).length;
+    if (words > 70) found.add(`There are ${words} words on the card. People glance at it: keep about 40, and put items in a "list".`);
     parent.postMessage({ swoop: 0, op: "check", args: { found: [...found].slice(0, 8) } }, "*");
   });
 </script>

@@ -960,6 +960,9 @@ pub struct IslandSettings {
     /// Resting the mouse on the island's place at the top of the screen opens it.
     #[serde(default = "default_true")]
     pub open_on_hover: bool,
+    /// A small bar at the top of the screen while the island is closed, so people see where it is.
+    #[serde(default = "default_true")]
+    pub show_bar: bool,
     /// Once the mouse has been on the island, leaving it closes it, however it was opened.
     #[serde(default = "default_true")]
     pub close_on_leave: bool,
@@ -994,6 +997,7 @@ impl Default for IslandSettings {
             skip_disabled: true,
             return_to_search: true,
             open_on_hover: true,
+            show_bar: true,
             close_on_leave: true,
             close_delay_ms: default_close_delay(),
             animation_speed: default_animation_speed(),

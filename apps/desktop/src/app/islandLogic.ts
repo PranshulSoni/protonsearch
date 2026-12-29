@@ -4,6 +4,7 @@
 // derived here and never persisted.
 
 import type {
+  PluginInfo,
   IslandAnchor,
   IslandCardConfig,
   IslandCardId,
@@ -159,7 +160,17 @@ export function pluginOf(card: IslandCardId): string {
 
 /** The built-in card a plugin stands in for (its manifest names the card or that card's plugin). */
 export function replacedCard(manifest: PluginManifest): IslandCardId | null {
-  return manifest.replaces ? (NATIVE_PLUGIN[manifest.replaces] ?? manifest.replaces) : null;
+  if (!manifest.replaces) return null;
+  const card = NATIVE_PLUGIN[manifest.replaces] ?? manifest.replaces;
+  return V9_CARD_ORDER.includes(card) ? card : `plugin:${card}`;
+}
+
+/** The plugin shown under a name: a built-in card's rebuilt version while that is the one used, and the other way round. */
+export function pluginNamed(plugins: readonly PluginInfo[], name: string): PluginInfo | undefined {
+  const known = plugins.find(({ manifest }) => manifest.id === name || manifest.nativeCard === name);
+  if (known && !known.hidden) return known;
+  const own = pluginOf((known?.manifest.replaces ?? name) as IslandCardId);
+  return plugins.find(({ manifest, hidden }) => !hidden && (manifest.id === own || (manifest.replaces && pluginOf(manifest.replaces as IslandCardId) === own)));
 }
 
 /** Where a plugin's card sorts: a stand-in sits in its original's place until it is moved. */

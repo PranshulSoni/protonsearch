@@ -404,9 +404,13 @@ fn place_island(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
 
 /// Saves where the island lives and moves it there.
 fn change_placement(app: &AppHandle, change: impl FnOnce(&mut ps_ipc::IslandPlacement)) {
+    change_island(app, |island| change(&mut island.placement));
+}
+
+fn change_island(app: &AppHandle, change: impl FnOnce(&mut ps_ipc::IslandSettings)) {
     let state = app.state::<AppState>();
     let mut launcher = state.engine.settings().launcher.clone();
-    change(&mut launcher.island.placement);
+    change(&mut launcher.island);
     match state.engine.update_settings(SettingsPatch { launcher: Some(launcher), ..Default::default() }) {
         Ok(settings) => {
             let _ = app.emit("settings:changed", settings);
@@ -484,6 +488,10 @@ fn open_island_window(app: &AppHandle, peek: bool) {
             return;
         }
     };
+    // Two ways of noticing the mouse, the bar and the edge around it: the first one opens it.
+    if peek && win.is_visible().unwrap_or(false) {
+        return;
+    }
     ISLAND_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     hide_launcher_window(app);
     // At its full size; the page says how much of it the card needs as it opens.
@@ -514,13 +522,11 @@ fn open_island_window(app: &AppHandle, peek: bool) {
     let unit = win.scale_factor().unwrap_or(1.0) * window_ui_scale(&win);
     let room = win.inner_size().ok().map(|size| [f64::from(size.width) / unit, f64::from(size.height) / unit]);
     let _ = win.emit("island:shown", serde_json::json!({ "peek": peek, "side": side.map(|s| s.0), "edge": side.and_then(|s| s.1), "room": room }));
-    if side.is_some() {
-        // The page starts as the same orb, and needs a moment for its first frame.
-        std::thread::spawn(|| {
-            std::thread::sleep(std::time::Duration::from_millis(70));
-            orb::covered(true);
-        });
-    }
+    // The page starts as the same orb or bar, and needs a moment for its first frame.
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_millis(70));
+        orb::covered(true);
+    });
 }
 
 fn toggle_island(app: &AppHandle) {
@@ -926,7 +932,7 @@ fn build_island_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
                 .try_state::<AppState>()
                 .map(|state| state.engine.settings().launcher.island.hide_on_focus_loss)
                 .unwrap_or(true);
-            if hide && !PICKING.load(Ordering::SeqCst) {
+            if hide && !PICKING.load(Ordering::SeqCst) && shot::TAKING.load(Ordering::SeqCst) == 0 {
                 // Animated like every other dismissal instead of vanishing.
                 dismiss_island(&island_for_focus);
             }
@@ -2197,8 +2203,8 @@ fn plugin_card_response(app: &AppHandle, path: &str) -> tauri::http::Response<Ve
     }
     let mut parts = path.trim_start_matches('/').splitn(2, '/');
     let (id, file) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
-    if file == "photo" {
-        return match app.try_state::<AppState>().and_then(|state| plugins::photo(&state.data_dir, id)) {
+    if let Some(version) = file.strip_prefix("photo") {
+        return match app.try_state::<AppState>().and_then(|state| plugins::photo(&state.data_dir, id, version.strip_prefix('-'))) {
             Some((kind, bytes)) => tauri::http::Response::builder()
                 .header("Content-Type", kind)
                 // Its address changes with the plugin.
@@ -2237,9 +2243,16 @@ fn plugin_card_response(app: &AppHandle, path: &str) -> tauri::http::Response<Ve
     }
 }
 
+/// The plugins folder as the windows know it.
+static PLUGINS_SEEN: std::sync::Mutex<Option<std::time::SystemTime>> = std::sync::Mutex::new(None);
+
 /// Every window reloads its plugins on plugins:changed.
 fn plugins_changed(app: &AppHandle, result: Result<Vec<plugins::PluginInfo>, String>) -> Result<Vec<plugins::PluginInfo>, String> {
     if result.is_ok() {
+        // The windows hear about it now, not a second time from the watcher.
+        if let (Ok(mut seen), Some(state)) = (PLUGINS_SEEN.lock(), app.try_state::<AppState>()) {
+            *seen = plugins::folder_stamp(&state.data_dir);
+        }
         let _ = app.emit("plugins:changed", ());
         if let Some(state) = app.try_state::<AppState>() {
             let programs = state.programs.clone();
@@ -2279,15 +2292,39 @@ fn plugin_create(
     manifest: Option<plugins::Manifest>,
     files: Option<std::collections::BTreeMap<String, String>>,
 ) -> Result<Vec<plugins::PluginInfo>, String> {
-    let (manifest, files) = match (folder, manifest, files) {
+    let (mut manifest, files) = match (folder, manifest, files) {
         (Some(folder), _, _) => plugins::read_folder(&folder)?,
         (None, Some(manifest), Some(files)) => (manifest, files),
         _ => return Err("The plugin arrived incomplete. Ask again to retry.".into()),
     };
+    plugins::adopt(&state.data_dir, &mut manifest);
     let result = shot::save(&state.data_dir, manifest, &files, |manifest, files| shot::take(&app, manifest, files))
         .map(|_| plugins::list(&state.data_dir))
         .map_err(|refused| refused.text);
     plugins_changed(&app, result)
+}
+
+/// What an in-app agent's plugin would be once saved: its card's id, and whether the user has it.
+#[tauri::command(async)]
+fn plugin_draft(state: tauri::State<'_, AppState>, folder: Option<PathBuf>, manifest: Option<plugins::Manifest>) -> Result<serde_json::Value, String> {
+    let mut manifest = match (folder, manifest) {
+        (Some(folder), _) => plugins::read_folder(&folder)?.0,
+        (None, Some(manifest)) => manifest,
+        _ => return Err("The plugin arrived incomplete. Ask again to retry.".into()),
+    };
+    plugins::adopt(&state.data_dir, &mut manifest);
+    Ok(serde_json::json!({ "id": manifest.id, "name": manifest.name, "changes": manifest.changes, "update": plugins::has(&state.data_dir, &manifest) }))
+}
+
+#[tauri::command(async)]
+fn plugin_versions(state: tauri::State<'_, AppState>, id: String) -> Result<Vec<plugins::Version>, String> {
+    plugins::versions(&state.data_dir, &id)
+}
+
+/// `approved`: the user picked the version themselves, next to what it may do.
+#[tauri::command(async)]
+fn plugin_restore(app: AppHandle, state: tauri::State<'_, AppState>, id: String, version: String, approved: bool) -> Result<Vec<plugins::PluginInfo>, String> {
+    plugins_changed(&app, plugins::restore(&state.data_dir, &id, &version, approved))
 }
 
 /// A plugin's card opened: starts its program and returns what it last showed.
@@ -3237,21 +3274,22 @@ fn main() {
                     let state = plugin_app.state::<AppState>();
                     (state.data_dir.clone(), state.programs.clone())
                 };
-                let mut seen = plugins::folder_stamp(&data_dir);
+                if let Ok(mut seen) = PLUGINS_SEEN.lock() {
+                    *seen = plugins::folder_stamp(&data_dir);
+                }
                 programs.sync();
                 loop {
                     std::thread::sleep(std::time::Duration::from_secs(2));
                     programs.sweep(plugin_app.get_webview_window("island").is_some_and(|win| win.is_visible().unwrap_or(false)));
                     shot::answer(&data_dir, |manifest, files| shot::take(&plugin_app, manifest, files));
                     let now = plugins::folder_stamp(&data_dir);
-                    if now != seen {
-                        seen = now;
+                    if PLUGINS_SEEN.lock().is_ok_and(|mut seen| std::mem::replace(&mut *seen, now) != now) {
                         let _ = plugin_app.emit("plugins:changed", ());
                         programs.sync();
-                        // An AI app made one: ask right away, on the island.
-                        if let Some((id, update)) = plugins::take_made(&data_dir) {
-                            open_island_card(&plugin_app, serde_json::json!({ "do": "made", "id": id, "update": update }));
-                        }
+                    }
+                    // An AI app made one: ask right away, on the island.
+                    if let Some((id, update)) = plugins::take_made(&data_dir) {
+                        open_island_card(&plugin_app, serde_json::json!({ "do": "made", "id": id, "update": update }));
                     }
                 }
             });
@@ -3325,6 +3363,9 @@ fn main() {
             plugin_publish,
             plugin_uninstall,
             plugin_create,
+            plugin_draft,
+            plugin_versions,
+            plugin_restore,
             plugin_fetch,
             plugin_program_open,
             plugin_program_call,

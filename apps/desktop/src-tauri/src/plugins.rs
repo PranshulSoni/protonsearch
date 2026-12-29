@@ -144,6 +144,9 @@ pub struct Manifest {
     /// on, it takes that card's place.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replaces: Option<String>,
+    /// What is new in this version, in a few words, for the user's list of versions.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub changes: String,
     /// "release" or "beta", shown as a tag on the plugin's card.
     #[serde(default)]
     pub stage: Option<String>,
@@ -174,6 +177,11 @@ pub struct PluginInfo {
     /// Installed from the Store, so it is someone's published plugin.
     pub from_store: bool,
     pub enabled: bool,
+    /// Not shown anywhere: one of Swoop's own cards while the user's rebuilt version is used, or
+    /// that version while the original is.
+    pub hidden: bool,
+    /// When it was last saved, so only a changed card is loaded again.
+    pub changed: u64,
     /// Ready to run: compatible, valid and its dependencies are present and enabled.
     pub runnable: bool,
     /// Why it can't run, in plain words (empty when runnable).
@@ -193,6 +201,7 @@ struct Found {
     builtin: bool,
     issues: Vec<String>,
     searches: bool,
+    changed: u64,
 }
 
 type Stamp = std::time::SystemTime;
@@ -214,6 +223,10 @@ struct State {
     /// Plugins the user wants beta versions of.
     #[serde(default)]
     beta: Vec<String>,
+    /// Rebuilt versions of Swoop's own cards that the user uses instead of the original, also
+    /// while the card is off.
+    #[serde(default)]
+    standing: Vec<String>,
 }
 
 /// Built-in plugins: (manifest, files).
@@ -308,9 +321,27 @@ fn native_card(name: &str) -> Option<String> {
         .and_then(|m| m.native_card)
 }
 
+/// The built-in plugin a name stands for: its id, or its card's.
+fn original(name: &str) -> Option<Manifest> {
+    BUILTIN.iter().filter_map(|(text, _)| serde_json::from_str::<Manifest>(text).ok()).find(|m| m.id == name || m.native_card.as_deref() == Some(name))
+}
+
+/// The id of the built-in plugin this one is a rebuilt version of.
+fn rebuilds(manifest: &Manifest) -> Option<String> {
+    Some(original(manifest.replaces.as_deref()?)?.id)
+}
+
+/// The plugin used for a name: a built-in card's rebuilt version while it is the one used.
+fn in_use(plugins: &[PluginInfo], name: &str) -> Option<PluginInfo> {
+    let own = original(name).map(|m| m.id);
+    let shown = |p: &&PluginInfo| !p.hidden && (p.manifest.id == name || own.is_some() && (Some(&p.manifest.id) == own.as_ref() || rebuilds(&p.manifest) == own));
+    plugins.iter().find(shown).or_else(|| plugins.iter().find(|p| p.manifest.id == name)).cloned()
+}
+
 /// The card an edit is for: one of Swoop's own, or "plugin:<id>" for a plugin's.
 fn editable_card(data_dir: &Path, name: &str) -> Option<String> {
-    native_card(name).or_else(|| {
+    let rebuilt = in_use(&list(data_dir), name).filter(|p| !p.builtin && p.manifest.id != name);
+    rebuilt.map(|p| format!("plugin:{}", p.manifest.id)).or_else(|| native_card(name)).or_else(|| {
         let id = name.strip_prefix("plugin:").unwrap_or(name);
         list(data_dir).iter().any(|p| p.manifest.id == id && p.manifest.card.is_some()).then(|| format!("plugin:{id}"))
     })
@@ -481,8 +512,8 @@ fn problems(manifest: &Manifest) -> Vec<String> {
         issues.push("icon and photo must be data:image/... URIs.".into());
     }
     if let Some(card) = &manifest.replaces {
-        if native_card(card).is_none_or(|id| id == "search") || manifest.card.is_none() {
-            issues.push("replaces must name one of Swoop's own cards (not search), and the plugin needs a card.".into());
+        if original(card).is_none_or(|own| own.id == "search" || manifest.card.is_none() && (own.native_card.is_some() || own.card.is_some())) {
+            issues.push("replaces must name one of Swoop's own cards or plugins (not search), and a card's new version needs a card.".into());
         }
     }
     if manifest.parts.len() > 20 || !manifest.parts.keys().all(|part| !part.is_empty() && part.len() <= 30 && part.chars().all(|c| c.is_ascii_lowercase() || c == '-')) {
@@ -505,7 +536,7 @@ pub fn list(data_dir: &Path) -> Vec<PluginInfo> {
         if let Ok(manifest) = serde_json::from_str::<Manifest>(text) {
             let searches = files.iter().any(|(name, body)| manifest.main.as_deref() == Some(*name) && body.contains(SEARCHES));
             let issues = problems(&manifest);
-            found.push(Found { manifest, builtin: true, issues, searches });
+            found.push(Found { manifest, builtin: true, issues, searches, changed: 0 });
         }
     }
     let mut read = READ.lock().unwrap_or_else(|error| error.into_inner());
@@ -539,11 +570,11 @@ pub fn list(data_dir: &Path) -> Vec<PluginInfo> {
                     if issues.is_empty() {
                         issues = problems(&manifest);
                     }
+                    let changed = stamp.duration_since(std::time::UNIX_EPOCH).map_or(0, |at| at.as_millis() as u64);
                     if manifest.photo.is_some() {
-                        let version = stamp.duration_since(std::time::UNIX_EPOCH).map_or(0, |at| at.as_millis());
-                        manifest.photo = Some(format!("http://pscard.localhost/{}/photo?{version}", manifest.id));
+                        manifest.photo = Some(format!("http://pscard.localhost/{}/photo?{changed}", manifest.id));
                     }
-                    let plugin = Found { manifest, builtin: false, issues, searches };
+                    let plugin = Found { manifest, builtin: false, issues, searches, changed };
                     read.insert(path, (stamp, main, plugin.clone()));
                     found.push(plugin);
                 }
@@ -565,6 +596,7 @@ pub fn list(data_dir: &Path) -> Vec<PluginInfo> {
                             files: Vec::new(),
                             native_card: None,
                             replaces: None,
+                            changes: String::new(),
                             stage: None,
                             icon: None,
                             photo: None,
@@ -576,6 +608,7 @@ pub fn list(data_dir: &Path) -> Vec<PluginInfo> {
                         builtin: false,
                         issues: vec![format!("manifest.json can't be read: {error}")],
                         searches: false,
+                        changed: 0,
                     });
                 }
             }
@@ -585,9 +618,25 @@ pub fn list(data_dir: &Path) -> Vec<PluginInfo> {
     let enabled = |id: &str| !state.disabled.iter().any(|d| d == id);
     let versions: BTreeMap<String, (String, bool)> =
         found.iter().map(|Found { manifest: m, .. }| (m.id.clone(), (m.version.clone(), enabled(&m.id)))).collect();
+    // Which rebuilt version each built-in card uses, if any.
+    let mut standing: BTreeMap<String, String> = BTreeMap::new();
+    for by_switch in [false, true] {
+        for Found { manifest, .. } in found.iter().filter(|one| !one.builtin && one.issues.is_empty()) {
+            if if by_switch { enabled(&manifest.id) } else { state.standing.contains(&manifest.id) } {
+                if let Some(own) = rebuilds(manifest) {
+                    standing.insert(own, manifest.id.clone());
+                }
+            }
+        }
+    }
     found
         .into_iter()
-        .map(|Found { manifest, builtin, mut issues, searches }| {
+        .map(|Found { manifest, builtin, mut issues, searches, changed }| {
+            let hidden = if builtin {
+                standing.contains_key(&manifest.id)
+            } else {
+                !state.store.contains(&manifest.id) && issues.is_empty() && rebuilds(&manifest).is_some_and(|own| standing.get(&own) != Some(&manifest.id))
+            };
             for (dep, min) in &manifest.dependencies {
                 match versions.get(dep) {
                     None => issues.push(format!("Needs the \"{dep}\" plugin.")),
@@ -610,18 +659,21 @@ pub fn list(data_dir: &Path) -> Vec<PluginInfo> {
                     }
                 }
             }
-            PluginInfo { enabled: enabled(&manifest.id), runnable: issues.is_empty(), issues, builtin, searches, from_store: state.store.contains(&manifest.id), config, manifest }
+            PluginInfo { enabled: enabled(&manifest.id) && !(builtin && hidden), hidden, changed, runnable: issues.is_empty(), issues, builtin, searches, from_store: state.store.contains(&manifest.id), config, manifest }
         })
         .collect()
 }
 
-/// The picture `list` leaves out: its kind and bytes.
-pub fn photo(data_dir: &Path, id: &str) -> Option<(String, Vec<u8>)> {
+/// The picture `list` leaves out, or an earlier version's: its kind and bytes.
+pub fn photo(data_dir: &Path, id: &str, version: Option<&str>) -> Option<(String, Vec<u8>)> {
     use base64::Engine;
     if !valid_id(id) {
         return None;
     }
-    let manifest: Manifest = serde_json::from_str(&std::fs::read_to_string(plugins_dir(data_dir).join(id).join("manifest.json")).ok()?).ok()?;
+    let manifest: Manifest = match version {
+        Some(version) => read_version(data_dir, id, version).ok()?.0,
+        None => serde_json::from_str(&std::fs::read_to_string(plugins_dir(data_dir).join(id).join("manifest.json")).ok()?).ok()?,
+    };
     let photo = manifest.photo?;
     let (kind, body) = photo.strip_prefix("data:")?.split_once(',')?;
     let bytes = match kind.strip_suffix(";base64") {
@@ -656,8 +708,10 @@ pub fn source(data_dir: &Path, id: &str, file: &str) -> Result<String, String> {
 
 /// A plugin's manifest and all its files, whether or not it is on. For AI agents to read.
 pub fn package(data_dir: &Path, id: &str) -> Result<(Manifest, BTreeMap<String, String>), String> {
-    let plugin = list(data_dir).into_iter().find(|p| p.manifest.id == id).ok_or("Unknown plugin.")?;
+    let plugin = in_use(&list(data_dir), id).ok_or("Unknown plugin.")?;
     let mut manifest = plugin.manifest;
+    let id = manifest.id.clone();
+    let id = id.as_str();
     if !plugin.builtin {
         // With its picture.
         let text = std::fs::read_to_string(plugins_dir(data_dir).join(id).join("manifest.json")).map_err(|e| e.to_string())?;
@@ -705,6 +759,9 @@ pub fn save_from_agent(data_dir: &Path, manifest: &Manifest, files: &BTreeMap<St
     if old.as_ref().is_some_and(|p| p.builtin) {
         return Err("A built-in plugin already uses that id.".into());
     }
+    let mut manifest = manifest.clone();
+    manifest.version = next_version(data_dir, &manifest);
+    let manifest = &manifest;
     let was_off = old.as_ref().is_some_and(|p| !p.enabled);
     let stays_on = !was_off
         && load_state(data_dir).agent_made.iter().any(|made| made == id)
@@ -725,8 +782,211 @@ pub fn save_from_agent(data_dir: &Path, manifest: &Manifest, files: &BTreeMap<St
     let mut state = load_state(data_dir);
     state.agent_made.push(id.to_owned());
     state.store.retain(|other| other != id);
+    if !stays_on && !was_off {
+        // Until the user says yes, the original card shows.
+        state.standing.retain(|other| other != id);
+    }
     save_state(data_dir, &state)?;
     find(list(data_dir)).ok_or("The plugin wasn't saved.".into())
+}
+
+/// Makes an agent's plugin the new version of the card it is about. One of Swoop's own cards has
+/// one rebuilt version at a time, whatever id the agent chose, and a second plugin with a name the
+/// user already has is a change to that one.
+pub fn adopt(data_dir: &Path, manifest: &mut Manifest) {
+    let plugins = list(data_dir);
+    if !plugins.iter().any(|p| p.manifest.id == manifest.id) && manifest.replaces.is_none() {
+        let name = manifest.name.trim().to_lowercase();
+        if let Some(same) = plugins.iter().find(|p| !p.hidden && p.manifest.name.trim().to_lowercase() == name) {
+            manifest.id = same.manifest.id.clone();
+        }
+    }
+    if let Some(own) = original(&manifest.id) {
+        manifest.id = format!("my-{}", own.id);
+        manifest.replaces = Some(own.id);
+    } else if manifest.replaces.is_none() {
+        manifest.replaces = plugins.iter().find(|p| p.manifest.id == manifest.id).and_then(|p| p.manifest.replaces.clone());
+    }
+    let Some(own) = rebuilds(manifest) else { return };
+    let mine = plugins.iter().filter(|p| !p.builtin && !p.from_store && rebuilds(&p.manifest).as_ref() == Some(&own));
+    if let Some(mine) = mine.max_by_key(|p| (!p.hidden, p.manifest.id == manifest.id, p.changed)) {
+        manifest.id = mine.manifest.id.clone();
+    }
+}
+
+/// Whether the user already has the card this plugin is about.
+pub fn has(data_dir: &Path, manifest: &Manifest) -> bool {
+    manifest.replaces.is_some() || list(data_dir).iter().any(|p| p.manifest.id == manifest.id)
+}
+
+/// How many earlier versions of a plugin are kept.
+const KEPT_VERSIONS: usize = 30;
+/// Names Swoop's own design among a card's versions.
+pub const ORIGINAL: &str = "original";
+
+/// A version of a plugin the user can go back to.
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Version {
+    pub version: String,
+    pub changes: String,
+    /// When it was made, in milliseconds.
+    pub saved: u64,
+    pub permissions: Vec<String>,
+    /// It runs its own program, with full access to the PC.
+    pub runs: bool,
+    #[serde(default)]
+    pub current: bool,
+    #[serde(default)]
+    pub photo: Option<String>,
+}
+
+impl Version {
+    fn of(manifest: &Manifest, saved: u64) -> Self {
+        Self {
+            version: manifest.version.trim().into(),
+            changes: manifest.changes.chars().filter(|c| !c.is_control()).take(100).collect(),
+            saved,
+            permissions: manifest.permissions.clone(),
+            runs: !manifest.run.is_empty(),
+            current: false,
+            photo: None,
+        }
+    }
+}
+
+fn versions_dir(data_dir: &Path, id: &str) -> PathBuf {
+    data_dir.join("plugin-versions").join(id)
+}
+
+/// Named by the numbers, so nothing else in a version's text reaches the disk.
+fn version_file(data_dir: &Path, id: &str, text: &str) -> Option<PathBuf> {
+    let (major, minor, patch, beta) = version(text)?;
+    let beta = if beta == u32::MAX { String::new() } else { format!("-beta.{beta}") };
+    Some(versions_dir(data_dir, id).join(format!("{major}.{minor}.{patch}{beta}.json")))
+}
+
+/// The earlier versions, oldest first. The AI reads this file too (ps-agent, client.rs).
+fn kept_versions(data_dir: &Path, id: &str) -> Vec<Version> {
+    std::fs::read_to_string(versions_dir(data_dir, id).join("history.json")).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default()
+}
+
+fn read_version(data_dir: &Path, id: &str, text: &str) -> Result<(Manifest, BTreeMap<String, String>), String> {
+    let missing = || format!("There is no version {text} to go back to.");
+    let body = std::fs::read_to_string(version_file(data_dir, id, text).ok_or_else(missing)?).map_err(|_| missing())?;
+    serde_json::from_str(&body).map_err(|e| format!("Version {text} can't be read: {e}"))
+}
+
+/// Keeps the installed version before another one takes its place.
+fn keep_version(data_dir: &Path, plugin: &PluginInfo) -> Result<(), String> {
+    let id = &plugin.manifest.id;
+    let (manifest, files) = package(data_dir, id)?;
+    let file = version_file(data_dir, id, &manifest.version).ok_or("Invalid version.")?;
+    std::fs::create_dir_all(versions_dir(data_dir, id)).map_err(|e| e.to_string())?;
+    std::fs::write(file, serde_json::to_vec(&(&manifest, &files)).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    let mut kept = kept_versions(data_dir, id);
+    // One that was gone back to keeps the time it was made.
+    let made = kept.iter().find(|one| version(&one.version) == version(&manifest.version)).map_or(plugin.changed, |one| one.saved);
+    kept.retain(|one| version(&one.version) != version(&manifest.version));
+    kept.push(Version::of(&manifest, made));
+    kept.sort_by_key(|one| version(&one.version));
+    while kept.len() > KEPT_VERSIONS {
+        let oldest = kept.remove(0);
+        let _ = version_file(data_dir, id, &oldest.version).map(std::fs::remove_file);
+    }
+    std::fs::write(versions_dir(data_dir, id).join("history.json"), serde_json::to_vec_pretty(&kept).map_err(|e| e.to_string())?).map_err(|e| e.to_string())
+}
+
+/// The version an agent's plugin gets: its own, unless the card already had that one or a later one.
+fn next_version(data_dir: &Path, manifest: &Manifest) -> String {
+    let installed = list(data_dir).into_iter().filter(|p| p.manifest.id == manifest.id).map(|p| p.manifest.version);
+    let own = manifest.replaces.as_deref().and_then(original).map(|own| own.version);
+    let highest = kept_versions(data_dir, &manifest.id).into_iter().map(|one| one.version).chain(installed).chain(own).filter_map(|text| version(&text)).max();
+    match highest {
+        Some((major, minor, patch, beta)) if version(&manifest.version) <= highest => format!("{major}.{minor}.{}", patch + u32::from(beta == u32::MAX)),
+        _ => manifest.version.clone(),
+    }
+}
+
+/// The installed plugin that holds a card's versions, and the built-in one it rebuilds.
+fn versioned(data_dir: &Path, name: &str) -> Result<(Option<PluginInfo>, Option<Manifest>), String> {
+    let plugins = list(data_dir);
+    let name = name.strip_prefix("plugin:").unwrap_or(name);
+    let plugin = in_use(&plugins, name).ok_or(format!("Swoop has no card called \"{name}\"."))?;
+    if !plugin.builtin {
+        let own = plugin.manifest.replaces.as_deref().and_then(original);
+        return Ok((Some(plugin), own));
+    }
+    let own = Some(plugin.manifest.id.clone());
+    let mine = plugins.into_iter().filter(|p| !p.builtin && !p.from_store && rebuilds(&p.manifest) == own).max_by_key(|p| p.changed);
+    Ok((mine, Some(plugin.manifest)))
+}
+
+/// Every version of a card, newest first. Swoop's own design comes last.
+pub fn versions(data_dir: &Path, name: &str) -> Result<Vec<Version>, String> {
+    let (mine, own) = versioned(data_dir, name)?;
+    let mut all = Vec::new();
+    let mut original_shown = true;
+    if let Some(PluginInfo { manifest, hidden, changed, .. }) = mine {
+        original_shown = hidden;
+        all = kept_versions(data_dir, &manifest.id);
+        let made = all.iter().find(|one| version(&one.version) == version(&manifest.version)).map_or(changed, |one| one.saved);
+        all.retain(|one| version(&one.version) != version(&manifest.version));
+        for one in &mut all {
+            one.photo = Some(format!("http://pscard.localhost/{}/photo-{}", manifest.id, one.version));
+        }
+        all.push(Version { current: !hidden, photo: manifest.photo.clone(), ..Version::of(&manifest, made) });
+        all.sort_by_key(|one| std::cmp::Reverse(version(&one.version)));
+    }
+    if let Some(own) = own {
+        all.push(Version { version: ORIGINAL.into(), current: original_shown, ..Version::of(&own, 0) });
+    }
+    Ok(all)
+}
+
+/// Goes back (or forward) to a version of a card. `approved`: the user chose it and saw what it
+/// may do; otherwise it can't get more access than the card has now.
+pub fn restore(data_dir: &Path, name: &str, wanted: &str, approved: bool) -> Result<Vec<PluginInfo>, String> {
+    let (mine, own) = versioned(data_dir, name)?;
+    let mine = mine.ok_or("That card has only one version.")?;
+    let id = mine.manifest.id.as_str();
+    let all = versions(data_dir, name)?;
+    let wanted = wanted.trim();
+    // "previous": the one before the version in use.
+    let wanted = match wanted {
+        "previous" => all.iter().skip_while(|one| !one.current).nth(1).map(|one| one.version.clone()).ok_or("There is no earlier version.")?,
+        _ => wanted.to_owned(),
+    };
+    if wanted == ORIGINAL {
+        let own = own.ok_or("That card isn't one of Swoop's own, so it has no original.")?;
+        let _lock = MUTATION.lock().map_err(|e| e.to_string())?;
+        let mut state = load_state(data_dir);
+        state.standing.retain(|other| other != id);
+        state.disabled.retain(|other| other != id && other != &own.id);
+        state.disabled.push(id.to_owned());
+        save_state(data_dir, &state)?;
+        return Ok(list(data_dir));
+    }
+    let target = all.iter().find(|one| version(&one.version).is_some() && version(&one.version) == version(&wanted)).ok_or(format!("There is no version {wanted} to go back to."))?;
+    let has_now = |permission: &String| mine.enabled && mine.manifest.permissions.contains(permission);
+    if !approved && (!target.permissions.iter().all(has_now) || target.runs && !(mine.enabled && !mine.manifest.run.is_empty())) {
+        return Err("That version asks for more access than the card has now, so the user has to choose it: Plugins, then the card, then More.".into());
+    }
+    if version(&mine.manifest.version) != version(&target.version) {
+        let (manifest, files) = read_version(data_dir, id, &target.version)?;
+        if manifest.id != id {
+            return Err("That version belongs to another plugin.".into());
+        }
+        let made_by_agent = load_state(data_dir).agent_made.iter().any(|other| other == id);
+        write_files(data_dir, &manifest, &files, true)?;
+        if made_by_agent {
+            let _lock = MUTATION.lock().map_err(|e| e.to_string())?;
+            let mut state = load_state(data_dir);
+            state.agent_made.push(id.to_owned());
+            save_state(data_dir, &state)?;
+        }
+    }
+    set_enabled(data_dir, id, true)
 }
 
 /// Where a plugin's program keeps its own files; it survives updates.
@@ -781,9 +1041,24 @@ pub fn seed_fresh_install(data_dir: &Path) {
 pub fn set_enabled(data_dir: &Path, id: &str, enabled: bool) -> Result<Vec<PluginInfo>, String> {
     let _lock = MUTATION.lock().map_err(|e| e.to_string())?;
     let mut state = load_state(data_dir);
+    let plugins = list(data_dir);
+    let me = plugins.iter().find(|p| p.manifest.id == id);
+    let used = me.is_some_and(|p| p.enabled || state.standing.contains(&p.manifest.id));
     state.disabled.retain(|d| d != id);
     if !enabled {
         state.disabled.push(id.to_string());
+    }
+    if let Some(own) = me.and_then(|p| rebuilds(&p.manifest)) {
+        state.standing.retain(|other| other != id);
+        if enabled || used {
+            state.standing.push(id.to_string());
+        }
+        // One version of a card at a time.
+        for rival in plugins.iter().filter(|p| enabled && p.manifest.id != id && rebuilds(&p.manifest).as_ref() == Some(&own)) {
+            state.standing.retain(|other| other != &rival.manifest.id);
+            state.disabled.retain(|other| other != &rival.manifest.id);
+            state.disabled.push(rival.manifest.id.clone());
+        }
     }
     save_state(data_dir, &state)?;
     Ok(list(data_dir))
@@ -967,6 +1242,10 @@ fn write_files(
         if previous > next && !from_store {
             return Err(format!("Version {} is installed, which is newer.", old.manifest.version));
         }
+        if previous != next {
+            // A plugin that can't be read has nothing to go back to.
+            let _ = keep_version(data_dir, &old);
+        }
     }
     if staging.exists() {
         std::fs::remove_dir_all(&staging).map_err(|e| e.to_string())?;
@@ -1019,6 +1298,7 @@ pub fn uninstall(data_dir: &Path, id: &str) -> Result<Vec<PluginInfo>, String> {
     }
     std::fs::remove_dir_all(plugins_dir(data_dir).join(id)).map_err(|e| e.to_string())?;
     let _ = std::fs::remove_dir_all(program_data(data_dir, id));
+    let _ = std::fs::remove_dir_all(versions_dir(data_dir, id));
     let _ = std::fs::remove_file(crate::plugin_log::path(data_dir, id));
     let mut edits = card_edits(data_dir);
     if edits.remove(&format!("plugin:{id}")).is_some() {
@@ -1027,7 +1307,7 @@ pub fn uninstall(data_dir: &Path, id: &str) -> Result<Vec<PluginInfo>, String> {
     let mut state = load_state(data_dir);
     state.disabled.retain(|d| d != id);
     state.config.remove(id);
-    for ids in [&mut state.agent_made, &mut state.store, &mut state.beta] {
+    for ids in [&mut state.agent_made, &mut state.store, &mut state.beta, &mut state.standing] {
         ids.retain(|other| other != id);
     }
     save_state(data_dir, &state)?;
@@ -1124,6 +1404,65 @@ mod tests {
         set_enabled(&data, "google-search", true).unwrap();
         seed_fresh_install(&data);
         assert_eq!(list(&data).iter().find(|p| p.manifest.id == "google-search").map(|p| p.enabled), Some(true));
+    }
+
+    #[test]
+    fn a_built_in_card_is_updated_in_place_and_every_version_can_come_back() {
+        let data = temp("versions");
+        let make = |id: &str, name: &str, version: &str, extra: &str| {
+            let mut manifest: Manifest = serde_json::from_str(&format!(
+                r#"{{"id":"{id}","name":"{name}","version":"{version}","apiVersion":1,"description":"The weather.","card":"card.html","changes":"New {version}","icon":"{}"{extra}}}"#,
+                crate::plugin_rules::ICON
+            ))
+            .unwrap();
+            adopt(&data, &mut manifest);
+            save_from_agent(&data, &manifest, &BTreeMap::from([("card.html".into(), format!("<p>{version}</p>"))])).unwrap()
+        };
+        let shown = || list(&data).into_iter().filter(|p| !p.hidden && (p.manifest.id == "weather" || p.manifest.replaces.is_some())).map(|p| p.manifest.id).collect::<Vec<_>>();
+        let used = || versions(&data, "weather").unwrap().into_iter().find(|one| one.current).unwrap().version;
+
+        // Until the user says yes the original stays; then there is still one Weather.
+        let first = make("sky-weather", "Weather", "1.0.0", r#","replaces":"weather""#);
+        assert_eq!((first.manifest.id.as_str(), first.manifest.version.as_str(), first.enabled), ("sky-weather", "1.0.1", false));
+        assert_eq!((shown(), used()), (vec!["weather".to_string()], ORIGINAL.to_string()));
+        set_enabled(&data, "sky-weather", true).unwrap();
+        assert_eq!((shown(), used()), (vec!["sky-weather".to_string()], "1.0.1".to_string()));
+
+        // From another chat, with another id or no "replaces": the same card, on, a version higher.
+        for (id, name, extra, version) in [("weather-two", "Sky", r#","replaces":"weather""#, "1.0.2"), ("weather", "Weather", "", "1.0.3"), ("new", "Weather", "", "1.0.4")] {
+            let next = make(id, name, "1.0.0", extra);
+            assert_eq!((next.manifest.id.as_str(), next.manifest.version.as_str(), next.enabled), ("sky-weather", version, true), "{id}");
+        }
+        assert_eq!(shown(), ["sky-weather"]);
+
+        // Turned off it stays the version in use: the original doesn't pop up.
+        set_enabled(&data, "sky-weather", false).unwrap();
+        assert_eq!(shown(), ["sky-weather"]);
+        set_enabled(&data, "sky-weather", true).unwrap();
+
+        let names = |all: Vec<Version>| all.into_iter().map(|one| one.version).collect::<Vec<_>>();
+        assert_eq!(names(versions(&data, "sky-weather").unwrap()), ["1.0.4", "1.0.3", "1.0.2", "1.0.1", "original"]);
+        restore(&data, "weather", "previous", false).unwrap();
+        assert_eq!(used(), "1.0.3");
+        restore(&data, "weather", "1.0.1", false).unwrap();
+        assert_eq!((used(), names(versions(&data, "weather").unwrap()).len()), ("1.0.1".into(), 5));
+        restore(&data, "weather", ORIGINAL, false).unwrap();
+        assert_eq!((shown(), used()), (vec!["weather".to_string()], ORIGINAL.to_string()));
+        restore(&data, "weather", "1.0.4", false).unwrap();
+        assert_eq!((shown(), used()), (vec!["sky-weather".to_string()], "1.0.4".to_string()));
+        assert!(restore(&data, "weather", "1.0.0/../../x", false).is_err());
+
+        // An older version that may do more is the user's to choose.
+        let online = make("sky-weather", "Weather", "2.0.0", r#","permissions":["network"]"#);
+        assert!(!online.enabled && shown() == ["weather"]);
+        set_enabled(&data, "sky-weather", true).unwrap();
+        restore(&data, "weather", "1.0.4", false).unwrap();
+        assert!(restore(&data, "weather", "2.0.0", false).is_err());
+        restore(&data, "weather", "2.0.0", true).unwrap();
+        assert_eq!(used(), "2.0.0");
+
+        uninstall(&data, "sky-weather").unwrap();
+        assert_eq!((shown(), versions(&data, "weather").unwrap().len()), (vec!["weather".to_string()], 1));
     }
 
     fn temp(name: &str) -> PathBuf {

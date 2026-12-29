@@ -10,7 +10,7 @@ import { buildAgentRunRequest, createAgentRunId } from "./agentRun";
 import { localIso } from "../island/cards/CalendarCard";
 import { addEvent } from "../lib/calendarStore";
 import { openWithPlugins } from "../lib/plugins";
-import { cardOf, setCardEnabled } from "./islandLogic";
+import { cardOf, pluginNamed, setCardEnabled } from "./islandLogic";
 
 export interface PaiAction {
   do: string;
@@ -51,6 +51,8 @@ export function describePai(action: PaiAction): string {
       return "Change which cards show";
     case "edit_card":
       return (action.reset === true ? "Reset " : "Edit ") + v("card") + " card";
+    case "card_version":
+      return v("card").replace(/^plugin:/, "") + (v("version") === "original" ? ": Swoop's original" : v("version") === "previous" ? ": the version before" : ": version " + v("version"));
     case "make_theme":
       return "Theme “" + v("name") + "”";
     case "theme":
@@ -281,7 +283,7 @@ export async function runPaiAction(action: PaiAction): Promise<void> {
     }
     case "cards": {
       const plugins = await api.pluginsList();
-      const find = (name: unknown) => plugins.find(({ manifest }) => manifest.id === name || manifest.nativeCard === name);
+      const find = (name: unknown) => pluginNamed(plugins, String(name));
       const list = (value: unknown) => (Array.isArray(value) ? value.map(find).filter((p) => p !== undefined) : []);
       const { launcher } = await api.getSettings();
       let { cards, order = [] } = launcher.island;
@@ -301,6 +303,11 @@ export async function runPaiAction(action: PaiAction): Promise<void> {
     case "edit_card": {
       const { card, name, accent, background, font, size, corners, css, hide, reset } = action as Partial<CardEdit> & { card?: string; reset?: boolean };
       await api.cardEdit(String(card), { name, accent, background, font, size, corners, css, hide, reset });
+      return;
+    }
+    case "card_version": {
+      const { switchVersion } = await import("./views/CardVersions");
+      await switchVersion(String(action.card ?? "").replace(/^plugin:/, ""), String(action.version ?? "previous"), false);
       return;
     }
     case "make_theme": {
@@ -326,11 +333,15 @@ export async function runPaiAction(action: PaiAction): Promise<void> {
  * Files and web pages can hold injected instructions, so once an agent has read any, only
  * these harmless actions run on their own; the rest wait for a click on their chip.
  */
-const AUTO_SAFE = ["edit_card", "make_theme", "theme", "cards", "search", "card", "hide", "app", "launcher", "note", "event", "todo", "reminder", "volume", "mute", "brightness", "media"];
+const AUTO_SAFE = ["edit_card", "card_version", "make_theme", "theme", "cards", "search", "card", "hide", "app", "launcher", "note", "event", "todo", "reminder", "volume", "mute", "brightness", "media"];
 
-/** A new card (create_plugin) always waits for its own button (AgentChat's AddCard). */
+/**
+ * A new card (create_plugin) always waits for its own button (AgentChat's AddCard), so nothing
+ * may take the user away from the chat before they have seen it.
+ */
 export function autoRunnable(actions: PaiAction[], readOutside = true): PaiAction[] {
-  return actions.filter((action) => action.do !== "create_plugin" && (!readOutside || AUTO_SAFE.includes(action.do)));
+  const offers = actions.some((action) => action.do === "create_plugin");
+  return actions.filter((action) => action.do !== "create_plugin" && !(offers && ["card", "app", "hide", "launcher"].includes(action.do)) && (!readOutside || AUTO_SAFE.includes(action.do)));
 }
 
 /** Runs actions in order; one failure does not stop the rest. */

@@ -9,13 +9,14 @@ import type { PluginInfo } from "../../bridge/types";
 import { clearPluginStorage } from "../../lib/plugins";
 import { ReorderGrid } from "../../components/ReorderGrid";
 import { useCardEdits } from "../../lib/cardEdits";
-import { cardOf, mergeOrder, placeOf, replacedCard, setCardEnabled, sortByOrder } from "../islandLogic";
+import { cardOf, mergeOrder, placeOf, pluginNamed, replacedCard, setCardEnabled, sortByOrder } from "../islandLogic";
 import { onPai } from "../paiActions";
 import type { Page } from "../sections";
 import { RouteHeading, StateNotice, Switch } from "../ui";
 import { useIslandSettings } from "../useIslandSettings";
 import PluginPage from "./PluginPage";
 import { ConfirmBar, PluginLogo, PluginPhoto } from "./pluginLook";
+import { switchVersion } from "./CardVersions";
 import "./settings.css";
 
 export default function PluginsView({ open, onNavigate }: { open: string | null; onNavigate: (page: Page) => void }) {
@@ -49,7 +50,8 @@ export default function PluginsView({ open, onNavigate }: { open: string | null;
   const cardIds = island.cards.map((card) => card.id as string);
   const plugins = sortByOrder(
     sortByOrder(
-      (loaded ?? []).map((plugin) => {
+      // One entry per card: the version the user has now.
+      (loaded ?? []).filter((plugin) => !plugin.hidden).map((plugin) => {
         const name = edits[cardOf(plugin.manifest) ?? ""]?.name;
         return name ? { ...plugin, manifest: { ...plugin.manifest, name } } : plugin;
       }),
@@ -109,7 +111,8 @@ export default function PluginsView({ open, onNavigate }: { open: string | null;
     error ? <StateNotice role="alert" title="That didn't work." body={error} /> : null;
 
   if (open) {
-    const plugin = plugins.find((item) => item.manifest.id === open);
+    const id = pluginNamed(loaded ?? [], open)?.manifest.id;
+    const plugin = plugins.find((item) => item.manifest.id === id);
     if (loaded && !plugin) {
       return (
         <div className="view">
@@ -125,12 +128,13 @@ export default function PluginsView({ open, onNavigate }: { open: string | null;
     return (
       <PluginPage
         plugin={plugin}
-        defaultName={(loaded ?? []).find((item) => item.manifest.id === open)!.manifest.name}
+        defaultName={(loaded ?? []).find((item) => item.manifest.id === id)!.manifest.name}
         edit={edits[card ?? ""] ?? {}}
         toggle={toggle(plugin)}
         card={card}
         onBack={() => onNavigate("plugins")}
         onConfig={(values) => run(() => api.pluginSetConfig(plugin.manifest.id, values))}
+        onVersion={(version) => run(() => switchVersion(plugin.manifest.id, version, true))}
         onRemove={async () => {
           const { id } = plugin.manifest;
           // Its shortcut goes too, or the keys would stay taken.

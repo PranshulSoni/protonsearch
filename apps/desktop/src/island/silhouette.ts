@@ -16,6 +16,9 @@ export function tabSize(edge: Edge): { width: number; height: number } {
   return edge === "top" || edge === "bottom" ? { width: 60, height: 44 } : { width: 44, height: 60 };
 }
 
+/** The bar at the closed island's place; its height is also BAR_HEIGHT in src-tauri/src/orb.rs. */
+export const BAR = { width: 104, height: 9 };
+
 /** s: the shoulder. sy: its depth, less when the surface is low. r: the corner. ry: its depth. */
 type Length = "s" | "sy" | "r" | "ry";
 type Offset = Partial<Record<Length, number>>;

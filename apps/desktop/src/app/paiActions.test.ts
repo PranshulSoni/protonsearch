@@ -38,6 +38,11 @@ describe("create_plugin action", () => {
 });
 
 describe("autoRunnable", () => {
+  it("stays in the chat while a card waits for its button", () => {
+    const made = parsePai('Done.\n@pai {"do":"create_plugin","folder":"C:\\\\work\\\\sky"}\n@pai {"do":"card","card":"weather"}\n@pai {"do":"mute","on":true}').actions;
+    expect(autoRunnable(made, false).map((action) => action.do)).toEqual(["mute"]);
+  });
+
   it("runs everything after a plain request, and only harmless actions once files or pages were read", () => {
     const actions = [{ do: "wifi", on: false }, { do: "edit_card", card: "media", accent: "#30d158" }];
     expect(autoRunnable(actions, false)).toEqual(actions);

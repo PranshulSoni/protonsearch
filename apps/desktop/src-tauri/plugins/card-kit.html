@@ -30,6 +30,7 @@
   /* Layout */
   .row { display: flex; align-items: center; gap: 8px; }
   .row > .grow, .row > input:not([type="checkbox"], [type="radio"], [type="color"]), .row > select { flex: 1; min-width: 0; }
+  .row:has(> .art) { gap: 14px; }
   .row.wrap { flex-wrap: wrap; }
   .row.spread { justify-content: space-between; }
   .row.center { justify-content: center; }
@@ -39,10 +40,15 @@
   .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
   .strip { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
   .strip > * { flex: none; scroll-snap-align: start; }
+  /* A few of them fill the row. */
+  .strip > .tile { flex: 1 0 auto; }
 
   /* Surfaces */
-  .tile { padding: 8px 12px; border-radius: calc(16px * var(--round)); background: var(--raised); }
-  .tile > strong { display: block; font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  /* Its parts stand under each other: label, icon, value. "center" for hours and days, "row" for side by side. */
+  .tile { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; padding: 10px 12px; border-radius: calc(16px * var(--round)); background: var(--raised); }
+  .tile.center { align-items: center; gap: 6px; min-width: 64px; padding: 10px 8px; text-align: center; }
+  .tile.row { flex-direction: row; justify-content: flex-start; gap: 8px; }
+  .tile > strong { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
   .tile.tint { background: var(--tint); }
   .art { display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: calc(14px * var(--round)); background: var(--tint); color: var(--accent); object-fit: cover; }
   .art.big { width: 96px; height: 96px; border-radius: calc(20px * var(--round)); }
@@ -72,19 +78,26 @@
   button:disabled { opacity: 0.45; cursor: default; }
   button[aria-pressed="true"], button[aria-selected="true"] { background: var(--hover); color: var(--accent); }
   .segmented { display: flex; padding: 3px; border-radius: var(--pill); background: var(--raised); }
-  .segmented > button { flex: 1; min-height: 30px; padding: 0 10px; background: none; color: var(--fg-2); }
+  .segmented > button { flex: 1; min-height: 32px; padding: 0 10px; background: none; color: var(--fg-2); }
   .segmented > button:is([aria-pressed="true"], [aria-selected="true"]) { background: var(--line); color: var(--fg); }
   .toggle { flex-direction: column; align-items: flex-start; justify-content: space-between; min-height: 72px; padding: 10px 12px; border-radius: calc(18px * var(--round)); text-align: start; }
   .toggle[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea { width: 100%; min-height: 38px; padding: 6px 12px; border: 0; border-radius: calc(14px * var(--round)); background: var(--raised); color: inherit; font: inherit; }
   textarea { min-height: 72px; resize: none; }
+  select { appearance: none; padding-right: 34px !important; background: linear-gradient(45deg, transparent 50%, var(--fg-2) 50%) right 18px center / 5px 5px no-repeat, linear-gradient(-45deg, transparent 50%, var(--fg-2) 50%) right 13px center / 5px 5px no-repeat, var(--raised) !important; font-weight: 600 !important; cursor: pointer; }
+  select:hover { background-color: var(--hover) !important; }
   option { background: Canvas; color: CanvasText; }
   ::placeholder { color: var(--fg-3); opacity: 1; }
   input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: var(--accent); }
-  input:is([type="checkbox"], [type="radio"]):not(.switch) { width: 20px; height: 20px; margin: 0; }
+  input:is([type="checkbox"], [type="radio"]):not(.switch) { appearance: none; position: relative; flex: none; width: 22px; height: 22px; margin: 0; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--fg-3); cursor: pointer; transition: background 160ms; }
+  input:is([type="checkbox"], [type="radio"]):not(.switch):checked { background: var(--accent); box-shadow: none; }
+  input:is([type="checkbox"], [type="radio"]):not(.switch):checked::after { content: ""; position: absolute; top: 5px; left: 8px; width: 6px; height: 10px; border: solid var(--on-accent); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+  input:is([type="checkbox"], [type="radio"]):not(.switch)::before { content: ""; position: absolute; inset: -9px; }
   input[type="range"] { width: 100%; min-height: 28px; margin: 0; }
   input[type="color"] { width: 44px; height: 34px; padding: 3px; border: 0; border-radius: 10px; background: var(--raised); }
   .switch { appearance: none; position: relative; flex: none; width: 44px; height: 26px; margin: 0; border-radius: 999px; background: var(--line); cursor: pointer; transition: background 160ms; }
+  /* Easier to hit than it looks. */
+  .switch::before { content: ""; position: absolute; inset: -8px -6px; }
   .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform 160ms ease-out; }
   .switch:checked { background: var(--accent); }
   .switch:checked::after { transform: translateX(18px); }
@@ -121,10 +134,16 @@
   sw-ring circle { fill: none; stroke: var(--line); stroke-width: 9; }
   sw-ring circle + circle { stroke: var(--accent); stroke-linecap: round; transition: stroke-dashoffset 300ms ease-out; }
   sw-chart { position: relative; display: block; height: 96px; }
-  sw-chart > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  sw-chart > .plot { position: relative; height: 100%; }
+  sw-chart:has(> .names) > .plot { height: calc(100% - 20px); }
+  sw-chart .names { position: relative; height: 20px; color: var(--fg-3); font-size: 11px; line-height: 20px; font-variant-numeric: tabular-nums; }
+  sw-chart .names > span { position: absolute; top: 4px; line-height: 16px; white-space: nowrap; transform: translateX(-50%); }
+  sw-chart .names > span:first-child:not(.mid) { transform: none; }
+  sw-chart .names > span:last-child:not(.mid) { transform: translateX(-100%); }
+  sw-chart svg { display: block; width: 100%; height: 100%; overflow: visible; }
   sw-chart .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke; }
   sw-chart .area { fill: var(--accent); opacity: 0.16; }
-  sw-chart .bar { fill: var(--accent); opacity: 0.45; }
+  sw-chart .bar { position: absolute; min-height: 4px; border-radius: 6px; background: var(--accent); opacity: 0.4; }
   sw-chart .bar.on { opacity: 1; }
   sw-chart .tip { position: absolute; top: 0; padding: 2px 8px; border-radius: 8px; background: var(--hover); font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; transform: translateX(-50%); white-space: nowrap; }
   sw-chart .mark { position: absolute; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: var(--accent); pointer-events: none; }
@@ -247,9 +266,19 @@
       const x = (index) => (bars ? ((index + 0.5) * 100) / values.length : values.length > 1 ? 1 + (index * 98) / (values.length - 1) : 50);
       const line = values.map((value, index) => `${x(index)},${y(value)}`).join(" ");
       const width = Math.min(12, 70 / values.length);
-      element.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">${bars
-        ? values.map((value, index) => `<rect class="bar" x="${x(index) - width / 2}" y="${Math.min(y(value), y(0))}" width="${width}" height="${Math.max(1, Math.abs(y(0) - y(value)))}"/>`).join("")
-        : `<polygon class="area" points="${x(0)},100 ${line} ${x(values.length - 1)},100"/><polyline class="line" points="${line}"/>`}</svg><span class="mark"></span><span class="tip"></span>`;
+      // At most seven names, evenly spread, so they never run into each other.
+      const step = Math.ceil(labels.length / 7);
+      const names = labels.length === values.length ? labels.map((label, index) => [label, index]).filter(([, index]) => (values.length - 1 - index) % step === 0) : [];
+      element.innerHTML = `<div class="plot">${bars
+        ? values.map((value, index) => `<span class="bar" style="left:${x(index) - width / 2}%;top:${Math.min(y(value), y(0))}%;width:${width}%;height:${Math.abs(y(0) - y(value))}%"></span>`).join("")
+        : `<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><polygon class="area" points="${x(0)},100 ${line} ${x(values.length - 1)},100"/><polyline class="line" points="${line}"/></svg>`}<span class="mark"></span><span class="tip"></span></div>`;
+      if (names.length > 1) {
+        const row = element.appendChild(Object.assign(document.createElement("div"), { className: "names", ariaHidden: "true" }));
+        for (const [label, index] of names) {
+          const name = row.appendChild(Object.assign(document.createElement("span"), { textContent: label, className: bars || (index > 0 && index < values.length - 1) ? "mid" : "" }));
+          name.style.left = `${x(index)}%`;
+        }
+      }
       const [mark, tip] = element.querySelectorAll(".mark, .tip");
       mark.hidden = bars;
       const point = (index, hover) => {

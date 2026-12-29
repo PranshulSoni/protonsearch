@@ -5,6 +5,7 @@ import { useState, type ReactNode } from "react";
 import { api } from "../../bridge/api";
 import type { CardEdit, PluginInfo, PluginStoreListing } from "../../bridge/types";
 import { Icon, RouteHeading } from "../ui";
+import { CardVersions } from "./CardVersions";
 import { CardLook, CardMore } from "./CardEditor";
 import { PrefRow } from "./PrefRow";
 import { ConfigFields } from "./ConfigFields";
@@ -55,6 +56,7 @@ export default function PluginPage({
   card,
   onBack,
   onConfig,
+  onVersion,
   onRemove,
   children,
 }: {
@@ -67,6 +69,8 @@ export default function PluginPage({
   card: string | null;
   onBack: () => void;
   onConfig: (values: Record<string, unknown>) => Promise<boolean>;
+  /** Puts another version of it on. */
+  onVersion: (version: string) => Promise<boolean>;
   onRemove: () => void;
   children?: ReactNode;
 }) {
@@ -106,6 +110,7 @@ export default function PluginPage({
       {native ? native() : null}
       {manifest.config.length ? <ConfigFields plugin={plugin} onSave={onConfig} /> : null}
       {card ? <CardLook card={card} name={manifest.name} edit={edit} /> : null}
+      {plugin.fromStore ? null : <CardVersions plugin={plugin} onUse={onVersion} />}
 
       {card || !plugin.builtin ? (
         <details className="more">
@@ -119,7 +124,7 @@ export default function PluginPage({
           {plugin.builtin ? null : removing ? (
             <ConfirmBar
               label="Confirm removal"
-              text={`Remove ${manifest.name} and its settings?`}
+              text={manifest.replaces ? `Delete all your versions of ${manifest.name}? Swoop's original comes back.` : `Remove ${manifest.name}, its settings and its earlier versions?`}
               action="Remove"
               danger
               onCancel={() => setRemoving(false)}
@@ -127,7 +132,7 @@ export default function PluginPage({
             />
           ) : (
             <button type="button" className="btn btn-ghost plugin-uninstall" onClick={() => setRemoving(true)}>
-              Remove plugin
+              {manifest.replaces ? "Delete my versions" : "Remove plugin"}
             </button>
           )}
         </details>

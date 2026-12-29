@@ -199,6 +199,23 @@ describe("V9 island surface", () => {
     expect(labels.some((label) => /Plugins|World Clock|Google Search/.test(label ?? ""))).toBe(false);
   });
 
+  it("never shows a card of Swoop's beside the user's own version of it, on or off", async () => {
+    const own = { id: "git", name: "Git", version: "1.0.0", description: "", author: "", apiVersion: 1, permissions: [], main: null, nativeCard: "git" as const, card: null, config: [], dependencies: {} };
+    const mine = { ...own, id: "my-git", version: "1.1.0", nativeCard: null, card: "card.html", replaces: "git" };
+    const plugins = vi.spyOn(api, "pluginsList").mockResolvedValue([
+      { manifest: own, builtin: true, hidden: true, enabled: true, runnable: true, issues: [], config: {} },
+      { manifest: mine, builtin: false, enabled: false, runnable: true, issues: [], config: {} },
+    ]);
+    try {
+      const element = await renderIsland();
+      const labels = () => [...element.querySelectorAll(".island-dot-button")].map((dot) => dot.getAttribute("aria-label"));
+      await waitFor(() => labels().length > 0 && !labels().includes("Go to Git card"));
+      expect(labels()).toContain("Go to Media card");
+    } finally {
+      plugins.mockRestore();
+    }
+  });
+
   it("orders every card, added plugins included, as saved", async () => {
     const settings = await api.getSettings();
     const saved = vi.spyOn(api, "getSettings").mockResolvedValue({

@@ -7,7 +7,7 @@ import { CARD_FONTS } from "../lib/cardEdits";
 import type { IslandLook } from "../lib/islandLook";
 import { themeColors, themeRound } from "../lib/themes";
 import { ORB } from "./islandDims";
-import { drawSilhouette, EDGES, SHOULDER, tabSize, type Edge } from "./silhouette";
+import { BAR, drawSilhouette, EDGES, SHOULDER, tabSize, type Edge } from "./silhouette";
 
 export const LOGO = "/brand/transparent-p-128.png";
 /** Across, on an attached tab. */
@@ -94,11 +94,14 @@ export function drawFace({ pad, grow = 1, label }: Face, theme: Theme | null, lo
   return canvas;
 }
 
-/** The orb attached to an edge: a tab growing out of it, centred like the ball. Flat, like the notch. */
-export function drawTab(edge: Edge, theme: Theme | null, look: Pick<IslandLook, "glass" | "liquidGlassLevel">, logo: CanvasImageSource, unit: number): HTMLCanvasElement {
+/**
+ * The orb attached to an edge: a tab growing out of it, centred like the ball. Flat, like the notch.
+ * Without a logo it is the slim bar of the closed island, with a line to grip.
+ */
+export function drawTab(edge: Edge, theme: Theme | null, look: Pick<IslandLook, "glass" | "liquidGlassLevel">, logo: CanvasImageSource | null, unit: number): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d")!;
-  const { width, height } = tabSize(edge);
+  const { width, height } = logo ? tabSize(edge) : BAR;
   // Room for the shoulders and the shadow.
   const pad = SHOULDER + 14;
   canvas.width = Math.ceil((width + pad * 2) * unit);
@@ -122,7 +125,15 @@ export function drawTab(edge: Edge, theme: Theme | null, look: Pick<IslandLook, 
   drawSilhouette(ctx, edge, pad, pad, width, height, Math.min(width, height) / 2);
   ctx.fill();
   ctx.restore();
-  ctx.drawImage(logo, pad + (width - TAB_LOGO) / 2, pad + (height - TAB_LOGO) / 2, TAB_LOGO, TAB_LOGO);
+  if (logo) ctx.drawImage(logo, pad + (width - TAB_LOGO) / 2, pad + (height - TAB_LOGO) / 2, TAB_LOGO, TAB_LOGO);
+  else {
+    // Seen on a black desktop too.
+    ctx.globalAlpha = 0.7;
+    ctx.fillStyle = theme ? themeColors(theme).text : "#f5f5f7";
+    ctx.beginPath();
+    ctx.roundRect(pad + width / 2 - 20, pad + 3, 40, 3, 1.5);
+    ctx.fill();
+  }
   return canvas;
 }
 
@@ -132,7 +143,7 @@ export async function sendOrbFaces(theme: Theme | null, look: IslandLook): Promi
   await document.fonts.ready;
   const unit = Math.max(1, window.devicePixelRatio);
   const ball = drawFace({ name: "rest", pad: 0 }, theme, look, logo, unit).toDataURL();
-  const pictures = [...FACES.map((face) => [face.name, drawFace(face, theme, look, logo, unit)] as const), ...EDGES.map((edge) => [edge, drawTab(edge, theme, look, logo, unit)] as const)];
+  const pictures = [...FACES.map((face) => [face.name, drawFace(face, theme, look, logo, unit)] as const), ...EDGES.map((edge) => [edge, drawTab(edge, theme, look, logo, unit)] as const), ["bar", drawTab("top", theme, look, null, unit)] as const];
   for (const [name, canvas] of pictures) {
     const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
     let text = "";

@@ -844,3 +844,38 @@
   justify-content: flex-end;
   gap: var(--space-2);
 }
+
+/* The versions of a card (CardVersions). */
+.card-versions > ul {
+  margin-bottom: 0;
+  padding: 0;
+  list-style: none;
+  overflow: hidden;
+  border-radius: var(--ps-radius-window);
+  background: var(--ps-surface);
+}
+
+.card-version {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--ps-app-card-pad);
+}
+
+.card-version + .card-version {
+  border-top: var(--ps-border) solid var(--ps-line-soft);
+}
+
+.plugin-page .card-version .plugin-photo {
+  flex: none;
+  width: 120px;
+  margin-bottom: 0;
+  border-radius: 10px;
+}
+
+.card-version-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}

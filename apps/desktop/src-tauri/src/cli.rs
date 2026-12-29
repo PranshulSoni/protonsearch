@@ -128,7 +128,11 @@ pub fn cli_done(id: u32, code: u8, text: String) {
 
 /// What AI apps can do through MCP, for the same words here.
 #[tauri::command(async)]
-pub fn cli_tool(state: tauri::State<'_, crate::AppState>, tool: String, args: serde_json::Value) -> Result<String, String> {
+pub fn cli_tool(app: AppHandle, state: tauri::State<'_, crate::AppState>, tool: String, args: serde_json::Value) -> Result<String, String> {
+    if tool == "check_plugin" {
+        let folder = args["folder"].as_str().ok_or("Which folder?")?;
+        return crate::shot::check(&state.data_dir, std::path::Path::new(folder), |manifest, files| crate::shot::take(&app, manifest, files)).map(with_picture).map_err(with_picture);
+    }
     if tool == "create_plugin" {
         return crate::mcp::create(&state.data_dir, &args).map(with_picture).map_err(with_picture);
     }

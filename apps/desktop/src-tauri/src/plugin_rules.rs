@@ -18,6 +18,7 @@ const CARD: &[(&str, &str)] = &[
     ("font-family", "Don't set font-family: cards use Swoop's font."),
     ("position:fixed", "Don't use position: fixed: the card sizes to its content."),
     ("100vh", "Don't use viewport heights: the card sizes to its content."),
+    ("backdrop-filter", "Swoop has its own liquid glass: add the class \"glass\" to a button, tile, list, segmented or toggle. backdrop-filter has nothing to blur here and makes the island slow."),
     ("outline:none", "Don't remove focus outlines: people use the keyboard."),
     ("outline:0", "Don't remove focus outlines: people use the keyboard."),
     ("<div onclick", "Use <button> for anything clickable, so the keyboard works."),
@@ -55,6 +56,13 @@ fn uses(code: &str, name: &str) -> bool {
         let after = code[at + name.len()..].chars().next();
         !before.is_some_and(word) && (!name.ends_with('.') || after.is_some_and(word))
     })
+}
+
+/// Browser names an element can't be found by: `name.textContent = "x"` changes the window's name.
+fn taken_id(html: &str) -> bool {
+    ["name", "status", "top", "parent", "self", "length", "event", "open", "close", "stop", "history", "location", "origin", "screen", "focus", "blur", "print", "find", "scroll"]
+        .iter()
+        .any(|id| html.contains(&format!("id=\"{id}\"")))
 }
 
 fn small_text(html: &str) -> bool {
@@ -125,6 +133,9 @@ pub fn problems(manifest: &Manifest, files: &BTreeMap<String, String>) -> Vec<&'
     let (main, card) = (text(&manifest.main), text(&manifest.card));
     found.extend(CARD.iter().filter(|(bad, _)| card.contains(bad)).map(|(_, why)| *why));
     found.extend(CARD_CALLS.iter().filter(|(bad, _)| uses(&card, bad)).map(|(_, why)| *why));
+    if taken_id(&card) {
+        found.push("An element's id is a name the browser uses itself (name, status, top, open, close, find...), so the script changes something else. Pick another id.");
+    }
     if small_text(&card) {
         found.push("Text must be at least 11px.");
     }
@@ -214,6 +225,8 @@ mod tests {
         for (card, main, word) in [
             ("<h1>X</h1>", "", "logo and name"),
             ("<style>p { font-size: 9px }</style>", "", "11px"),
+            ("<p id=\"name\"></p>", "", "another id"),
+            ("<div style=\"backdrop-filter: blur(9px)\">", "", "glass"),
             ("<script>await fetch('https://a.b')</script>", "", "main.js"),
             ("<button style=\"outline: none\">", "", "focus"),
             ("<script>swoop.call('x')</script>", "", "onCall"),
@@ -240,6 +253,16 @@ mod tests {
         for (card, code, files, word) in [("<p>x</p>", "", file, "never talks"), (card, "while True:\n  show()", file, "never pauses"), (card, "", "", "listed")] {
             let found = check(card, code, files);
             assert!(found.len() == 1 && found[0].contains(word), "{card}{code}: {found:?}");
+        }
+    }
+
+    #[test]
+    fn the_guides_ready_made_layouts_follow_the_rules() {
+        let layouts = ps_agent::PLUGIN_GUIDE.split_once("### Start from a layout").unwrap().1.split_once("### UI rules").unwrap().0;
+        let cards: Vec<&str> = layouts.split("```html").skip(1).filter_map(|part| part.split("```").next()).collect();
+        assert_eq!(cards.len(), 7);
+        for card in cards {
+            assert_eq!(check(card, "swoop.onCall(() => 1)", ""), Vec::<&str>::new(), "{card}");
         }
     }
 

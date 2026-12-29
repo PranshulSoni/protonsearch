@@ -38,6 +38,8 @@ import type {
   SearchResponse,
   Settings,
   SettingsPatch,
+  CardVersion,
+  PluginDraft,
   PluginInfo,
   PluginResponse,
   PluginStoreListing,
@@ -153,6 +155,11 @@ type Bridge = {
   /** Saves a plugin an AI agent wrote. A new one starts switched off. */
   pluginCreate(plugin: { folder?: unknown; manifest?: unknown; files?: unknown }): Promise<PluginInfo[]>;
   /** swoop.fetch: the answer's body is base64. */
+  pluginDraft(plugin: { folder?: unknown; manifest?: unknown }): Promise<PluginDraft>;
+  /** A card's versions, newest first. */
+  pluginVersions(id: string): Promise<CardVersion[]>;
+  /** `approved`: the user picked it and saw what it may do. */
+  pluginRestore(id: string, version: string, approved: boolean): Promise<PluginInfo[]>;
   pluginFetch(id: string, request: unknown): Promise<PluginResponse>;
   /** Starts a plugin's program; returns what it last showed, if anything. */
   pluginProgramOpen(id: string, restart: boolean): Promise<unknown>;
@@ -251,6 +258,9 @@ const tauriBridge: Bridge = {
   pluginSetConfig: (id, values) => invoke<PluginInfo[]>("plugin_set_config", { id, values }),
   pluginInstall: (folder) => invoke<PluginInfo[]>("plugin_install", { folder }),
   pluginCreate: ({ folder, manifest, files }) => invoke<PluginInfo[]>("plugin_create", { folder, manifest, files }),
+  pluginDraft: ({ folder, manifest }) => invoke<PluginDraft>("plugin_draft", { folder, manifest }),
+  pluginVersions: (id) => invoke<CardVersion[]>("plugin_versions", { id }),
+  pluginRestore: (id, version, approved) => invoke<PluginInfo[]>("plugin_restore", { id, version, approved }),
   pluginFetch: (id, request) => invoke<PluginResponse>("plugin_fetch", { id, request }),
   pluginProgramOpen: (id, restart) => invoke<unknown>("plugin_program_open", { id, restart }),
   pluginProgramCall: (id, name, args) => invoke<unknown>("plugin_program_call", { id, name, args: args ?? null }),

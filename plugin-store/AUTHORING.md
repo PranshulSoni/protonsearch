@@ -35,12 +35,13 @@ A plugin can't send notifications or work while Swoop is closed. If the request 
 ```
 
 - `id`: 2-40 lowercase letters, digits or dashes. It can't be a built-in plugin's id.
-- `version`: `major.minor.patch`, starting at `1.0.0`. An update keeps the id and raises the version: the last number for a fix, the middle one for something new. A version that isn't finished ends in `-beta.1`, `-beta.2`...
+- `version`: `major.minor.patch`, starting at `1.0.0`. An update keeps the id and raises the version by what the user asked for: the last number for a fix or a small change of look, the middle one for something new, the first one for a new design. Swoop keeps every earlier version, so the user can go back. A version that isn't finished ends in `-beta.1`, `-beta.2`...
+- `changes`: with every update, what is new in up to eight words: "Hourly rain chart, bigger numbers". The user picks a version by it.
 - `apiVersion`: always `1`.
 - `main` (a `.js` name) and `card` (a `.html` name): include at least one.
 - The package's `files` holds the text of exactly the files the manifest names, each at most 512 KiB. Or skip the package: put `manifest.json` (only the manifest) and those files in a folder and give `create_plugin` its full path as `folder`.
 - `run`, `files` and `background` in the manifest: see "run" below.
-- `replaces` (optional): the id of one of Swoop's own cards. While the plugin is on, its card takes that card's place. See "Editing Swoop's own cards".
+- `replaces`: only for a new version of one of Swoop's own cards: that card's id. See "Editing Swoop's own cards".
 - `permissions`: only what is needed. `network` allows `fetch` to the internet in main.js, and `https:` pictures and sound in the card; `local-network` allows `fetch` to this PC and its network (Home Assistant, Ollama, a printer); `clipboard` allows copying text; `pai` lets the Swoop agent see its results and run its commands.
 - `config`: the plugin's settings, shown on its page in Swoop. See "Settings". Ask for API keys here; never put one in the code.
 - `parts`: parts of the card people may hide, as data-part name to label: `{"chart": "Chart"}` for `<div data-part="chart">`. Name every part that isn't essential.
@@ -53,7 +54,11 @@ A plugin can't send notifications or work while Swoop is closed. If the request 
 
 When you call `create_plugin`, Swoop draws the plugin with the example data in `sample`, checks it against the UI rules in dark and light, takes a picture and gives it back to you. That picture is the plugin's photo in Swoop and in the Store. If a rule is broken, nothing is saved: fix every reason and send it again.
 
-**Look at the picture**, even when the plugin was saved. Does it look like something Apple would ship? Is it clear in one second what it shows? If text is cut off, a space is empty or things don't line up, improve it and send it again.
+Swoop measures the card: how big each control is and how far from the next one, text that is cut off, on top of other text or against the edge of its box, boxes in boxes, sharp corners, neighbours of different heights, icons that aren't level with their text, parts that don't share one left and right edge, more than five text sizes, too many words. Start from a layout below and all of that is right already.
+
+In a terminal, `swoop plugins check <folder>` does the same without saving: it names what is wrong and where the picture is.
+
+**Look at the picture**, even when nothing is wrong. Does it look like something Apple would ship? Is it clear in one second what it shows? If text is cut off, a space is empty or things don't line up, improve it and send it again.
 
 For a card:
 
@@ -316,7 +321,7 @@ Plain HTML already looks right: `button`, `input`, `select`, `textarea`, `progre
 | `row` | Things side by side; `grow` on what should stretch; add `wrap`, `spread` or `center` |
 | `split` | Two equal halves, such as a chart next to facts |
 | `grid` of `tile` | Two to six facts: `<div class="tile"><span class="muted">Wind</span><strong>9 km/h</strong></div>`. `tile tint` for the one that matters |
-| `strip` | A row that scrolls sideways, for tiles or pictures |
+| `strip` of `tile center` | Hours or days: label, icon and value under each other. Six fill the card, more scroll sideways |
 | `list` | `<ul class="list"><li><span class="grow">Name</span><span class="muted">3 min</span></li></ul>`; `done` on a finished one |
 | `art` | A 52 px picture or icon at the start of a row; `art big` is 96 px |
 
@@ -340,6 +345,7 @@ Plain HTML already looks right: `button`, `input`, `select`, `textarea`, `progre
 <sw-icon name="cloud-rain"></sw-icon>
 <sw-ring value="72" max="100" aria-label="Battery">72%</sw-ring>
 <sw-chart values="3,5,4,8" labels="Mon,Tue,Wed,Thu" unit=" mm" aria-label="Rain this week"></sw-chart>
+<!-- with as many labels as values, they are written under the chart -->
 <sw-chart type="bars" values="3,5,4,8" aria-label="Visits"></sw-chart>
 ```
 
@@ -361,6 +367,192 @@ Colours: `var(--fg)`, `var(--fg-2)`, `var(--fg-3)` for text, `var(--raised)`, `v
 | Following progress (habits, downloads, goals) | `split`: `sw-ring` on the left, facts and one button on the right |
 | One thing with a picture (track, person, place) | `row`: `art big`, then `title`, `muted` and buttons |
 
+### Start from a layout
+
+Copy the layout that fits, put your own data in, and leave out what you don't need. Each passes every check as it is, so change the content before you change the structure. `safe` is for any text that comes from outside.
+
+**Glancing** (rates, scores, status): the answer, then up to four facts.
+
+```html
+<div class="hero" role="status"><span id="now">–</span><span id="about" class="skeleton">Loading the rate</span></div>
+<div class="grid" id="facts"></div>
+<p class="error" id="problem" role="alert" hidden></p>
+<script>
+  const safe = (text) => String(text).replace(/[&<]/g, (c) => `&#${c.charCodeAt()};`);
+  const load = async () => {
+    try {
+      const data = await swoop.call("glance");
+      now.textContent = data.value;
+      about.textContent = data.about;
+      facts.innerHTML = data.facts.map(([label, value]) => `<div class="tile"><span class="muted">${safe(label)}</span><strong>${safe(value)}</strong></div>`).join("");
+      problem.hidden = true;
+    } catch (error) {
+      problem.textContent = `${error.message} Trying again in a minute.`;
+      problem.hidden = false;
+    }
+    about.classList.remove("skeleton");
+  };
+  load();
+  setInterval(load, 60_000);
+</script>
+```
+
+**Watching something change** (weather, stocks, sensors): the value now, how it got there, what comes next.
+
+```html
+<div class="row">
+  <div class="art"><sw-icon id="sky" name="sun"></sw-icon></div>
+  <div class="hero grow" role="status"><span id="now">–</span><span id="about">Loading</span></div>
+</div>
+<div class="strip" id="hours" data-part="hours"></div>
+<sw-chart id="week" type="bars" unit=" mm" aria-label="Rain this week" data-part="week"></sw-chart>
+<script>
+  const safe = (text) => String(text).replace(/[&<]/g, (c) => `&#${c.charCodeAt()};`);
+  swoop.call("forecast").then((data) => {
+    sky.setAttribute("name", data.icon);
+    now.textContent = data.now;
+    about.textContent = data.about;
+    hours.innerHTML = data.hours.map((hour) => `<div class="tile center"><span class="muted">${safe(hour.time)}</span><sw-icon name="${safe(hour.icon)}"></sw-icon><strong>${safe(hour.value)}</strong></div>`).join("");
+    week.setAttribute("labels", data.days.join());
+    week.setAttribute("values", data.rain.join());
+  });
+</script>
+```
+
+**Controlling** (lights, devices, modes): what is on, then the controls. Glass suits the things people touch.
+
+```html
+<div class="grid" id="lights"></div>
+<div class="row"><sw-icon name="sun"></sw-icon><input type="range" class="glass grow" id="level" min="0" max="100" aria-label="Brightness" /><span class="number muted" id="percent">–</span></div>
+<script>
+  const safe = (text) => String(text).replace(/[&<]/g, (c) => `&#${c.charCodeAt()};`);
+  const show = (data) => {
+    lights.innerHTML = data.lights.map((light) => `<button class="toggle glass" data-id="${safe(light.id)}" aria-pressed="${light.on}"><sw-icon name="lightbulb"></sw-icon>${safe(light.name)}</button>`).join("");
+    level.value = data.level;
+    percent.textContent = data.level + "%";
+  };
+  lights.onclick = async ({ target }) => {
+    const button = target.closest("button");
+    if (!button) return;
+    const on = button.ariaPressed !== "true";
+    button.ariaPressed = on;
+    try { await swoop.call("switch", { id: button.dataset.id, on }); }
+    catch (error) { button.ariaPressed = !on; swoop.toast(error.message); }
+  };
+  level.oninput = () => { percent.textContent = level.value + "%"; };
+  level.onchange = () => swoop.call("level", { percent: Number(level.value) });
+  swoop.call("lights").then(show);
+</script>
+```
+
+**Working through items** (tasks, news, feeds): a way in, then the list. The list scrolls by itself.
+
+```html
+<div class="row"><input id="text" placeholder="Add something" aria-label="Add something" /><button class="icon primary" id="add" aria-label="Add"><sw-icon name="plus"></sw-icon></button></div>
+<ul class="list" id="list"></ul>
+<script>
+  const safe = (text) => String(text).replace(/[&<]/g, (c) => `&#${c.charCodeAt()};`);
+  let items = [];
+  const show = () => {
+    list.innerHTML = items.map((item, at) => `<li class="${item.done ? "done" : ""}"><input type="checkbox" data-at="${at}" ${item.done ? "checked" : ""} aria-label="${safe(item.text).replace(/"/g, "&quot;")}" /><span class="grow truncate">${safe(item.text)}</span><span class="muted">${safe(item.note ?? "")}</span></li>`).join("") || '<li class="empty grow">Nothing here yet. Add the first one above.</li>';
+  };
+  const save = () => { show(); swoop.storage.set("items", items); };
+  add.onclick = () => {
+    if (!text.value.trim()) return text.focus();
+    items.unshift({ text: text.value.trim() });
+    text.value = "";
+    save();
+  };
+  text.onkeydown = (event) => { if (event.key === "Enter") add.click(); };
+  list.onchange = ({ target }) => { items[target.dataset.at].done = target.checked; save(); };
+  swoop.storage.get("items").then((saved) => { items = saved ?? []; show(); });
+</script>
+```
+
+**Turning input into output** (convert, translate, calculate): the answer on top, updating as they type.
+
+```html
+<div class="hero" role="status"><span id="answer">–</span><span id="about"></span></div>
+<div class="row">
+  <input id="amount" inputmode="decimal" value="100" aria-label="Amount" />
+  <select id="from" aria-label="From"><option>km</option><option>mi</option></select>
+  <button class="icon" id="swap" aria-label="Swap"><sw-icon name="repeat"></sw-icon></button>
+  <select id="to" aria-label="To"><option>mi</option><option>km</option></select>
+</div>
+<button class="primary" id="copy"><sw-icon name="copy"></sw-icon>Copy</button>
+<script>
+  const size = { km: 1, mi: 1.609344 };
+  const show = () => {
+    const value = (Number(amount.value.replace(",", ".")) * size[from.value]) / size[to.value];
+    answer.textContent = Number.isFinite(value) ? value.toLocaleString(undefined, { maximumFractionDigits: 2 }) : "–";
+    about.textContent = to.value;
+  };
+  amount.oninput = from.onchange = to.onchange = show;
+  swap.onclick = () => { [from.value, to.value] = [to.value, from.value]; show(); };
+  copy.onclick = () => { swoop.copy(answer.textContent); swoop.toast("Copied"); };
+  show();
+</script>
+```
+
+**Following progress** (habits, goals, screen time): the ring says how far, the text says what it means.
+
+```html
+<div class="split">
+  <sw-ring id="ring" max="100" aria-label="Today's goal">–</sw-ring>
+  <div class="stack">
+    <div><p class="title" id="done">Loading</p><p class="muted" id="left"></p></div>
+    <div class="row"><button class="primary" id="add"><sw-icon name="plus"></sw-icon>Glass of water</button></div>
+  </div>
+</div>
+<sw-chart id="week" type="bars" aria-label="Glasses this week" data-part="week"></sw-chart>
+<script>
+  const goal = swoop.config.goal ?? 8;
+  let days = [];
+  const show = () => {
+    const today = days.at(-1).count;
+    ring.setAttribute("value", (today / goal) * 100);
+    ring.lastChild.textContent = Math.round((today / goal) * 100) + "%";
+    done.textContent = `${today} of ${goal} glasses`;
+    left.textContent = today >= goal ? "Goal reached" : `${goal - today} to go`;
+    week.setAttribute("labels", days.map((day) => day.name).join());
+    week.setAttribute("values", days.map((day) => day.count).join());
+  };
+  add.onclick = () => { days.at(-1).count += 1; show(); swoop.storage.set("days", days); };
+  swoop.storage.get("days").then((saved) => {
+    days = saved ?? [{ name: "Today", count: 0 }];
+    show();
+  });
+</script>
+```
+
+**One thing with a picture** (a track, a person, a place).
+
+```html
+<div class="row">
+  <div class="art big"><sw-icon name="music"></sw-icon></div>
+  <div class="grow stack">
+    <div><p class="title truncate" id="song">Nothing playing</p><p class="muted truncate" id="by">Start something in any app</p></div>
+    <progress id="at" max="100" value="0" aria-label="Played"></progress>
+    <div class="row">
+      <button class="icon glass" id="back" aria-label="Previous"><sw-icon name="skip-back" filled></sw-icon></button>
+      <button class="icon primary glass" id="play" aria-label="Play"><sw-icon name="play" filled></sw-icon></button>
+      <button class="icon glass" id="next" aria-label="Next"><sw-icon name="skip-forward" filled></sw-icon></button>
+    </div>
+  </div>
+</div>
+<script>
+  const show = (track) => {
+    song.textContent = track.title;
+    by.textContent = track.artist;
+    at.value = track.percent;
+    play.ariaLabel = track.playing ? "Pause" : "Play";
+    play.firstElementChild.setAttribute("name", track.playing ? "pause" : "play");
+  };
+  for (const [button, what] of [[back, "back"], [play, "toggle"], [next, "next"]]) button.onclick = () => swoop.call(what).then(show);
+  swoop.call("track").then(show);
+</script>
+```
+
 ### UI rules
 
 Swoop's rules, drawn from Apple's Human Interface Guidelines (widgets, Live Activities, charts, app icons), Microsoft's Fluent 2 and WCAG 2.2, and fitted to a small card people glance at.
@@ -376,7 +568,7 @@ Swoop's rules, drawn from Apple's Human Interface Guidelines (widgets, Live Acti
 
 5. **Three levels of text, no more:** large for the answer, 14 px for content, 12 px for the rest. Use size, weight and `--fg-2` for importance, not colour. Nothing under 11 px.
 6. **Space in steps of 4:** 4 or 8 px inside a group, 12 px between groups. Things that belong together sit closer together; use space, not lines or boxes, to separate them. Line everything up on the same left edge.
-7. **The same look as every other card.** Blocks of `var(--raised)` on the island, or the kit's `glass`; no outlines, no boxes in boxes, no shadows of your own. Inner corners are rounder than sharp and never rounder than what they sit in.
+7. **The same look as every other card.** Build from the kit's classes and leave their sizes, paddings and corners alone. Blocks of `var(--raised)` on the island, or the kit's `glass`; no outlines, no boxes in boxes, no shadows of your own. Inner corners are rounder than sharp and never rounder than what they sit in.
 8. **Swoop's colours and one accent,** on what matters most only. Every other colour must mean something, and never alone: add a word, sign or icon. The card must work in light and dark, so never hard-code text or background colours. No gradients or glows as decoration, and icons from the kit, not emoji.
 9. **Contrast:** at least 4.5:1 for text and 3:1 for large text, icons and chart marks.
 10. **Charts:** bars to compare amounts, starting at 0; a line for a trend; a ring for part of a whole. One series, few labels, and the latest value written out next to it.
@@ -386,10 +578,11 @@ Swoop's rules, drawn from Apple's Human Interface Guidelines (widgets, Live Acti
 11. **Always show a state:** loading (keep the old value, or `skeleton`), empty (say what to do), error (say what happened and offer a retry), and no key yet (a button to `swoop.settings()`). Never a blank card.
 12. **Answer every click at once:** a pressed state, a changed value or `swoop.toast("Saved")`. Disable a button while it works. Let people undo instead of asking "Are you sure?".
 13. **Everything works by keyboard.** Real `<button>` elements, a label or `aria-label` on every input, icon button, ring and chart. Never remove the focus outline or catch Escape.
-14. **Easy to hit:** controls are at least 34 px high, with 8 px between them.
+14. **Easy to hit:** controls are at least 34 px high, with 8 px between them. The whole tile or row reacts, not only the word in it. Everything that looks like a button is a `<button>`, and nothing else looks like one.
 15. **Motion explains a change,** lasts 100 to 300 ms, easing out, and uses `transform` or `opacity`. Nothing moves forever.
-16. **Remember for the user.** Save their last choice with `swoop.storage` and open on it.
-17. **Fit first.** Aim for under 350 px. Long lists scroll inside `list`.
+16. **Real, not a mock-up.** Every button does what it says, every number comes from the source, and a card that can't get its data says so. Never show made-up data outside `sample`.
+17. **Remember for the user.** Save their last choice with `swoop.storage` and open on it.
+18. **Fit first.** Aim for under 350 px. Long lists scroll inside `list`.
 
 Swoop checks many of these when the plugin is saved. A refused plugin comes back with every reason: fix them all and send the whole plugin again.
 
@@ -409,22 +602,26 @@ Every plugin has its own, and it must look at home next to the logos of real app
 
 ## Editing Swoop's own cards
 
-Small changes (a name, a colour, another size or font, hiding a part, another layout) don't need a plugin: use `edit_card`. It applies at once and `reset` undoes everything. It also works on a plugin's card, with `"card": "plugin:<id>"`; the parts to hide are the ones in its manifest. To rebuild a card completely, make a plugin with `card` and `"replaces": "weather"`.
+Small changes (a name, a colour, another size or font, hiding a part, another layout) don't need a plugin: use `edit_card`. It applies at once and `reset` undoes everything. It also works on a plugin's card, with `"card": "plugin:<id>"`; the parts to hide are the ones in its manifest. 
 
-| Card | Parts you can hide, and style with `[data-part="..."]` |
-|---|---|
-| `media` | `artwork`, `album`, `progress`, `controls`, `volume`, `output` |
-| `weather` | `hours`, `details` |
-| `quick-settings` | `connections`, `sliders`, `toggles`, `actions`, `output` |
-| `calendar` | `month`, `plan` |
-| `reminders` | `add`, `filters`, `list` |
-| `notes` | `list` |
-| `clipboard` | `filters`, `list` |
-| `browser` | `search`, `filters`, `list` |
-| `git` | `filters`, `list` |
-| `agents` | `add`, `working`, `recent` |
-| `swoop` | `suggestions`, `chat`, `add` |
-| `search`, `opensky` | none; name, colour and CSS still work |
+When the user wants more than that, such as something new on the card or a new design, make a plugin with `card` and `"replaces": "weather"`. It is the next version of that card, never a second card: the user keeps one Weather, gets an "Update card" button, and can go back to Swoop's original or any version. Keep everything the card already does (second column) unless they asked to remove it, keep its name, and add what they asked for. If `list_plugins` shows a plugin that already `replaces` that card, read it and change that one.
+
+| Card | What it shows and does | Parts you can hide, and style with `[data-part="..."]` |
+|---|---|---|
+| `media` | What plays in any app: artwork, title, artist, position to drag, back, play, next, volume, where it plays | `artwork`, `album`, `progress`, `controls`, `volume`, `output` |
+| `weather` | The city (found by itself or chosen), temperature and sky now, today's high and low, the next hours, feels like, rain, wind | `hours`, `details` |
+| `quick-settings` | Wi-Fi, Bluetooth, volume, brightness, dark mode, and quick actions of Windows | `connections`, `sliders`, `toggles`, `actions`, `output` |
+| `calendar` | The month, and the day's plan with adding entries | `month`, `plan` |
+| `reminders` | Open reminders with day and time, adding, ticking off | `add`, `filters`, `list` |
+| `notes` | Notes: write, search, delete | `list` |
+| `clipboard` | What was copied: search, copy again, pin | `filters`, `list` |
+| `browser` | Open tabs, bookmarks and history | `search`, `filters`, `list` |
+| `git` | The user's repositories and their changes | `filters`, `list` |
+| `agents` | Running and finished AI agents, starting one | `add`, `working`, `recent` |
+| `swoop` | The chat with Swoop's AI | `suggestions`, `chat`, `add` |
+| `search`, `opensky` | Search; the aircraft above | none; name, colour and CSS still work |
+
+Notes, reminders, clipboard, agents and the chat keep their data inside Swoop, where a plugin can't read it: change those with `edit_card` only, and say so if that isn't enough.
 
 Every card also has `header`. Hide only what the user asked to hide.
 
@@ -436,6 +633,10 @@ Every card also has `header`. Hide only what the user asked to hide.
 - `size` is `small`, `large` or `larger`; `font` is `serif`, `mono`, `narrow` or `hand`; `corners` is `square`. An empty text puts Swoop's own back.
 - `css` only applies inside the card, and wins over Swoop's own styles. `:scope` is the card itself. Use the colours `var(--ps-fg)`, `var(--ps-fg-2)`, `var(--ps-fg-3)`, `var(--ps-raised)`, `var(--ps-hover)` and `var(--ps-hi)` (the accent), so light and dark keep working. No `@import`, `url()` or `@keyframes`.
 - `hide` and `css` replace what was there before; other fields stay. Cards are 465-520 px wide and at most 460 px high.
+
+## Earlier versions
+
+Every update keeps the version before it. When the user wants one back, use `card_versions` with the card and the version (a number, `previous`, or `original` for Swoop's own design); in a terminal, `swoop plugins back weather 1.2.0`. Never rebuild an old version by hand.
 
 ## Themes
 

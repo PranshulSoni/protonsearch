@@ -84,7 +84,7 @@ describe("Plugins page", () => {
     expect(container.textContent).toContain("Can copy text.");
     await press("Remove plugin");
     expect(uninstall).not.toHaveBeenCalled();
-    expect(container.textContent).toContain("Remove Color Converter and its settings?");
+    expect(container.textContent).toContain("Remove Color Converter, its settings and its earlier versions?");
     await press("Remove");
     expect(uninstall).toHaveBeenCalledExactlyOnceWith("color-converter");
     expect(onNavigate).toHaveBeenCalledWith("plugins");
@@ -130,5 +130,26 @@ describe("Plugins page", () => {
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", code: "KeyK", ctrlKey: true, altKey: true }));
     });
     expect(setHotkey).toHaveBeenCalledExactlyOnceWith("Ctrl+Alt+K", "card:plugin:clock");
+  });
+
+  it("shows a card once, with its versions to go back to", async () => {
+    const list = [
+      { ...plugin("weather", "Weather", true, { nativeCard: "weather", main: undefined }), hidden: true },
+      { ...plugin("sky", "Weather", false, { card: "card.html", replaces: "weather", version: "1.1.0" }), changed: 5 },
+      { ...plugin("git", "Git", true, { nativeCard: "git", main: undefined }) },
+      { ...plugin("my-git", "Git", false, { card: "card.html", replaces: "git" }), hidden: true, enabled: false },
+    ];
+    vi.spyOn(api, "pluginsList").mockResolvedValue(list);
+    const version = (name: string, changes: string, current = false) => ({ version: name, changes, current, saved: 1, permissions: [], runs: false, photo: null });
+    vi.spyOn(api, "pluginVersions").mockResolvedValue([version("1.1.0", "Bigger numbers", true), version("1.0.0", "Rain"), version("original", "")]);
+    const restore = vi.spyOn(api, "pluginRestore").mockResolvedValue(list);
+    await show();
+    expect([...container.querySelectorAll(".plugin-name")].map((name) => name.textContent)).toEqual(["Weather", "Git"]);
+    // The built-in card's own address opens the version in use.
+    await show("weather");
+    expect(container.querySelector(".card-versions")!.textContent).toContain("Version 1.1.0Bigger numbers");
+    expect(container.querySelectorAll(".card-version button")).toHaveLength(2);
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Use Version 1.0.0"]')!.click());
+    expect(restore).toHaveBeenCalledExactlyOnceWith("sky", "1.0.0", true);
   });
 });

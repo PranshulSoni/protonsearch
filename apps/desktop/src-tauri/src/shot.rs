@@ -57,6 +57,19 @@ pub fn save(data_dir: &Path, mut manifest: Manifest, files: &Files, take: impl F
     Ok(plugins::save_from_agent(data_dir, &manifest, files)?)
 }
 
+/// The same checks for a plugin in a folder, without saving it.
+pub fn check(data_dir: &Path, folder: &Path, take: impl Fn(&Manifest, &Files) -> Result<Shot, String>) -> Result<Answer, Answer> {
+    let (mut manifest, files) = plugins::read_folder(folder)?;
+    plugins::adopt(data_dir, &mut manifest);
+    plugins::check_from_agent(&manifest, &files)?;
+    let Shot { photo, problems } = take(&manifest, &files)?;
+    let photo = Some(photo);
+    if problems.is_empty() {
+        return Ok(Answer { text: "No rule is broken. Now look at the picture: is the answer the biggest thing, does everything line up, is any space empty or crowded?".into(), photo });
+    }
+    Err(Answer { text: format!("Fix these and check again:\n- {}", problems.join("\n- ")), photo })
+}
+
 /// The page being photographed, served at http://pscard.localhost/-/shot.
 static PAGE: Mutex<String> = Mutex::new(String::new());
 
@@ -99,11 +112,29 @@ fn results_card(manifest: &Manifest) -> String {
     format!(r#"<div class="tile row"><sw-icon name="search"></sw-icon><span class="title">{}</span></div><ul class="list">{rows}</ul>"#, safe(&sample["query"]))
 }
 
+/// Its window is open. It takes no focus, but the browser in it may, and the island would close
+/// under the button the user just clicked.
+pub static TAKING: AtomicU32 = AtomicU32::new(0);
+
+struct Taking;
+
+impl Drop for Taking {
+    fn drop(&mut self) {
+        // The window's last focus messages arrive a moment after it is gone.
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_millis(400));
+            TAKING.fetch_sub(1, Ordering::SeqCst);
+        });
+    }
+}
+
 /// In the running app: draws, checks and photographs a plugin.
 pub fn take(app: &AppHandle, manifest: &Manifest, files: &Files) -> Result<Shot, String> {
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     static COUNT: AtomicU32 = AtomicU32::new(0);
     let _one = ONE_AT_A_TIME.lock().unwrap_or_else(|error| error.into_inner());
+    TAKING.fetch_add(1, Ordering::SeqCst);
+    let _taking = Taking;
     *PAGE.lock().map_err(|error| error.to_string())? = html(manifest, files);
 
     let (done, waiting) = mpsc::channel::<String>();
@@ -133,9 +164,11 @@ pub fn take(app: &AppHandle, manifest: &Manifest, files: &Files) -> Result<Shot,
     // window asked to start off screen opens in the middle of the main one instead.
     let result = window
         .set_position(PhysicalPosition::new(-20_000, -20_000))
-        .and_then(|_| window.show())
         .map_err(|error| error.to_string())
-        .and_then(|_| photograph(&window, &waiting));
+        .and_then(|_| {
+            crate::show_without_focus(&window);
+            photograph(&window, &waiting)
+        });
     let _ = window.destroy();
     result
 }

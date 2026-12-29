@@ -142,7 +142,7 @@ pub fn watch(app: tauri::AppHandle) {
                 leaving = Leaving {
                     closes: island_settings.close_on_leave,
                     ticks: (island_settings.close_delay_ms / TICK.as_millis() as u32).clamp(1, 100),
-                    busy: typed.elapsed() < TYPING || crate::PICKING.load(Ordering::SeqCst) || on_popup(&island),
+                    busy: typed.elapsed() < TYPING || crate::PICKING.load(Ordering::SeqCst) || crate::shot::TAKING.load(Ordering::SeqCst) > 0 || on_popup(&island),
                 };
             }
             match watch.look(&surface, at, pressed, visible, PEEKING.load(Ordering::SeqCst), leaving) {

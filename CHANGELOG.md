@@ -15,6 +15,11 @@
 - Donna and her voice are gone. The Swoop card is a typed agent that can use the whole app, make new cards and edit existing ones.
 - New card: describe it to Swoop's AI, or use the MCP plugin with your own AI app. Swoop finds the AI apps on your PC, connects each with a click, tests the connection and says when the app has found Swoop. A card they make pops up on the island with an Add card button.
 - Ask for a change to a card you have and the chat offers "Update card", with what you already added marked as added. Adding a card no longer flashes a window on the main screen.
+- Asking for a change to a card always updates that card, Swoop's own cards included, in any chat. There is never a second one that switches the first off.
+- Every update of a card is kept as a version, with what changed and a picture. Go back on the card's page, by asking Swoop's AI, or with `swoop plugins back`; a built-in card always keeps Swoop's original.
+- Updating a card keeps the island and the chat open. In a chat with several updates only the newest can be added.
+- A small bar at the top of the screen shows where Swoop is. Point at it or click it to open the island. Turn it off in Appearance.
+- Cards made by an AI look better: ready-made layouts to start from, a kit with proper tiles, charts with labels, lists and menus, and strict checks of sizes, spacing, alignment and overlaps. Swoop's AI sees the picture of its card and fixes it before it answers.
 - Quick Settings changes the brightness of a laptop's own screen, not only of other monitors. With more than one screen, click the name on the slider to choose which one it changes.
 - Swoop takes a picture of every card an AI makes, checks its design in dark and light, and shows it to the AI, which has to fix what is wrong.
 - Publish a plugin you made to the Plugin Store, or keep it on your PC. Swoop checks it, packs it and opens the page to send it for review.

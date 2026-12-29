@@ -3,13 +3,14 @@
 // is a picture of the whole island card on a transparent background.
 
 import type { CSSProperties } from "react";
-import type { PluginManifest } from "../../bridge/types";
+import type { IslandCardId, PluginManifest } from "../../bridge/types";
+import { pluginOf } from "../islandLogic";
 
 const ART = import.meta.glob<string>("../../assets/plugins/*.{svg,webp}", { query: "?url", import: "default", eager: true });
 const art = (file: string) => ART[`../../assets/plugins/${file}`];
 const image = (value?: string | null) => (value?.startsWith("data:image/") ? value : undefined);
 
-const logo = (m: PluginManifest) => image(m.icon) ?? art(`${m.id}.svg`) ?? art("default.svg");
+const logo = (m: PluginManifest) => image(m.icon) ?? art(`${m.id}.svg`) ?? (m.replaces ? art(`${pluginOf(m.replaces as IslandCardId)}.svg`) : undefined) ?? art("default.svg");
 
 /** The backdrop behind each built-in plugin's card; others get a colour from their id. */
 const TINT: Record<string, string> = {

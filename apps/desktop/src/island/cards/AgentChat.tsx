@@ -3,7 +3,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Brain, Check, ChevronRight, Copy, FilePen, FileText, Folder, Globe, RefreshCw, Search, SquareTerminal, Wrench } from "lucide-react";
 import { api } from "../../bridge/api";
-import type { AgentTask, PluginInfo } from "../../bridge/types";
+import type { AgentTask, PluginDraft, PluginInfo } from "../../bridge/types";
 import { autoRunnable, describePai, onPai, parsePai, runPaiAction, runPaiActions, type PaiAction } from "../../app/paiActions";
 import { canDo } from "../../app/views/pluginLook";
 import { cn } from "@/lib/utils";
@@ -143,23 +143,51 @@ export function useSeconds(on: boolean) {
 const ADDED = "swoop.cards.added";
 const addedCards = () => JSON.parse(localStorage.getItem(ADDED) ?? "[]") as string[];
 
-/** A card or plugin the agent made, or a new version of one the user has: one click adds it, turns it on and opens it. */
-function AddCard({ answer, action, onFailed }: { answer: string; action: PaiAction; onFailed: (reason: string) => void }) {
-  const [state, setState] = useState<"new" | "busy" | "asking" | "added">("new");
-  const [made, setMade] = useState<PluginInfo | null>(null);
-  /** The user already had it before this answer; null until that is known. */
-  const [update, setUpdate] = useState<boolean | null>(null);
-  const id = (action.manifest as { id?: string } | undefined)?.id ?? String(action.folder).split(/[\\/]/).filter(Boolean).pop();
-  const name = made?.manifest.name ?? describePai(action).replace("Add ", "");
+/** A card the agent sent in this conversation, by the answer it came with. */
+interface Offer {
+  answer: string;
+  action: PaiAction;
+}
 
+const offersOf = (task: AgentTask): Offer[] =>
+  task.swoop ? parsePai(task.answer ?? "").actions.filter((action) => action.do === "create_plugin").map((action, index) => ({ answer: `${task.id}:${index}`, action })) : [];
+
+/** Which card each offer in a conversation is about, and whether the user had it. */
+function useDrafts(offers: Offer[]): Record<string, PluginDraft> {
+  const [drafts, setDrafts] = useState<Record<string, PluginDraft>>({});
+  const key = offers.map((offer) => offer.answer).join();
   useEffect(() => {
     let live = true;
+    void Promise.all(
+      offers.map(async ({ answer, action: { folder, manifest } }) => {
+        // One that can't be read (its folder is gone) still has its name.
+        const id = (manifest as { id?: string } | undefined)?.id ?? String(folder).split(/[\\/]/).filter(Boolean).pop() ?? "";
+        return [answer, await api.pluginDraft({ folder, manifest }).catch(() => ({ id, name: "", changes: "", update: false }))] as const;
+      }),
+    ).then((all) => live && setDrafts(Object.fromEntries(all)));
+    return () => {
+      live = false;
+    };
+  }, [key]); // eslint-disable-line react-hooks/exhaustive-deps
+  return drafts;
+}
+
+/** A card or plugin the agent made, or a new version of one the user has: one click adds it and turns it on. The chat stays open. */
+function AddCard({ answer, action, draft, onFailed }: { answer: string; action: PaiAction; draft: PluginDraft | undefined; onFailed: (reason: string) => void }) {
+  const [state, setState] = useState<"new" | "busy" | "asking" | "added">("new");
+  const [made, setMade] = useState<PluginInfo | null>(null);
+  const update = draft?.update;
+  const name = made?.manifest.name || draft?.name || describePai(action).replace("Add ", "");
+  const id = draft?.id;
+
+  useEffect(() => {
+    if (!id || !addedCards().includes(answer)) return;
+    let live = true;
     void api.pluginsList().catch(() => []).then((list) => {
-      if (!live) return;
-      const mine = list.find((p) => p.manifest.id === id) ?? null;
+      const mine = list.find((p) => p.manifest.id === id);
+      if (!live || !mine?.enabled) return;
       setMade(mine);
-      setUpdate(mine !== null);
-      if (mine?.enabled && addedCards().includes(answer)) setState("added");
+      setState("added");
     });
     return () => {
       live = false;
@@ -172,7 +200,6 @@ function AddCard({ answer, action, onFailed }: { answer: string; action: PaiActi
       await api.pluginSetEnabled(plugin.manifest.id, true);
       setState("added");
       localStorage.setItem(ADDED, JSON.stringify([...addedCards().filter((other) => other !== answer), answer].slice(-200)));
-      if (plugin.manifest.card) await runPaiAction({ do: "card", card: `plugin:${plugin.manifest.id}` });
     } catch (reason) {
       setState("asking");
       onFailed(String(reason));
@@ -200,7 +227,9 @@ function AddCard({ answer, action, onFailed }: { answer: string; action: PaiActi
       <span className="min-w-0 flex-1">
         <span className={ROW_TITLE}>{name}</span>
         <span className="block text-[12px] leading-4 text-fg-3">
-          {state === "added" ? "On your island" : state === "asking" && made ? `${access(made)} Turn it on?` : update ? "New version of your card" : "New card"}
+          {state === "added"
+            ? made?.manifest.card ? "On your island" : "On"
+            : state === "asking" && made ? `${access(made)} Turn it on?` : update ? draft?.changes || "New version of your card" : "New card"}
         </span>
       </span>
       {state === "asking" && made ? (
@@ -210,9 +239,9 @@ function AddCard({ answer, action, onFailed }: { answer: string; action: PaiActi
       ) : null}
       <button
         type="button"
-        disabled={state === "busy" || update === null}
+        disabled={state === "busy" || !draft}
         onClick={() => void (state === "asking" && made ? turnOn(made) : state === "added" && made ? runPaiAction({ do: "card", card: `plugin:${made.manifest.id}` }) : add())}
-        className={cn(state === "added" ? PLAIN_BUTTON : PRIMARY_BUTTON, update === null && "invisible")}
+        className={cn(state === "added" ? PLAIN_BUTTON : PRIMARY_BUTTON, !draft && "invisible", state === "added" && !made?.manifest.card && "hidden")}
       >
         {state === "busy" ? (update ? "Updating…" : "Adding…") : state === "asking" ? "Turn on" : state === "added" ? "Open" : update ? "Update card" : "Add card"}
       </button>
@@ -303,7 +332,7 @@ function AnswerButtons({ speech, onRetry }: { speech: string; onRetry?: () => vo
 }
 
 /** One exchange: the message, what the agent did, then its answer or error. */
-function Turn({ task, readOutside, onReply, onRetry }: { task: AgentTask; readOutside: boolean; onReply: (text: string) => void; onRetry?: () => void }) {
+function Turn({ task, readOutside, drafts, latest, onReply, onRetry }: { task: AgentTask; readOutside: boolean; drafts: Record<string, PluginDraft>; latest: (answer: string) => boolean; onReply: (text: string) => void; onRetry?: () => void }) {
   const answer = parsePai(task.answer ?? "");
   const speech = answer.speech;
   // Only Swoop's own AI may change Swoop; an agent's answer is just read.
@@ -327,8 +356,9 @@ function Turn({ task, readOutside, onReply, onRetry }: { task: AgentTask; readOu
       ))}
     </ol>
   ) : null;
-  const made = actions.filter((action) => action.do === "create_plugin");
-  const done = actions.filter((action) => action.do !== "create_plugin");
+  const made = offersOf(task);
+  // Beside "Update card", "Show weather card" would only show the old one.
+  const done = actions.filter((action) => action.do !== "create_plugin" && !(made.length && action.do === "card"));
   return (
     <div className="flex flex-col gap-2.5">
       <p className="ml-12 self-end whitespace-pre-wrap rounded-[18px] rounded-br-[6px] bg-hi px-3.5 py-2 text-[14px] leading-5 text-on-hi">
@@ -362,9 +392,15 @@ function Turn({ task, readOutside, onReply, onRetry }: { task: AgentTask; readOu
           <Markdown text={speech} />
         </Suspense>
       ) : null}
-      {made.map((action, index) => (
-        <AddCard key={index} answer={`${task.id}:${index}`} action={action} onFailed={setFailed} />
-      ))}
+      {made.map(({ answer: at, action }) =>
+        latest(at) ? (
+          <AddCard key={at} answer={at} action={action} draft={drafts[at]} onFailed={setFailed} />
+        ) : (
+          <p key={at} className={cn(GROUP, "w-full px-3 py-2 text-[12px] leading-4 text-fg-3")}>
+            {drafts[at]?.name || describePai(action).replace("Add ", "")}: a newer version is below.
+          </p>
+        ),
+      )}
       {done.length ? (
         <div className="flex flex-wrap gap-1.5">
           {done.map((action, index) => (
@@ -434,6 +470,13 @@ export function ChatLog({
   const atBottom = useRef(true);
   const turns = useRef(thread.length);
   const content = thread.map((task) => `${task.id}:${task.state}:${task.log.length}:${task.answer?.length ?? 0}`).join("|");
+  const offers = thread.flatMap(offersOf);
+  const drafts = useDrafts(offers);
+  /** Only the last version of a card in the conversation can be added; the ones before it are history. */
+  const latest = (answer: string) => {
+    const at = offers.findIndex((offer) => offer.answer === answer);
+    return !offers.slice(at + 1).some((later) => drafts[answer] && drafts[later.answer]?.id === drafts[answer].id);
+  };
   const viewport = () => wrapRef.current?.querySelector<HTMLElement>("[data-radix-scroll-area-viewport]") ?? null;
   useEffect(() => {
     const node = viewport();
@@ -459,7 +502,7 @@ export function ChatLog({
       <ScrollArea className="min-h-0 flex-1">
         <div role="log" aria-label="Conversation" className="flex flex-col gap-4">
           {thread.map((task, index) => (
-            <Turn key={task.id} task={task} readOutside={thread.slice(0, index + 1).some(readsOutside)} onReply={onReply} onRetry={index === thread.length - 1 ? onRetry : undefined} />
+            <Turn key={task.id} task={task} readOutside={thread.slice(0, index + 1).some(readsOutside)} drafts={drafts} latest={latest} onReply={onReply} onRetry={index === thread.length - 1 ? onRetry : undefined} />
           ))}
         </div>
       </ScrollArea>

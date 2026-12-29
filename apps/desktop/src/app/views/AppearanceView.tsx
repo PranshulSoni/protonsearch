@@ -166,6 +166,11 @@ export function AppearanceControls() {
                 <span>Frosted</span>
               </div>
             </PrefRow>
+            {orb ? null : (
+              <PrefRow title="Show a small bar" description="Marks where Swoop is. Point at it or click it to open.">
+                <Switch checked={island.showBar !== false} label="Show a small bar" onChange={(next) => saveIsland({ showBar: next })} />
+              </PrefRow>
+            )}
             <PrefRow title="Open on hover" description={free ? "Rest the mouse on the orb." : orb ? "Rest the mouse on its tab." : "Rest the mouse on the top edge of the screen."}>
               <Switch checked={island.openOnHover !== false} label="Open on hover" onChange={(next) => saveIsland({ openOnHover: next })} />
             </PrefRow>

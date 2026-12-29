@@ -12,9 +12,10 @@ import { listEvents } from "../lib/calendarStore";
 import { listNotes } from "../lib/notesStore";
 import { clearPluginStorage, openWithPlugins, searchWithPlugins } from "../lib/plugins";
 import { completed, listTodos, saveTodoNow } from "../lib/todoStore";
-import { cardOf, enabledCards, placeOf, sortByOrder } from "./islandLogic";
+import { cardOf, enabledCards, placeOf, pluginNamed, sortByOrder } from "./islandLogic";
 import { runPaiAction, type PaiAction } from "./paiActions";
 import { SECTION_TITLES } from "./sections";
+import { switchVersion } from "./views/CardVersions";
 import { offered } from "./views/StoreInstall";
 import { canDo } from "./views/pluginLook";
 
@@ -59,7 +60,10 @@ PLUGINS
   swoop plugins add <folder>         install or update one you made
   swoop plugins remove <plugin>
   swoop plugins log <plugin>         why it doesn't work
+  swoop plugins check <folder>       what is wrong with one you are making, and its picture
   swoop plugins guide                how to write one
+  swoop plugins versions <plugin>    what each update changed
+  swoop plugins back <plugin> [version]   to the one before, a number, or original
   swoop store [words]                what the Plugin Store has
   swoop store install <plugin>
 
@@ -242,10 +246,9 @@ async function plugin(name: string | undefined, list?: PluginInfo[]): Promise<Pl
   const plain = (text: string | null | undefined) => (text ?? "").toLowerCase().replace(/^plugin:/, "").replace(/[\s_-]+/g, "");
   const plugins = list ?? (await api.pluginsList());
   const same = (test: (one: PluginInfo) => string | null | undefined) => plugins.find((one) => plain(test(one)) === plain(name));
+  const found = same((one) => one.manifest.id) ?? same((one) => one.manifest.nativeCard) ?? same((one) => (one.hidden ? null : one.manifest.name));
   return (
-    same((one) => one.manifest.id) ??
-    same((one) => one.manifest.nativeCard) ??
-    same((one) => one.manifest.name) ??
+    (found && pluginNamed(plugins, found.manifest.id)) ??
     stop(`There is no plugin "${name}".${meant(name, plugins.map((one) => one.manifest.name))} See them all: swoop plugins`)
   );
 }
@@ -256,7 +259,7 @@ const isOn = (settings: Settings) => (one: PluginInfo) =>
 async function cardList(): Promise<{ card: string; name: string }[]> {
   const [settings, plugins, edits] = await Promise.all([api.getSettings(), api.pluginsList(), api.cardEdits()]);
   const { cards, order } = settings.launcher.island;
-  const shown = plugins.filter((one) => cardOf(one.manifest) && isOn(settings)(one) && one.runnable);
+  const shown = plugins.filter((one) => !one.hidden && cardOf(one.manifest) && isOn(settings)(one) && one.runnable);
   return sortByOrder(sortByOrder(shown, (one) => placeOf(one.manifest), cards.map((card) => card.id as string)), (one) => placeOf(one.manifest, order), order).map((one) => {
     const card = cardOf(one.manifest)!;
     return { card, name: edits[card]?.name || one.manifest.name };
@@ -485,15 +488,26 @@ async function run(input: Words, folder: string): Promise<unknown> {
     case "plugins": {
       if (!first) {
         const [plugins, settings] = await Promise.all([api.pluginsList(), api.getSettings()]);
-        const data = plugins.map((one) => ({ id: one.manifest.id, name: one.manifest.name, on: isOn(settings)(one), version: one.manifest.version, builtin: one.builtin, card: cardOf(one.manifest), problems: one.issues }));
+        const data = plugins.filter((one) => !one.hidden).map((one) => ({ id: one.manifest.id, name: one.manifest.name, on: isOn(settings)(one), version: one.manifest.version, builtin: one.builtin, card: cardOf(one.manifest), problems: one.issues }));
         const part = (title: string, list: typeof data) => (list.length ? `${title} (${list.length})\n${table(list.map((one) => [one.name, one.problems.length ? `Problem: ${one.problems.join(" ")}` : ""]), "  ")}` : "");
         return say(data, [part("On", data.filter((one) => one.on)), part("Off", data.filter((one) => !one.on)), "Change one: swoop plugins off weather"].filter(Boolean).join("\n\n"));
       }
       if (first === "guide") return invoke<string>("cli_tool", { tool: "plugin_guide", args: {} });
       if (first === "add") return invoke<string>("cli_tool", { tool: "create_plugin", args: { folder: path(more.join(" ") || ".") } });
-      oneOf(first, ["info", "on", "off", "set", "remove", "log", "add", "guide"], "thing to do with plugins");
+      if (first === "check") return invoke<string>("cli_tool", { tool: "check_plugin", args: { folder: path(more.join(" ") || ".") } });
+      oneOf(first, ["check", "info", "on", "off", "set", "remove", "log", "add", "guide", "versions", "back"], "thing to do with plugins");
+      const back = first === "back" && more.length > 1 && /^(v?\d|previous$|original$)/i.test(more[more.length - 1]) ? more.pop()!.toLowerCase().replace(/^v/, "") : "previous";
       const found = await plugin(more.join(" "));
       const { id, name, nativeCard, permissions, config, run: program } = found.manifest;
+      if (first === "versions" || first === "back") {
+        if (first === "back") await switchVersion(id, back, false);
+        const all = await api.pluginVersions(id);
+        const now = all.find((one) => one.current);
+        const named = (one: { version: string }) => (one.version === "original" ? "Swoop's original" : one.version);
+        const data = all.map(({ version, changes, current }) => ({ version, changes, current }));
+        if (first === "back") return say(data, `${name} is back to ${now ? named(now) : back}.`);
+        return say(data, `${table(all.map((one) => [named(one), one.current ? "in use" : "", one.changes]))}\n\nGo back: swoop plugins back ${id} ${all[all.length - 1].version}`);
+      }
       if (first === "log") {
         const status = JSON.parse(await invoke<string>("cli_tool", { tool: "plugin_status", args: { id } })) as { enabled: boolean; running?: boolean; issues: string[]; log: string[]; test_run?: string };
         const state = !status.enabled ? "off" : status.running === false ? "on, but its program isn't running" : "on";

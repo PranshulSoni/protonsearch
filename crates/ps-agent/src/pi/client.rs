@@ -64,6 +64,25 @@ struct Shared {
     spawn_lock: Mutex<()>,
 }
 
+/// The versions the user can go back to, one card per line (written by the app, plugins.rs).
+fn earlier_versions(data_dir: &std::path::Path) -> String {
+    let mut cards: Vec<String> = std::fs::read_dir(data_dir.join("plugin-versions"))
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|folder| {
+            let kept: Vec<serde_json::Value> = serde_json::from_str(&std::fs::read_to_string(folder.path().join("history.json")).ok()?).ok()?;
+            let named = kept.iter().map(|one| match (one["version"].as_str().unwrap_or(""), one["changes"].as_str().unwrap_or("")) {
+                (version, "") => version.to_string(),
+                (version, changes) => format!("{version} ({changes})"),
+            });
+            Some(format!("- {}: {}", folder.file_name().to_string_lossy(), named.collect::<Vec<_>>().join(", ")))
+        })
+        .collect();
+    cards.sort();
+    if cards.is_empty() { "(none)".into() } else { format!("\n{}", cards.join("\n")) }
+}
+
 impl Shared {
     fn emit(&self, event: AgentEvent) {
         (self.on_event)(&event);
@@ -257,11 +276,15 @@ impl PiAgentClient {
 Plugin guide: {}
 Installed plugins: {}
 Plugin logs: {}
-Edited cards: {}",
+Swoop's commands: {}
+Edited cards: {}
+Earlier versions: {}",
                 guide_path.display(),
                 config.data_dir.join("plugins").display(),
                 config.data_dir.join("plugin-logs").display(),
+                config.data_dir.join("bin").join("swoop.exe").display(),
                 std::fs::read_to_string(config.data_dir.join("plugins").join("card-edits.json")).unwrap_or_else(|_| "(none)".into()),
+                earlier_versions(&config.data_dir),
             )
         } else {
             String::new()

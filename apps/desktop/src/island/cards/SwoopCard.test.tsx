@@ -24,6 +24,7 @@ vi.mock("../../bridge/api", () => ({
     getSettings: vi.fn(async () => ({ swoop: { model: "codex/gpt-6-luna", thinking: "ultra", apps: ["codex"] } })),
     updateSettings: vi.fn(async () => undefined),
     pluginsList: vi.fn(async () => []),
+    pluginDraft: vi.fn(),
     pluginCreate: vi.fn(async () => []),
     pluginSetEnabled: vi.fn(async () => []),
     showIsland: vi.fn(async () => undefined),
@@ -130,14 +131,22 @@ it("offers to update a card the user already has, and remembers what was added",
   const made = (id: string) => ({ ...failed, id, state: "completed", error: null, answer: 'Done.\n@pai {"do":"create_plugin","folder":"C:\\\\work\\\\water"}' }) as unknown as AgentTask;
   const chat = (...ids: string[]) => show(<ChatLog key={ids.join()} thread={ids.map(made)} onReply={vi.fn()} />);
   vi.mocked(api.pluginCreate).mockResolvedValue([mine]);
+  const draft = { id: "water", name: "Water", changes: "", update: false };
+  vi.mocked(api.pluginDraft).mockResolvedValue(draft);
   await chat("a");
   expect(el.textContent).toContain("New card");
   await click("Add card");
   expect(api.pluginCreate).toHaveBeenCalledOnce();
-  vi.mocked(api.pluginsList).mockResolvedValue([mine]);
-  await chat("a", "b");
-  expect(el.textContent).not.toContain("Add card");
   expect(el.textContent).toContain("On your island");
+  vi.mocked(api.pluginsList).mockResolvedValue([mine]);
+  vi.mocked(api.pluginDraft).mockResolvedValue({ ...draft, changes: "Bigger numbers", update: true });
+  // Opened again it is still added, and only the newest version of a card is offered.
+  await chat("a");
+  expect(el.textContent).toContain("On your island");
+  await chat("a", "b");
+  expect(el.textContent).toContain("Water: a newer version is below.");
+  expect(el.textContent).not.toContain("On your island");
+  expect(el.textContent).toContain("Bigger numbers");
   await click("Update card");
   expect(api.pluginCreate).toHaveBeenCalledTimes(2);
   expect(el.textContent).not.toContain("Update card");

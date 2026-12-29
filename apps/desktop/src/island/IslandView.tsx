@@ -111,15 +111,15 @@ export default function IslandView() {
   const settings = bootstrap.settings?.launcher?.island ?? null;
   // Every enabled plugin with a card gets its own island card, in the order the user set.
   const [cardPlugins, setCardPlugins] = useState<PluginInfo[]>([]);
-  // Part of each card's key: a changed plugin gets a fresh card.
-  const pluginLoads = useRef(0);
+  // Swoop's own cards the user has a rebuilt version of, also while that one is off.
+  const [rebuilt, setRebuilt] = useState<IslandCardId[]>([]);
   useEffect(() => {
     const load = () =>
       api.pluginsList().then(
         (list) => {
           const withCards = list.filter((p) => p.enabled && p.runnable && p.manifest.card);
-          pluginLoads.current += 1;
           setCardPlugins(withCards);
+          setRebuilt(list.flatMap((p) => (p.hidden && p.manifest.nativeCard ? [p.manifest.nativeCard] : [])));
         },
         () => setCardPlugins([]),
       );
@@ -136,7 +136,7 @@ export default function IslandView() {
   }, [cardPlugins, edits]);
   const cards = useMemo(() => {
     const order = settings?.order;
-    const replaced = cardPlugins.map((p) => replacedCard(p.manifest));
+    const replaced = [...rebuilt, ...cardPlugins.map((p) => replacedCard(p.manifest))];
     return sortByOrder(
       [
         ...visibleIslandCards(settings).filter((id) => !replaced.includes(id)).map((id) => ({ id, place: id as string | null })),
@@ -145,7 +145,7 @@ export default function IslandView() {
       (card) => card.place,
       order,
     ).map((card) => card.id);
-  }, [settings, cardPlugins]);
+  }, [settings, cardPlugins, rebuilt]);
   // Asking for a card a plugin stands in for opens the plugin's.
   const resolveCard = (id: IslandCardId): IslandCardId => {
     const stand = cardPlugins.find((p) => replacedCard(p.manifest) === id);
@@ -941,7 +941,9 @@ export default function IslandView() {
         );
       default:
         if (cardId.startsWith("plugin:")) {
-          return <MemoPluginCard key={`${cardId}:${pluginLoads.current}`} plugin={cardPlugins.find((p) => "plugin:" + p.manifest.id === cardId)} />;
+          const plugin = cardPlugins.find((p) => "plugin:" + p.manifest.id === cardId);
+          // Only a card that changed starts again; the others stay as they are.
+          return <MemoPluginCard key={`${cardId}:${plugin?.changed}:${JSON.stringify(plugin?.config)}`} plugin={plugin} />;
         }
         return (
           <UnsupportedCard

@@ -689,6 +689,25 @@ export const mockBridge = {
   async pluginCreate(): Promise<import("./types").PluginInfo[]> {
     throw new Error("Installing plugins needs the desktop app.");
   },
+  async pluginDraft({ folder, manifest }: { folder?: unknown; manifest?: unknown }): Promise<import("./types").PluginDraft> {
+    const { id, name } = (manifest ?? {}) as { id?: string; name?: string };
+    const card = id ?? String(folder).split(/[\\/]/).filter(Boolean).pop() ?? "";
+    return { id: card, name: name ?? card, changes: "", update: false };
+  },
+  async pluginVersions(id: string): Promise<import("./types").CardVersion[]> {
+    // The preview shows a history for the weather card only.
+    const own = { version: "original", changes: "", saved: 0, permissions: [], runs: false, current: id !== "weather", photo: null };
+    if (id !== "weather") return [own];
+    const at = Date.now();
+    return [
+      { ...own, version: "1.2.0", changes: "Hourly chart, bigger numbers", saved: at - 3_600_000, permissions: ["network"], current: true },
+      { ...own, version: "1.1.0", changes: "Rain chance for every hour", saved: at - 86_400_000, permissions: ["network"] },
+      own,
+    ];
+  },
+  async pluginRestore(): Promise<import("./types").PluginInfo[]> {
+    return mockPlugins();
+  },
   async pluginFetch(): Promise<import("./types").PluginResponse> {
     throw new Error("Plugins reach the internet only in the desktop app.");
   },

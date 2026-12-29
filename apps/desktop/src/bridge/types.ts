@@ -370,6 +370,8 @@ export interface PluginManifest {
   nativeCard?: IslandCardId | null;
   /** Swoop's own card (its id or its plugin's) this plugin's card stands in for. */
   replaces?: string | null;
+  /** What is new in this version. */
+  changes?: string;
   /** "release" or "beta", shown as a tag. */
   stage?: "release" | "beta" | null;
   /** Logo and 16:9 photo as data:image/... URIs. */
@@ -426,11 +428,38 @@ export interface PluginInfo {
   /** Installed from the Store. */
   fromStore?: boolean;
   enabled: boolean;
+  /** Not shown: a built-in card while the user's rebuilt version is used, or the other way round. */
+  hidden?: boolean;
+  /** When it was last saved. */
+  changed?: number;
   runnable: boolean;
   issues: string[];
   /** Its main.js answers searches. */
   searches?: boolean;
   config: Record<string, unknown>;
+}
+
+/** A version of a card to go back to; "original" is Swoop's own design. */
+export interface CardVersion {
+  version: string;
+  changes: string;
+  /** Milliseconds; 0 for the original. */
+  saved: number;
+  permissions: string[];
+  /** It has its own program, with full access to the PC. */
+  runs: boolean;
+  current: boolean;
+  photo: string | null;
+}
+
+/** What a card an agent made would be once it is added. */
+export interface PluginDraft {
+  /** The id of the card it adds or changes. */
+  id: string;
+  name: string;
+  changes: string;
+  /** The user has that card already. */
+  update: boolean;
 }
 
 /** An AI app on this PC that can use Swoop over MCP (see src-tauri/src/connect.rs). */
@@ -501,6 +530,8 @@ export interface IslandSettings {
   hideOnFocusLoss: boolean;
   /** Opens when the mouse rests against the screen edge above it. */
   openOnHover?: boolean;
+  /** A small bar shows where the closed island is. */
+  showBar?: boolean;
   /** Closes when the mouse leaves it, after `closeDelayMs`. */
   closeOnLeave?: boolean;
   closeDelayMs?: number;
