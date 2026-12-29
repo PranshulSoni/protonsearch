@@ -48,7 +48,8 @@ import {
 import { isLight, themeRound, useTheme } from "../lib/themes";
 import { markTyping, recordFrames } from "../lib/perfProbe";
 import { groupResultsInRankOrder } from "../lib/results";
-import { sendOrbFaces } from "./orbFaces";
+import { LOGO, sendOrbFaces, TAB_LOGO } from "./orbFaces";
+import { SHOULDER, silhouetteCss, tabSize, type Edge } from "./silhouette";
 import { lookFrom, readIslandLook, useResolvedTheme, writeIslandLook } from "../lib/islandLook";
 import "./island-tw.css";
 import "./island.css";
@@ -182,8 +183,12 @@ export default function IslandView() {
     // The shell prewarms the window hidden: start tucked, so the first summon has something to grow from.
     () => (isTauriRuntime() ? "hidden" : "shown"),
   );
-  // Opened from the orb: the side it opens to ("down_left"...), instead of the notch's place.
+  // Opened from the orb: the side it opens to ("down_left"...), instead of the notch's place, and
+  // the screen edge the orb is attached to.
   const [side, setSide] = useState<string | null>(null);
+  const [orbEdge, setOrbEdge] = useState<Edge | null>(null);
+  /** The window's real width and height; the page's own are rounded up. */
+  const [room, setRoom] = useState<[number, number] | null>(null);
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>("all");
   // The Swoop agent: a search it asked for (highlight or open its top hit), and the row to flash.
@@ -637,8 +642,10 @@ export default function IslandView() {
         if (disposed) return;
         // Listen exactly once: re-subscribing on every render previously caused
         // duplicate island:shown handlers and duplicate island-open perf marks.
-        const offShown = await listen<{ peek?: boolean; side?: string | null }>("island:shown", ({ payload }) => {
+        const offShown = await listen<{ peek?: boolean; side?: string | null; edge?: Edge | null; room?: [number, number] | null }>("island:shown", ({ payload }) => {
           setSide(payload?.side ?? null);
+          setOrbEdge(payload?.edge ?? null);
+          setRoom(payload?.room ?? null);
           paiReturnRef.current = false;
           if (switchTimerRef.current != null) window.clearTimeout(switchTimerRef.current);
           switchTimerRef.current = null;
@@ -953,11 +960,13 @@ export default function IslandView() {
   const showDots = look.showDots && !alertItem && !arranging;
   const anchor = side ?? settings?.placement?.anchor ?? "top_center";
   const orb = side !== null || Boolean(settings?.placement?.orb);
-  // A top anchor is attached to the screen edge: flat top, shoulders curving into the edge.
-  const attached = anchor.startsWith("top");
+  // Attached to the screen edge: flat there, with shoulders curving into the edge.
+  const edge = side !== null ? orbEdge : anchor.startsWith("top") ? "top" : null;
+  const attached = edge !== null;
+  const rest = edge ? tabSize(edge) : { width: ORB, height: ORB };
   const tucked = visibility === "hidden" || visibility === "closing";
-  const radius = orb && tucked ? ORB / 2 : Math.min(surfaceDims.radius * themeRound(theme), attached && compact ? 32 : Infinity, surfaceDims.height / 2);
-  const topRadius = attached ? 0 : radius;
+  const radius = orb && tucked ? Math.min(rest.width, rest.height) / 2 : Math.min(surfaceDims.radius * themeRound(theme), attached && compact ? 32 : Infinity, surfaceDims.height / 2);
+  const cornerRadius = (...sides: string[]) => (sides.some((name) => edge?.includes(name)) ? 0 : radius);
   const morph: Transition =
     reduced || visibility === "hidden"
       ? { duration: 0 }
@@ -995,7 +1004,8 @@ export default function IslandView() {
     <div
       className="island-host"
       data-anchor={anchor}
-      style={{ "--pace": pace } as React.CSSProperties}
+      data-edge={edge ?? undefined}
+      style={{ "--pace": pace, width: room?.[0], minHeight: room?.[1] } as React.CSSProperties}
       onWheel={onWheel}
       onPointerLeave={letRoomGo}
       onPointerDown={(event) => {
@@ -1008,7 +1018,7 @@ export default function IslandView() {
         <span
           aria-hidden="true"
           className={"island-skin" + (look.glass ? " island-skin--glass" : "") + (light ? " island-skin--light" : "")}
-          style={{ "--glass": look.liquidGlassLevel / 100 } as React.CSSProperties}
+          style={{ "--glass": look.liquidGlassLevel / 100, "--s": SHOULDER + "px", clipPath: silhouetteCss(edge) } as React.CSSProperties}
         />
       ) : null}
       {/* Size and radius spring directly (not a layout/FLIP scale), so content never stretches mid-morph.
@@ -1024,12 +1034,12 @@ export default function IslandView() {
         }
         initial={false}
         animate={{
-          width: !tucked ? surfaceDims.width : orb ? ORB : Math.min(TUCKED_WIDTH, surfaceDims.width),
-          height: !tucked ? surfaceDims.height : orb ? ORB : 0,
-          borderTopLeftRadius: topRadius,
-          borderTopRightRadius: topRadius,
-          borderBottomLeftRadius: radius,
-          borderBottomRightRadius: radius,
+          width: !tucked ? surfaceDims.width : orb ? rest.width : Math.min(TUCKED_WIDTH, surfaceDims.width),
+          height: !tucked ? surfaceDims.height : orb ? rest.height : 0,
+          borderTopLeftRadius: cornerRadius("top", "left"),
+          borderTopRightRadius: cornerRadius("top", "right"),
+          borderBottomLeftRadius: cornerRadius("bottom", "left"),
+          borderBottomRightRadius: cornerRadius("bottom", "right"),
         }}
         transition={morph}
         className={[
@@ -1060,8 +1070,8 @@ export default function IslandView() {
         onClick={onSurfaceClick}
       >
         {side && ball ? (
-          <span className="island-orb" aria-hidden="true">
-            <img src={ball} width={ORB} height={ORB} alt="" />
+          <span className="island-orb" aria-hidden="true" style={{ "--orb-w": rest.width + "px", "--orb-h": rest.height + "px" } as React.CSSProperties}>
+            {edge ? <img src={LOGO} width={TAB_LOGO} height={TAB_LOGO} alt="" /> : <img src={ball} width={ORB} height={ORB} alt="" />}
           </span>
         ) : null}
         <div className={"island-inner" + (compact && !arranging ? " island-inner--compact" : " island-scrollable")}>

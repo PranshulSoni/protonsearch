@@ -836,6 +836,9 @@ pub struct IslandPlacement {
     /// The island rests as a small orb here instead of being the notch at `anchor`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub orb: Option<OrbPlace>,
+    /// The orb stays wherever it is dropped, instead of attaching to the nearest edge or corner.
+    #[serde(default)]
+    pub orb_free: bool,
 }
 
 /// The orb's centre, as shares (0 to 1) of the monitor's work area, so it survives another
@@ -867,6 +870,7 @@ impl Default for IslandPlacement {
             keep_in_work_area: true,
             auto_flip_expanded: true,
             orb: None,
+            orb_free: false,
         }
     }
 }

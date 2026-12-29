@@ -7,6 +7,11 @@ import { CARD_FONTS } from "../lib/cardEdits";
 import type { IslandLook } from "../lib/islandLook";
 import { themeColors, themeRound } from "../lib/themes";
 import { ORB } from "./islandDims";
+import { drawSilhouette, EDGES, SHOULDER, tabSize, type Edge } from "./silhouette";
+
+export const LOGO = "/brand/transparent-p-128.png";
+/** Across, on an attached tab. */
+export const TAB_LOGO = 28;
 
 const load = (src: string) =>
   new Promise<HTMLImageElement>((done, fail) => {
@@ -17,7 +22,7 @@ const load = (src: string) =>
   });
 
 interface Face {
-  name: "rest" | "held" | "top";
+  name: "rest" | "held" | "back";
   /** Room around it for the shadow. */
   pad: number;
   grow?: number;
@@ -27,7 +32,7 @@ interface Face {
 const FACES: Face[] = [
   { name: "rest", pad: 18 },
   { name: "held", pad: 30, grow: 1.12 },
-  { name: "top", pad: 30, label: "Back to the top" },
+  { name: "back", pad: 30, label: "Back to the top" },
 ];
 
 /** One face on a canvas: a ball, or a pill with words. */
@@ -89,18 +94,50 @@ export function drawFace({ pad, grow = 1, label }: Face, theme: Theme | null, lo
   return canvas;
 }
 
+/** The orb attached to an edge: a tab growing out of it, centred like the ball. Flat, like the notch. */
+export function drawTab(edge: Edge, theme: Theme | null, look: Pick<IslandLook, "glass" | "liquidGlassLevel">, logo: CanvasImageSource, unit: number): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d")!;
+  const { width, height } = tabSize(edge);
+  // Room for the shoulders and the shadow.
+  const pad = SHOULDER + 14;
+  canvas.width = Math.ceil((width + pad * 2) * unit);
+  canvas.height = Math.ceil((height + pad * 2) * unit);
+  ctx.scale(unit, unit);
+  // Nothing past the edge: that is the taskbar, or another monitor.
+  const [left, top] = [edge.includes("left") ? pad : 0, edge.includes("top") ? pad : 0];
+  ctx.beginPath();
+  ctx.rect(left, top, width + pad * 2 - left - (edge.includes("right") ? pad : 0), height + pad * 2 - top - (edge.includes("bottom") ? pad : 0));
+  ctx.clip();
+
+  const fill = ctx.createLinearGradient(pad, pad, pad + width, pad + height);
+  const stops = theme ? themeColors(theme).backgrounds : [look.glass ? "#0a0c10" : "#000000"];
+  stops.forEach((color, at) => fill.addColorStop(stops.length > 1 ? at / (stops.length - 1) : 0, color));
+  ctx.fillStyle = fill;
+  ctx.save();
+  ctx.globalAlpha = look.glass ? 0.12 + (look.liquidGlassLevel / 100) * 0.8 : 1;
+  ctx.shadowColor = theme?.glow ? `${theme.glow}80` : "rgba(0, 0, 0, 0.3)";
+  ctx.shadowBlur = 18 * unit;
+  ctx.shadowOffsetY = 6 * unit;
+  drawSilhouette(ctx, edge, pad, pad, width, height, Math.min(width, height) / 2);
+  ctx.fill();
+  ctx.restore();
+  ctx.drawImage(logo, pad + (width - TAB_LOGO) / 2, pad + (height - TAB_LOGO) / 2, TAB_LOGO, TAB_LOGO);
+  return canvas;
+}
+
 /** Sends the shell its pictures. Returns the resting ball without its shadow, for the island to turn into. */
 export async function sendOrbFaces(theme: Theme | null, look: IslandLook): Promise<string> {
-  const logo = await load("/brand/transparent-p-128.png");
+  const logo = await load(LOGO);
   await document.fonts.ready;
   const unit = Math.max(1, window.devicePixelRatio);
   const ball = drawFace({ name: "rest", pad: 0 }, theme, look, logo, unit).toDataURL();
-  for (const face of FACES) {
-    const canvas = drawFace(face, theme, look, logo, unit);
+  const pictures = [...FACES.map((face) => [face.name, drawFace(face, theme, look, logo, unit)] as const), ...EDGES.map((edge) => [edge, drawTab(edge, theme, look, logo, unit)] as const)];
+  for (const [name, canvas] of pictures) {
     const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
     let text = "";
     for (let at = 0; at < data.length; at += 32768) text += String.fromCharCode(...data.subarray(at, at + 32768));
-    await api.orbFace(face.name, canvas.width, canvas.height, unit, btoa(text));
+    await api.orbFace(name, canvas.width, canvas.height, unit, btoa(text));
   }
   return ball;
 }

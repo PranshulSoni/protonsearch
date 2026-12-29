@@ -372,8 +372,9 @@ fn place_island(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
     let mut fy = fy;
     if let Some((monitor, spot)) = orb {
         let (x, y, side) = orb::open_from(&spot, &orb::area(monitor), pw, ph);
-        (surface_x, surface_y) = (x.clamp(mx, (mx + mw - pw).max(mx)), y.clamp(my, (my + mh - ph).max(my)));
-        fy = if side.starts_with("bottom") { 1.0 } else { 0.0 };
+        // An attached one is a pixel past the edge.
+        (surface_x, surface_y) = (x.clamp(mx - 1.0, (mx + mw - pw + 1.0).max(mx)), y.clamp(my - 1.0, (my + mh - ph + 1.0).max(my)));
+        fy = if side.starts_with("bottom") { 1.0 } else if side.starts_with("center") { 0.5 } else { 0.0 };
     }
     let shown_h = surface_h * zoom * scale;
     // The page keeps the surface at its anchor's edge of the room.
@@ -386,7 +387,7 @@ fn place_island(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
     if win.inner_size().ok() != Some(size) {
         let _ = win.set_size(size);
     }
-    let position = PhysicalPosition::new((surface_x - pad_px) as i32, (surface_y - pad_px).floor() as i32);
+    let position = PhysicalPosition::new((surface_x - pad_px).floor() as i32, (surface_y - pad_px).floor() as i32);
     if win.outer_position().ok() != Some(position) {
         let _ = win.set_position(position);
     }
@@ -417,15 +418,17 @@ fn change_placement(app: &AppHandle, change: impl FnOnce(&mut ps_ipc::IslandPlac
     }
 }
 
-/// The side a card opens to from the orb, as the page names it; None for the notch.
-fn orb_side(app: &AppHandle, win: &WebviewWindow) -> Option<&'static str> {
+/// The side a card opens to from the orb, and the edge it is attached to, as the page names them;
+/// None for the notch.
+fn orb_side(app: &AppHandle, win: &WebviewWindow) -> Option<(&'static str, Option<&'static str>)> {
     let placement = app.state::<AppState>().engine.settings().launcher.island.placement.clone();
     let monitors = monitors::enumerate();
     let (monitor, spot) = orb::spot(&placement, &monitors)?;
     let area = orb::area(monitor);
     let most_w = (area.w / area.unit - 16.0).max(240.0);
     let most_h = (area.h / area.unit - 16.0).max(40.0);
-    Some(orb::open_from(&spot, &area, island_width(win).min(most_w) * area.unit, ISLAND_MAX_HEIGHT.min(most_h) * area.unit).2)
+    let (_, _, side) = orb::open_from(&spot, &area, island_width(win).min(most_w) * area.unit, ISLAND_MAX_HEIGHT.min(most_h) * area.unit);
+    Some((side, orb::edge(spot.side)))
 }
 
 /// The width of the island's surface, in page pixels.
@@ -506,7 +509,11 @@ fn open_island_window(app: &AppHandle, peek: bool) {
     if !peek {
         focus_window(&win);
     }
-    let _ = win.emit("island:shown", serde_json::json!({ "peek": peek, "side": side }));
+    // WebView2 rounds its page up to a pixel or two more than the window, which would put what the
+    // page keeps at the right or bottom that much too far: it lays itself out on the real size.
+    let unit = win.scale_factor().unwrap_or(1.0) * window_ui_scale(&win);
+    let room = win.inner_size().ok().map(|size| [f64::from(size.width) / unit, f64::from(size.height) / unit]);
+    let _ = win.emit("island:shown", serde_json::json!({ "peek": peek, "side": side.map(|s| s.0), "edge": side.and_then(|s| s.1), "room": room }));
     if side.is_some() {
         // The page starts as the same orb, and needs a moment for its first frame.
         std::thread::spawn(|| {

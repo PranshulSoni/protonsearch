@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- The orb: pull the island down, or pick Orb in Appearance, and it becomes a small ball you can drop anywhere on any screen. It snaps to edges and corners, and cards open from it towards the side with room. Drop it at the top middle and it is the notch again.
+- The island lives on any edge or corner: pull it off the top and it becomes a small tab that grows out of the nearest side, slides along it and opens its cards from there. Drop it at the top middle and it is the notch again. Or choose Free orb in Appearance: a ball that stays wherever you drop it, on any screen.
 - The Windows key can open Swoop instead of the Start menu: turn it on in setup or Settings, or press it when you change the shortcut. Win+E, Win+D and the rest still work.
 - Themes: twelve looks for the whole island, its cards and the app window. Describe your own ("rainy Tokyo at night, pink neon") and the AI makes it, or pick the colours, pattern, font and corners yourself. AI apps can make them too, and so can `swoop themes`. Text stays readable in any colours.
 - New Swoop card: a bigger message box that grows as you type, files, ideas to start from, all your chats, and the AI of your choice. Answers appear while they are written, and you can copy them or try again.

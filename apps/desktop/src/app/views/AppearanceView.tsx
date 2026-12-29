@@ -76,7 +76,8 @@ export function AppearanceControls() {
   );
   const { island, saveIsland } = useIslandSettings(onIslandSaved);
   const glass = island.glass === true;
-  const orb = Boolean(island.placement.orb);
+  const { orb = null, orbFree = false } = island.placement;
+  const free = orb !== null && orbFree;
   const glassLevel = island.liquidGlassLevel ?? 60;
   const closeDelay = island.closeDelayMs ?? 300;
   const speed = island.animationSpeed ?? 100;
@@ -137,12 +138,12 @@ export function AppearanceControls() {
       >
         <div className="ap-island-layout">
           <div className="prefs-rows">
-            <PrefRow title="Place" description="Or pull the island down with the mouse and drop it where you like.">
+            <PrefRow title="Place" description={free ? "An orb that stays wherever you drop it." : "Part of the screen's edge. Pull it to any side or corner."}>
               <SegmentedControl
                 label="Place"
-                value={orb ? "orb" : "top"}
-                options={[{ value: "top", label: "Top" }, { value: "orb", label: "Orb" }]}
-                onChange={(place) => saveIsland({ placement: { ...island.placement, orb: place === "orb" ? { monitor: null, x: 0.97, y: 0.95 } : null } })}
+                value={free ? "free" : "attached"}
+                options={[{ value: "attached", label: "Attached" }, { value: "free", label: "Free orb" }]}
+                onChange={(place) => saveIsland({ placement: { ...island.placement, orbFree: place === "free", orb: orb ?? (place === "free" ? { monitor: null, x: 0.95, y: 0.9 } : null) } })}
               />
             </PrefRow>
             <PrefRow title="Liquid glass" description="Lets your desktop show through the island.">
@@ -165,7 +166,7 @@ export function AppearanceControls() {
                 <span>Frosted</span>
               </div>
             </PrefRow>
-            <PrefRow title="Open on hover" description={orb ? "Rest the mouse on the orb." : "Rest the mouse on the top edge of the screen."}>
+            <PrefRow title="Open on hover" description={free ? "Rest the mouse on the orb." : orb ? "Rest the mouse on its tab." : "Rest the mouse on the top edge of the screen."}>
               <Switch checked={island.openOnHover !== false} label="Open on hover" onChange={(next) => saveIsland({ openOnHover: next })} />
             </PrefRow>
             <PrefRow title="Close when the mouse leaves" description="It stays open while you type.">

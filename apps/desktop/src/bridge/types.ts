@@ -474,6 +474,8 @@ export interface IslandPlacement {
   autoFlipExpanded: boolean;
   /** Rests as an orb with its centre here (shares of the monitor's work area); null: the notch. */
   orb?: { monitor: string | null; x: number; y: number } | null;
+  /** The orb stays wherever it is dropped, instead of attaching to the nearest edge. */
+  orbFree?: boolean;
 }
 
 export interface IslandSettings {

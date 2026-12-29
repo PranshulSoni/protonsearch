@@ -1,5 +1,6 @@
-//! The orb: the island as a small ball people can drop anywhere on the screen. It opens into a
-//! card from there, towards the side with room.
+//! The orb: the island away from its place at the top. Attached, it is a small tab growing out of
+//! the nearest edge or corner of the screen, and its cards open along that edge. Free, it is a ball
+//! that stays wherever it is dropped, and opens towards the side with room.
 //!
 //! It is a native window with a picture in it, not a page: it costs next to nothing, follows the
 //! mouse at the screen's own speed, never takes the keyboard, and lets the island's page sleep.
@@ -9,9 +10,13 @@ use ps_ipc::{IslandPlacement, MonitorInfo, OrbPlace};
 
 /// Across, in page pixels; the same as ORB in src/island/islandDims.ts.
 pub const SIZE: f64 = 56.0;
-/// Gap an orb dropped near an edge keeps from it, and how near counts.
-const GAP: f64 = 12.0;
-const NEAR: f64 = 70.0;
+/// An attached orb this near two edges goes into their corner.
+const CORNER: f64 = 90.0;
+/// Carried this near an edge, it is already attached and slides along.
+const PULL: f64 = 64.0;
+
+/// The edges an attached orb is part of: left -1 or right 1, top -1 or bottom 1. Neither: a ball.
+pub type Side = (i8, i8);
 
 /// Where the orb rests: its centre, and pixels per page pixel there.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -19,6 +24,17 @@ pub struct Spot {
     pub x: f64,
     pub y: f64,
     pub unit: f64,
+    pub side: Side,
+}
+
+/// Its width and height, in page pixels; the same as tabSize() in src/island/silhouette.ts.
+fn size(side: Side) -> (f64, f64) {
+    match side {
+        (0, 0) => (SIZE, SIZE),
+        (0, _) => (60.0, 44.0),
+        (_, 0) => (44.0, 60.0),
+        _ => (50.0, 50.0),
+    }
 }
 
 /// A monitor's work area.
@@ -46,8 +62,7 @@ pub fn spot<'a>(placement: &IslandPlacement, monitors: &'a [MonitorInfo]) -> Opt
         .or_else(|| monitors.iter().find(|m| m.primary))
         .or_else(|| monitors.first())?;
     let area = area(monitor);
-    let (x, y) = inside(&area, area.x + place.x * area.w, area.y + place.y * area.h);
-    Some((monitor, Spot { x, y, unit: area.unit }))
+    Some((monitor, settle(&area, area.x + place.x * area.w, area.y + place.y * area.h, placement.orb_free)))
 }
 
 /// Never off the screen, whatever is saved.
@@ -56,20 +71,31 @@ fn inside(area: &Area, x: f64, y: f64) -> (f64, f64) {
     (x.clamp(area.x + edge, (area.x + area.w - edge).max(area.x + edge)), y.clamp(area.y + edge, (area.y + area.h - edge).max(area.y + edge)))
 }
 
-/// Dropped near an edge it glides to it, near a corner into it; elsewhere it stays.
-fn snap(area: &Area, x: f64, y: f64) -> (f64, f64) {
+/// Where an orb dropped here comes to rest.
+fn settle(area: &Area, x: f64, y: f64, free: bool) -> Spot {
+    if free { ball(area, x, y) } else { attach(area, x, y) }
+}
+
+fn ball(area: &Area, x: f64, y: f64) -> Spot {
     let (x, y) = inside(area, x, y);
-    let (rest, near) = ((SIZE / 2.0 + GAP) * area.unit, (SIZE / 2.0 + NEAR) * area.unit);
-    let pull = |at: f64, from: f64, length: f64| {
-        if at - from < near {
-            from + rest
-        } else if from + length - at < near {
-            from + length - rest
-        } else {
-            at
-        }
+    Spot { x, y, unit: area.unit, side: (0, 0) }
+}
+
+/// The nearest edge, or the corner when two are near.
+fn attach(area: &Area, x: f64, y: f64) -> Spot {
+    let (x, y) = inside(area, x, y);
+    let across = if x - area.x < area.w / 2.0 { (x - area.x, -1) } else { (area.x + area.w - x, 1) };
+    let down = if y - area.y < area.h / 2.0 { (y - area.y, -1) } else { (area.y + area.h - y, 1) };
+    let corner = across.0.max(down.0) < CORNER * area.unit;
+    let side = (if corner || across.0 <= down.0 { across.1 } else { 0 }, if corner || down.0 < across.0 { down.1 } else { 0 });
+    let (w, h) = size(side);
+    // One pixel past the edge, so a fractional scale never leaves a hairline gap.
+    let at = |here: f64, from: f64, length: f64, half: f64, side: i8| match side {
+        -1 => from + half - 1.0,
+        1 => from + length - half + 1.0,
+        _ => here,
     };
-    (pull(x, area.x, area.w), pull(y, area.y, area.h))
+    Spot { x: at(x, area.x, area.w, w / 2.0 * area.unit, side.0), y: at(y, area.y, area.h, h / 2.0 * area.unit, side.1), unit: area.unit, side }
 }
 
 fn place_at(monitor: &MonitorInfo, x: f64, y: f64) -> OrbPlace {
@@ -78,33 +104,42 @@ fn place_at(monitor: &MonitorInfo, x: f64, y: f64) -> OrbPlace {
 }
 
 /// How a card of this size opens from the orb: its top left corner and the page's name for the
-/// side (island.css data-anchor). Down when there is room, else up; centred when that fits.
+/// side (island.css data-anchor). Centred on the orb when that fits, along the edge it is attached
+/// to; a ball's card goes down when there is room, else up.
 pub fn open_from(spot: &Spot, area: &Area, width: f64, height: f64) -> (f64, f64, &'static str) {
-    let (r, gap) = (SIZE / 2.0 * spot.unit, 8.0 * spot.unit);
+    let attached = spot.side != (0, 0);
+    let (w, h) = size(spot.side);
+    let (rx, ry) = (w / 2.0 * spot.unit, h / 2.0 * spot.unit);
+    // Beside an attached card there has to be room for its shoulders (.island-skin in island.css).
+    let gap = if attached { 26.0 } else { 8.0 } * spot.unit;
     let (right, bottom) = (area.x + area.w, area.y + area.h);
-    let up = spot.y - r + height + gap > bottom && spot.y - area.y > bottom - spot.y;
-    let y = if up { spot.y + r - height } else { spot.y - r };
-    let (x, side) = if spot.x - width / 2.0 >= area.x + gap && spot.x + width / 2.0 <= right - gap {
-        (spot.x - width / 2.0, if up { "bottom_center" } else { "down_center" })
-    } else if spot.x < area.x + area.w / 2.0 {
-        (spot.x - r, if up { "bottom_left" } else { "down_left" })
-    } else {
-        (spot.x + r - width, if up { "bottom_right" } else { "down_right" })
+    let fits = |at: f64, size: f64, from: f64, to: f64| at - size / 2.0 >= from + gap && at + size / 2.0 <= to - gap;
+    let (y, v) = match spot.side {
+        (-1 | 1, 0) if fits(spot.y, height, area.y, bottom) => (spot.y - height / 2.0, 1),
+        (_, 1) => (spot.y + ry - height, 2),
+        (_, -1) => (spot.y - ry, 0),
+        _ if spot.y - ry + height + gap > bottom && spot.y - area.y > bottom - spot.y => (spot.y + ry - height, 2),
+        _ => (spot.y - ry, 0),
     };
-    (x, y, side)
+    let (x, h) = match spot.side.0 {
+        0 if fits(spot.x, width, area.x, right) => (spot.x - width / 2.0, 1),
+        1 => (spot.x + rx - width, 2),
+        0 if spot.x >= area.x + area.w / 2.0 => (spot.x + rx - width, 2),
+        _ => (spot.x - rx, 0),
+    };
+    let names = [["down_left", "down_center", "down_right"], ["center_left", "center", "center_right"], ["bottom_left", "bottom_center", "bottom_right"]];
+    (x, y, names[v][h])
 }
 
-/// Where letting go of the orb does something else than put it down.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Zone {
-    /// The middle of the top edge: the notch again.
-    Top,
+/// The page's name for the edge or corner the orb is attached to (island.css data-edge).
+pub fn edge(side: Side) -> Option<&'static str> {
+    (side != (0, 0)).then(|| NAMES[picture(side)])
 }
 
-fn zone(monitor: &MonitorInfo, x: f64, y: f64) -> Option<Zone> {
-    let unit = area(monitor).unit;
+/// Letting go of an attached orb there makes it the notch again: the middle of the top edge.
+fn is_notch(monitor: &MonitorInfo, spot: &Spot) -> bool {
     let middle = f64::from(monitor.x) + f64::from(monitor.width) / 2.0;
-    (y - f64::from(monitor.y) < 64.0 * unit && (x - middle).abs() < 220.0 * unit).then_some(Zone::Top)
+    spot.side == (0, -1) && (spot.x - middle).abs() < 220.0 * spot.unit
 }
 
 /// One picture from the page, centred on the orb: premultiplied BGRA, top row first.
@@ -128,7 +163,7 @@ fn plain() -> Face {
 }
 
 /// The face at `unit` pixels per page pixel (smooth, for a monitor with another scale).
-fn scaled(face: &Face, unit: f64) -> (usize, usize, Vec<u8>) {
+fn scaled(face: &Face, unit: f64) -> Pixels {
     let ratio = unit / face.unit;
     let (w, h) = (((face.width as f64 * ratio).round() as usize).max(1), ((face.height as f64 * ratio).round() as usize).max(1));
     if (w, h) == (face.width, face.height) {
@@ -150,6 +185,25 @@ fn scaled(face: &Face, unit: f64) -> (usize, usize, Vec<u8>) {
                 }
             }
             out.extend(sum.map(|c| (c / f64::max(weight, 1e-6)).round() as u8));
+        }
+    }
+    (w, h, out)
+}
+
+/// A picture ready to show: its size, and premultiplied BGRA.
+type Pixels = (usize, usize, Vec<u8>);
+
+/// One picture turning into another, both centred.
+fn mixed(a: &Pixels, b: &Pixels, share: f64) -> Pixels {
+    let (w, h) = (a.0.max(b.0), a.1.max(b.1));
+    let mut out = vec![0u8; w * h * 4];
+    for ((pw, ph, pixels), part) in [(a, 1.0 - share), (b, share)] {
+        let (left, top) = ((w - pw) / 2, (h - ph) / 2);
+        for (row, line) in pixels.chunks_exact(pw * 4).enumerate() {
+            let at = ((top + row) * w + left) * 4;
+            for (to, from) in out[at..at + pw * 4].iter_mut().zip(line) {
+                *to = to.saturating_add((f64::from(*from) * part) as u8);
+            }
         }
     }
     (w, h, out)
@@ -179,8 +233,24 @@ pub fn set_face(name: &str, width: usize, height: usize, unit: f64, rgba: &str) 
     Ok(())
 }
 
-/// Resting, being carried, and over the notch's place.
-const NAMES: [&str; 3] = ["rest", "held", "top"];
+/// Resting, being carried, over the notch's place, and attached (the page's names for the edges).
+const NAMES: [&str; 11] = ["rest", "held", "back", "left", "right", "top", "bottom", "top_left", "top_right", "bottom_left", "bottom_right"];
+const REST: usize = 0;
+const HELD: usize = 1;
+const BACK: usize = 2;
+
+/// The picture of an orb resting there.
+fn picture(side: Side) -> usize {
+    match side {
+        (0, 0) => REST,
+        (-1, 0) => 3,
+        (_, 0) => 4,
+        (0, -1) => 5,
+        (0, _) => 6,
+        (across, down) => 7 + usize::from(across > 0) + 2 * usize::from(down > 0),
+    }
+}
+
 static FACES: std::sync::Mutex<[Option<Face>; NAMES.len()]> = std::sync::Mutex::new([const { None }; NAMES.len()]);
 
 #[cfg(windows)]
@@ -286,7 +356,7 @@ mod native {
         let spot = placement().and_then(|placement| spot(&placement, &monitors).map(|(_, spot)| spot));
         match spot {
             Some(spot) if !COVERED.load(Ordering::SeqCst) && !crate::hover::busy() => {
-                draw(window, 0, spot, 255);
+                draw(window, &pixels(picture(spot.side), spot.unit), spot, 255);
                 if !ShowWindow(window, SW_SHOWNOACTIVATE).as_bool() {
                     landed(window);
                 }
@@ -304,15 +374,17 @@ mod native {
         LANDED.store(PtInRect(&rect, at).as_bool(), Ordering::SeqCst);
     }
 
-    /// Puts a face in the window, centred on the spot.
-    unsafe fn draw(window: HWND, face: usize, spot: Spot, alpha: u8) {
-        let (w, h, pixels) = {
-            let Ok(faces) = FACES.lock() else { return };
-            match faces[face].as_ref().or(faces[0].as_ref()) {
-                Some(face) => scaled(face, spot.unit),
-                None => scaled(&plain(), spot.unit),
-            }
-        };
+    fn pixels(face: usize, unit: f64) -> Pixels {
+        let faces = FACES.lock().unwrap_or_else(|broken| broken.into_inner());
+        match faces[face].as_ref().or(faces[REST].as_ref()) {
+            Some(face) => scaled(face, unit),
+            None => scaled(&plain(), unit),
+        }
+    }
+
+    /// Puts a picture in the window, centred on the spot.
+    unsafe fn draw(window: HWND, (w, h, pixels): &Pixels, spot: Spot, alpha: u8) {
+        let (w, h) = (*w, *h);
         let screen = GetDC(None);
         let memory = CreateCompatibleDC(screen);
         let info = BITMAPINFO {
@@ -353,15 +425,61 @@ mod native {
         monitors.iter().find(holds).or_else(|| monitors.first())
     }
 
+    /// The orb on its way between a ball under the mouse and its place at an edge.
+    struct Flight {
+        window: HWND,
+        /// What is in the window: ball, tab, unit, how far one is the other, opacity.
+        drawn: Option<(usize, usize, u64, u64, u8)>,
+        size: (usize, usize),
+    }
+
+    impl Flight {
+        /// `share`: 0 is `ball` with the picture `face`, 1 is `rest`.
+        unsafe fn show(&mut self, face: usize, ball: Spot, rest: Spot, share: f64, alpha: u8) {
+            let tab = picture(rest.side);
+            let spot = Spot { x: ball.x + (rest.x - ball.x) * share, y: ball.y + (rest.y - ball.y) * share, ..ball };
+            let looks = (face, if share > 0.0 { tab } else { face }, ball.unit.to_bits(), share.to_bits(), alpha);
+            // Redrawn only when the picture changes; following the mouse is just a move.
+            if self.drawn == Some(looks) {
+                let at = corner(spot, self.size.0, self.size.1);
+                let _ = SetWindowPos(self.window, None, at.x, at.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                return;
+            }
+            let picture = match share {
+                s if s <= 0.0 => pixels(face, ball.unit),
+                s if s >= 1.0 => pixels(tab, ball.unit),
+                s => mixed(&pixels(face, ball.unit), &pixels(tab, ball.unit), s),
+            };
+            draw(self.window, &picture, spot, alpha);
+            self.size = (picture.0, picture.1);
+            if self.drawn.replace(looks).is_none() {
+                let _ = ShowWindow(self.window, SW_SHOWNOACTIVATE);
+            }
+        }
+    }
+
+    /// Once per frame of the screen.
+    unsafe fn frame() {
+        if DwmFlush().is_err() {
+            std::thread::sleep(Duration::from_millis(8));
+        }
+    }
+
     /// Follows the mouse until the button is let go. `from`: how far from the orb's centre it was
     /// taken; None when it comes off the island, and is only now appearing.
     unsafe fn carry(window: HWND, from: Option<(f64, f64)>) {
         let monitors = crate::monitors::enumerate();
+        let Some(saved) = placement() else { return };
+        let free = saved.orb_free;
         let start = cursor();
         let (dx, dy) = from.unwrap_or_default();
         let began = Instant::now();
         let mut moved = from.is_none();
-        let mut drawn = None;
+        let mut flight = Flight { window, drawn: None, size: (1, 1) };
+        // How far the ball has become the tab, and that tab. An attached orb starts as one.
+        let mut tab = spot(&saved, &monitors).map(|(_, spot)| spot).filter(|spot| from.is_some() && spot.side != (0, 0));
+        let mut share = if tab.is_some() { 1.0 } else { 0.0 };
+        let mut last = Instant::now();
         while pressed() {
             // Windows calls a thread that stops reading its messages "not responding".
             let mut message = MSG::default();
@@ -370,33 +488,26 @@ mod native {
             }
             let (x, y) = cursor();
             let Some(monitor) = monitor_at(&monitors, x, y) else { break };
-            let unit = area(monitor).unit;
-            if !moved && (x - start.0).hypot(y - start.1) > 5.0 * unit {
+            let area = area(monitor);
+            if !moved && (x - start.0).hypot(y - start.1) > 5.0 * area.unit {
                 moved = true;
                 CARRIED.store(true, Ordering::SeqCst);
             }
             if moved {
-                let spot = Spot { x: x - dx, y: y - dy, unit };
-                let face = if zone(monitor, x, y).is_some() { 2 } else { 1 };
-                let alpha = if from.is_some() { 255 } else { (began.elapsed().as_millis() * 255 / 110).min(255) as u8 };
-                // Redrawn only when the picture changes; following the mouse is just a move.
-                if drawn != Some((face, unit.to_bits(), alpha)) {
-                    draw(window, face, spot, alpha);
-                    if drawn.is_none() {
-                        let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
-                    }
-                    drawn = Some((face, unit.to_bits(), alpha));
-                } else {
-                    let mut rect = Default::default();
-                    let _ = GetWindowRect(window, &mut rect);
-                    let at = corner(spot, (rect.right - rect.left) as usize, (rect.bottom - rect.top) as usize);
-                    let _ = SetWindowPos(window, None, at.x, at.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+                let ball = Spot { x: x - dx, y: y - dy, unit: area.unit, side: (0, 0) };
+                let edge = attach(&area, ball.x, ball.y);
+                let near = !free && (ball.x - area.x).min(area.x + area.w - ball.x).min(ball.y - area.y).min(area.y + area.h - ball.y) < PULL * area.unit;
+                let back = near && is_notch(monitor, &edge);
+                if near && !back {
+                    tab = Some(edge);
                 }
+                let step = last.elapsed().as_secs_f64() / 0.13;
+                share = (share + if near && !back { step } else { -step }).clamp(0.0, 1.0);
+                last = Instant::now();
+                let alpha = if from.is_some() { 255 } else { (began.elapsed().as_millis() * 255 / 110).min(255) as u8 };
+                flight.show(if back { BACK } else { HELD }, ball, tab.unwrap_or(ball), smooth(share), alpha);
             }
-            // Once per frame of the screen.
-            if DwmFlush().is_err() {
-                std::thread::sleep(Duration::from_millis(8));
-            }
+            frame();
         }
         let Some(app) = APP.get() else { return };
         if !moved {
@@ -404,7 +515,26 @@ mod native {
         }
         let (x, y) = cursor();
         let Some(monitor) = monitor_at(&monitors, x, y) else { return };
-        if zone(monitor, x, y) == Some(Zone::Top) {
+        let area = area(monitor);
+        let held = Spot { x: x - dx, y: y - dy, unit: area.unit, side: (0, 0) };
+        let rest = settle(&area, held.x, held.y, free);
+        // From wherever it is now, a ball or already a tab, into its place.
+        let begin = smooth(share);
+        let now = tab.map_or(held, |tab| Spot { x: held.x + (tab.x - held.x) * begin, y: held.y + (tab.y - held.y) * begin, ..held });
+        let glide = Instant::now();
+        loop {
+            let left = 1.0 - (glide.elapsed().as_secs_f64() / 0.28).min(1.0);
+            let way = 1.0 - left * left * left;
+            let at = Spot { x: now.x + (rest.x - now.x) * way, y: now.y + (rest.y - now.y) * way, ..rest };
+            // A ball for most of the way; it turns into the tab as it arrives.
+            let turned = if way >= 1.0 { 1.0 } else { begin.max(smooth(((way - 0.6) / 0.4).max(0.0))) };
+            flight.show(HELD, at, at, turned, 255);
+            if left <= 0.0 {
+                break;
+            }
+            frame();
+        }
+        if is_notch(monitor, &rest) {
             let _ = ShowWindow(window, SW_HIDE);
             CARRIED.store(false, Ordering::SeqCst);
             let id = monitor.id.clone();
@@ -417,33 +547,18 @@ mod native {
                 crate::open_island_window(app, false);
             });
         }
-        let area = area(monitor);
-        let (from_x, from_y) = (x - dx, y - dy);
-        let (to_x, to_y) = snap(&area, from_x, from_y);
-        let glide = Instant::now();
-        draw(window, 0, Spot { x: from_x, y: from_y, unit: area.unit }, 255);
-        let mut rect = Default::default();
-        let _ = GetWindowRect(window, &mut rect);
-        loop {
-            let left = 1.0 - (glide.elapsed().as_secs_f64() / 0.28).min(1.0);
-            let share = 1.0 - left * left * left;
-            let at = corner(Spot { x: from_x + (to_x - from_x) * share, y: from_y + (to_y - from_y) * share, unit: area.unit }, (rect.right - rect.left) as usize, (rect.bottom - rect.top) as usize);
-            let _ = SetWindowPos(window, None, at.x, at.y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-            if left <= 0.0 {
-                break;
-            }
-            if DwmFlush().is_err() {
-                std::thread::sleep(Duration::from_millis(8));
-            }
-        }
         landed(window);
-        let place = place_at(monitor, to_x, to_y);
+        let place = place_at(monitor, rest.x, rest.y);
         crate::dispatch_window_action(app, move |app| {
             crate::change_placement(app, |placement| placement.orb = Some(place));
             // Not before it is saved, or the orb would jump back for a moment.
             CARRIED.store(false, Ordering::SeqCst);
             sync();
         });
+    }
+
+    fn smooth(share: f64) -> f64 {
+        share * share * (3.0 - 2.0 * share)
     }
 
     unsafe fn menu(window: HWND) {
@@ -460,7 +575,7 @@ mod native {
         match picked {
             1 => crate::dispatch_window_action(app, |app| crate::open_island_window(app, false)),
             2 => crate::dispatch_window_action(app, |app| {
-                crate::change_placement(app, |placement| placement.orb = None);
+                crate::change_placement(app, |placement| (placement.orb, placement.orb_free) = (None, false));
                 sync();
                 crate::open_island_window(app, false);
             }),
@@ -515,27 +630,51 @@ mod tests {
     const AREA: Area = Area { x: 0.0, y: 0.0, w: 1536.0, h: 912.0, unit: 1.0 };
 
     #[test]
-    fn corners_and_edges_pull_and_the_middle_does_not() {
-        assert_eq!(snap(&AREA, 20.0, 890.0), (40.0, 872.0), "bottom left corner");
-        assert_eq!(snap(&AREA, 1500.0, 400.0), (1496.0, 400.0), "right edge");
-        assert_eq!(snap(&AREA, 700.0, 400.0), (700.0, 400.0));
-        assert_eq!(snap(&AREA, -900.0, 9000.0), (40.0, 872.0), "never off the screen");
+    fn attached_goes_to_the_nearest_edge_or_corner_and_free_stays() {
+        let at = |x, y| attach(&AREA, x, y);
+        assert_eq!(at(20.0, 890.0), Spot { x: 24.0, y: 888.0, unit: 1.0, side: (-1, 1) }, "bottom left corner");
+        assert_eq!(at(1300.0, 400.0), Spot { x: 1515.0, y: 400.0, unit: 1.0, side: (1, 0) }, "right edge, from far away");
+        assert_eq!(at(700.0, 300.0), Spot { x: 700.0, y: 21.0, unit: 1.0, side: (0, -1) });
+        assert_eq!(at(-900.0, 9000.0).side, (-1, 1), "never off the screen");
+        for (x, y) in [(3.0, 95.0), (60.0, 300.0), (1530.0, 890.0), (800.0, 900.0), (89.0, 12.0)] {
+            let once = at(x, y);
+            assert_eq!(attach(&AREA, once.x, once.y), once, "a saved place means the same again");
+            assert_eq!(edge(once.side), Some(NAMES[picture(once.side)]));
+        }
+        assert_eq!(ball(&AREA, 700.0, 40.0), Spot { x: 700.0, y: 40.0, unit: 1.0, side: (0, 0) }, "no pull at all");
+        assert_eq!((picture((1, 1)), edge((-1, -1)), edge((0, 0))), (10, Some("top_left"), None));
     }
 
     #[test]
     fn a_card_opens_towards_the_room_and_stays_on_the_screen() {
-        for (x, y, side) in [
-            (40.0, 40.0, "down_left"), (768.0, 40.0, "down_center"), (1496.0, 40.0, "down_right"),
-            (40.0, 872.0, "bottom_left"), (768.0, 872.0, "bottom_center"), (1496.0, 872.0, "bottom_right"),
-            (700.0, 400.0, "down_center"), (1496.0, 300.0, "down_right"),
+        for (x, y, free, side) in [
+            (40.0, 40.0, true, "down_left"), (768.0, 40.0, true, "down_center"), (1496.0, 40.0, true, "down_right"),
+            (40.0, 872.0, true, "bottom_left"), (768.0, 872.0, true, "bottom_center"), (1496.0, 872.0, true, "bottom_right"),
+            (700.0, 400.0, true, "down_center"), (1496.0, 300.0, true, "down_right"),
+            (0.0, 0.0, false, "down_left"), (310.0, 0.0, false, "down_center"), (1530.0, 0.0, false, "down_right"),
+            (0.0, 910.0, false, "bottom_left"), (120.0, 910.0, false, "bottom_left"), (768.0, 910.0, false, "bottom_center"), (1530.0, 910.0, false, "bottom_right"),
+            (0.0, 456.0, false, "center_left"), (0.0, 120.0, false, "down_left"), (1530.0, 456.0, false, "center_right"), (1530.0, 800.0, false, "bottom_right"),
         ] {
-            let spot = Spot { x, y, unit: 1.0 };
+            let spot = settle(&AREA, x, y, free);
             let (left, top, got) = open_from(&spot, &AREA, 550.0, 460.0);
             assert_eq!(got, side, "{x},{y}");
-            assert!(left >= 0.0 && top >= 0.0 && left + 550.0 <= AREA.w && top + 460.0 <= AREA.h, "{x},{y}: {left},{top}");
+            assert!(left >= -1.0 && top >= -1.0 && left + 550.0 <= AREA.w + 1.0 && top + 460.0 <= AREA.h + 1.0, "{x},{y}: {left},{top}");
             // The orb is inside the card, so one grows out of the other.
-            assert!(left <= x - 28.0 && x + 28.0 <= left + 550.0 && top <= y - 28.0 && y + 28.0 <= top + 460.0);
+            let (w, h) = size(spot.side);
+            assert!(left <= spot.x - w / 2.0 && spot.x + w / 2.0 <= left + 550.0 && top <= spot.y - h / 2.0 && spot.y + h / 2.0 <= top + 460.0, "{x},{y}");
+            // An attached card touches its edges.
+            assert!(spot.side.0 != -1 || left == -1.0);
+            assert!(spot.side.0 != 1 || left + 550.0 == AREA.w + 1.0);
+            assert!(spot.side.1 != 1 || top + 460.0 == AREA.h + 1.0);
         }
+    }
+
+    #[test]
+    fn one_picture_turns_into_another() {
+        let (big, small) = ((4, 2, vec![200u8; 32]), (2, 2, vec![100u8; 16]));
+        assert_eq!(mixed(&big, &small, 0.0), big);
+        let (w, h, half) = mixed(&big, &small, 0.5);
+        assert_eq!((w, h, half[0], half[4]), (4, 2, 100, 150));
     }
 
     #[test]

@@ -71,15 +71,25 @@ html[data-window="island"] #root {
   outline: none;
 }
 
-/* Top anchors: the island is part of the screen edge, like a notch. The window's padding above
-   the edge is clipped, so nothing shows on a monitor above and the shadow only falls downwards. */
-.island-host[data-anchor^="top"] {
-  clip-path: inset(112px 0 0 0);
+/* data-edge: the island is part of the screen edge, like a notch; two edges in a corner. The
+   window's padding past the edge is clipped, so nothing shows on the taskbar or monitor there
+   and the shadow only falls on this side. */
+.island-host[data-edge] {
+  clip-path: inset(var(--past-top, 0) var(--past-right, 0) var(--past-bottom, 0) var(--past-left, 0));
 }
 
-.island-host[data-anchor^="top"] .island-surface {
+.island-host[data-edge*="top"] { --past-top: 112px; }
+
+.island-host[data-edge*="right"] { --past-right: 112px; }
+
+.island-host[data-edge*="bottom"] { --past-bottom: 112px; }
+
+.island-host[data-edge*="left"] { --past-left: 112px; }
+
+.island-host[data-edge="top"] .island-surface { border-top-width: 0; }
+
+.island-host[data-edge] .island-surface {
   border-color: transparent;
-  border-top-width: 0;
   background: transparent;
   box-shadow: none;
 }
@@ -91,28 +101,35 @@ html[data-window="island"] #root {
 }
 
 /* The shadow sits under the silhouette, so it never shows inside its corners. */
-.island-host[data-anchor^="top"] .island-notch {
-  border-radius: 0 0 var(--island-r) var(--island-r);
+.island-host[data-edge] .island-notch {
+  border-radius: var(--island-r);
   /* Kept small: it is drawn again on every frame of the morph, and a wide blur cost 90 MB. */
   box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
 }
 
-.island-host[data-anchor^="top"] .island-notch:has(.island-surface--hidden) {
+.island-host[data-edge*="top"] .island-notch { border-top-left-radius: 0; border-top-right-radius: 0; }
+
+.island-host[data-edge*="right"] .island-notch { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+
+.island-host[data-edge*="bottom"] .island-notch { border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
+
+.island-host[data-edge*="left"] .island-notch { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+
+.island-host[data-edge] .island-notch:has(.island-surface--hidden) {
   box-shadow: none;
 }
 
-.island-host[data-anchor^="top"] .island-notch:has(.island-surface--opening) {
+.island-host[data-edge] .island-notch:has(.island-surface--opening:not(.island-surface--orb)) {
   animation: island-shadow-in calc(300ms * var(--pace, 1)) ease-out both;
 }
 
-.island-host[data-anchor^="top"] .island-notch:has(.island-surface--closing) {
+.island-host[data-edge] .island-notch:has(.island-surface--closing:not(.island-surface--orb)) {
   animation: island-shadow-out calc(260ms * var(--pace, 1)) ease-in both;
 }
 
-/* The whole silhouette in one piece: shoulders flowing out of the edge, straight sides and
-   round bottom corners. Every curve is a Bezier with long handles, so it eases in and out
-   instead of starting abruptly like a circular corner. It hugs the surface as that springs;
-   when the surface is low, the shoulders flatten and it swells out of the edge like a drop. */
+/* The whole silhouette in one piece (its clip-path comes from silhouette.ts). It hugs the surface
+   as that springs; when the surface is low, the shoulders flatten and it swells out of the edge
+   like a drop. */
 @property --island-r {
   syntax: "<length>";
   inherits: true;
@@ -120,24 +137,22 @@ html[data-window="island"] #root {
 }
 
 .island-skin {
-  --s: 26px;
   --sy: min(var(--s), 42%);
   --ry: min(var(--island-r), 58%);
   position: absolute;
   inset: 0 calc(-1 * var(--s));
   background: var(--island-panel);
-  clip-path: shape(
-    from 0 0,
-    curve to var(--s) var(--sy) with calc(var(--s) * 0.68) 0 / var(--s) calc(var(--sy) * 0.32),
-    vline to calc(100% - var(--ry)),
-    curve to calc(var(--s) + var(--island-r)) 100% with var(--s) calc(100% - var(--ry) * 0.36) / calc(var(--s) + var(--island-r) * 0.36) 100%,
-    hline to calc(100% - var(--s) - var(--island-r)),
-    curve to calc(100% - var(--s)) calc(100% - var(--ry)) with calc(100% - var(--s) - var(--island-r) * 0.36) 100% / calc(100% - var(--s)) calc(100% - var(--ry) * 0.36),
-    vline to var(--sy),
-    curve to 100% 0 with calc(100% - var(--s)) calc(var(--sy) * 0.32) / calc(100% - var(--s) * 0.68) 0,
-    close
-  );
 }
+
+.island-host:is([data-edge="left"], [data-edge="right"]) .island-skin { inset: calc(-1 * var(--s)) 0; }
+
+.island-host[data-edge="top_left"] .island-skin { inset: 0 calc(-1 * var(--s)) calc(-1 * var(--s)) 0; }
+
+.island-host[data-edge="top_right"] .island-skin { inset: 0 0 calc(-1 * var(--s)) calc(-1 * var(--s)); }
+
+.island-host[data-edge="bottom_left"] .island-skin { inset: calc(-1 * var(--s)) calc(-1 * var(--s)) 0 0; }
+
+.island-host[data-edge="bottom_right"] .island-skin { inset: calc(-1 * var(--s)) 0 0 calc(-1 * var(--s)); }
 
 /* Same glass as the surface, on the silhouette. */
 .island-skin--glass {
@@ -233,29 +248,36 @@ html[data-window="island"] #root {
   justify-content: flex-end;
 }
 
+.island-host[data-anchor^="center"] .island-surface--orb.island-surface--opening,
+.island-host[data-anchor^="center"] .island-surface--orb.island-surface--closing {
+  justify-content: center;
+}
+
 /* Only where the content has its own width; the open pill's fills the surface. */
 .island-host[data-anchor$="_left"] .island-surface--orb:is(.island-surface--expanded, .island-surface--opening, .island-surface--closing) .island-inner { align-self: flex-start; }
 
 .island-host[data-anchor$="_right"] .island-surface--orb:is(.island-surface--expanded, .island-surface--opening, .island-surface--closing) .island-inner { align-self: flex-end; }
 
 /* A theme's light follows the card's round corners. */
-.island-host:not([data-anchor^="top"]) .island-notch { border-radius: var(--island-r); }
+.island-host:not([data-edge]) .island-notch { border-radius: var(--island-r); }
 
 /* The orb's own face, in the corner the surface grows from; gone once it is a card. */
 .island-orb {
   position: absolute;
   z-index: 2;
   top: -1px;
-  left: calc(50% - 28px);
+  left: calc(50% - var(--orb-w) / 2);
   display: grid;
   place-items: center;
-  width: 56px;
-  height: 56px;
+  width: var(--orb-w);
+  height: var(--orb-h);
   pointer-events: none;
   opacity: 0;
 }
 
 .island-host[data-anchor^="bottom"] .island-orb { top: auto; bottom: -1px; }
+
+.island-host[data-anchor^="center"] .island-orb { top: calc(50% - var(--orb-h) / 2); }
 
 .island-host[data-anchor$="_left"] .island-orb { left: -1px; }
 

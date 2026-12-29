@@ -136,8 +136,8 @@ export function themeCss(theme: Theme): string {
   ${font ? `font-family: ${font}; --card-font: ${font};` : ""}
   ${inner ? `--card-round: ${round}; --card-pill: ${inner};` : ""}
 }
-.island-host:not([data-anchor^="top"]) .island-notch .island-surface { background: ${themeSurface(theme)}; }
-.island-host:not([data-anchor^="top"]) .island-notch .island-surface--glass { background: ${themeSurface(theme, "calc(0.12 + var(--glass, 0.6) * 0.84)")}; }
+.island-host:not([data-edge]) .island-notch .island-surface { background: ${themeSurface(theme)}; }
+.island-host:not([data-edge]) .island-notch .island-surface--glass { background: ${themeSurface(theme, "calc(0.12 + var(--glass, 0.6) * 0.84)")}; }
 ${theme.glow ? `.island-host .island-notch.island-notch { box-shadow: 0 8px 26px ${clear(theme.glow, 0.5)}; }` : ""}
 ${cards}
 ${inner ? `@layer theme { .island-surface [class*="rounded"]:not(.size-1\\.5, .size-2) { border-radius: ${inner} } }` : ""}
