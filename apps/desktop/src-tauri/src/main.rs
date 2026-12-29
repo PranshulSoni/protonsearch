@@ -18,6 +18,7 @@ mod plugin_rules;
 mod plugin_store;
 mod shot;
 mod plugins;
+mod themes;
 mod hover;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -2242,6 +2243,34 @@ fn card_edit(
     Ok(edits)
 }
 
+#[tauri::command]
+fn themes(state: tauri::State<'_, AppState>) -> themes::Themes {
+    themes::themes(&state.data_dir)
+}
+
+/// Every window takes on the new look at once.
+fn theme_changed(app: &AppHandle, result: Result<themes::Themes, String>) -> Result<themes::Themes, String> {
+    if let Ok(themes) = &result {
+        let _ = app.emit("theme:changed", themes);
+    }
+    result
+}
+
+#[tauri::command]
+fn theme_use(app: AppHandle, state: tauri::State<'_, AppState>, id: String) -> Result<themes::Themes, String> {
+    theme_changed(&app, themes::put_on(&state.data_dir, &id))
+}
+
+#[tauri::command]
+fn theme_make(app: AppHandle, state: tauri::State<'_, AppState>, theme: themes::Theme) -> Result<themes::Themes, String> {
+    theme_changed(&app, themes::make(&state.data_dir, theme))
+}
+
+#[tauri::command]
+fn theme_remove(app: AppHandle, state: tauri::State<'_, AppState>, id: String) -> Result<themes::Themes, String> {
+    theme_changed(&app, themes::remove(&state.data_dir, &id))
+}
+
 /// The AI apps on this PC, and which can already use Swoop (see connect.rs).
 #[tauri::command]
 fn ai_apps(state: tauri::State<'_, AppState>) -> Result<Vec<connect::AiApp>, String> {
@@ -3192,6 +3221,10 @@ fn main() {
             ai_test,
             ai_setup,
             card_edits,
+            themes,
+            theme_use,
+            theme_make,
+            theme_remove,
             card_edit,
             control_set_mic_muted,
             control_set_keep_awake,

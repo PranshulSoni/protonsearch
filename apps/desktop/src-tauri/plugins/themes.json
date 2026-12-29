@@ -1,0 +1,14 @@
+[
+  { "id": "midnight", "name": "Midnight", "background": ["#0b1030", "#261450"], "text": "#eef0ff", "accent": "#9db0ff", "pattern": "stars", "glow": "#5b4bd6" },
+  { "id": "aurora", "name": "Aurora", "background": ["#04211f", "#0b3a42", "#212a63"], "text": "#ecfffa", "accent": "#5ff0c0", "pattern": "glow", "glow": "#1f9c86" },
+  { "id": "sunset", "name": "Sunset", "background": ["#2d0f2e", "#651f3c", "#8d3527"], "text": "#fff4ea", "accent": "#ffcb7a", "glow": "#b0402c" },
+  { "id": "ocean", "name": "Ocean", "background": ["#04233d", "#0a4a66"], "text": "#eaf8ff", "accent": "#5cd2ff", "pattern": "glow", "glow": "#0f6f96" },
+  { "id": "forest", "name": "Forest", "background": ["#0e2117", "#1e3d2a"], "text": "#f0f7ea", "accent": "#b2dd72", "pattern": "grain" },
+  { "id": "neon", "name": "Neon", "background": ["#0c0220", "#2b0946"], "text": "#f3ecff", "accent": "#ff4fb0", "pattern": "grid", "font": "narrow", "corners": "soft", "glow": "#ff2a9d" },
+  { "id": "terminal", "name": "Terminal", "background": ["#030b05"], "text": "#c3ffce", "accent": "#39ff6a", "pattern": "lines", "font": "mono", "corners": "square", "glow": "#0f6b2b" },
+  { "id": "blueprint", "name": "Blueprint", "background": ["#0e3a75"], "text": "#f2f7ff", "accent": "#ffd84d", "pattern": "grid", "font": "mono", "corners": "soft" },
+  { "id": "paper", "name": "Paper", "background": ["#f7f2e7"], "text": "#2b2620", "accent": "#a4471f", "pattern": "grain", "font": "serif" },
+  { "id": "snow", "name": "Snow", "background": ["#ffffff", "#eef0f4"], "text": "#14161a", "accent": "#0a5fd0", "cardColors": true },
+  { "id": "rose", "name": "Rose", "background": ["#fff0f3", "#ffd9e4"], "text": "#3b1626", "accent": "#bd2458", "glow": "#e58aa8" },
+  { "id": "candy", "name": "Candy", "background": ["#e9deff", "#d5edff", "#ffe0f1"], "text": "#291a4a", "accent": "#6b35e0", "pattern": "dots", "glow": "#a98be8" }
+]

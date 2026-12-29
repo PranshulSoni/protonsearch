@@ -9,6 +9,8 @@ import { Panel, RouteHeading, SavedStamp, StateNotice, Switch, useSavedStamp } f
 import { useIslandSettings } from "../useIslandSettings";
 import { PluginLogo, PluginPhoto } from "./pluginLook";
 import { PrefRow } from "./PrefRow";
+import { ThemesPanel } from "./ThemesPanel";
+import { useThemes } from "../../lib/themes";
 import "./settings.css";
 import "./AppearanceView.css";
 
@@ -47,6 +49,7 @@ export default function AppearanceView() {
   return (
     <div className="view">
       <RouteHeading>Appearance</RouteHeading>
+      <ThemesPanel />
       <AppearanceControls />
     </div>
   );
@@ -59,6 +62,8 @@ export function AppearanceControls() {
   const [failed, setFailed] = useState(false);
   const systemTheme = useResolvedTheme("system");
   const appTheme = useResolvedTheme(settings.theme);
+  // A theme decides light or dark itself.
+  const themed = useThemes().current !== "";
 
   const onIslandSaved = useCallback(
     (ok: boolean) => {
@@ -87,9 +92,9 @@ export function AppearanceControls() {
         <StateNotice role="alert" title="Couldn't save that change." body="The previous setting is still active." />
       ) : null}
 
-      <Panel
+      {themed ? null : <Panel
         id="appearance-theme"
-        title="Theme"
+        title="Light or dark"
         hint="System follows the Windows app theme."
         actions={<SavedStamp show={savedKey === "theme"} />}
       >
@@ -117,7 +122,7 @@ export function AppearanceControls() {
             );
           })}
         </div>
-      </Panel>
+      </Panel>}
 
       <Panel
         id="appearance-island"
@@ -126,7 +131,7 @@ export function AppearanceControls() {
       >
         <div className="ap-island-layout">
           <div className="prefs-rows">
-            <PrefRow title="Liquid glass" description="See-through instead of black.">
+            <PrefRow title="Liquid glass" description="Lets your desktop show through the island.">
               <Switch checked={glass} label="Liquid glass" onChange={(next) => saveIsland({ glass: next })} />
             </PrefRow>
             <PrefRow title="Glass amount" description="How much the island hides what's behind it.">

@@ -65,7 +65,7 @@ export function cardEditCss(card: string, edit: CardEdit): string {
  * Tailwind's utilities are layered and !important, and among important rules the first layer
  * wins: so the edits are important too, in the layer Tailwind declares first.
  */
-function makeImportant(rules: CSSRuleList) {
+export function makeImportant(rules: CSSRuleList) {
   for (const rule of Array.from(rules)) {
     const { style, cssRules } = rule as CSSStyleRule;
     if (style) for (const name of Array.from(style)) style.setProperty(name, style.getPropertyValue(name), "important");

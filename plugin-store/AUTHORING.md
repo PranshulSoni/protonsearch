@@ -437,6 +437,21 @@ Every card also has `header`. Hide only what the user asked to hide.
 - `css` only applies inside the card, and wins over Swoop's own styles. `:scope` is the card itself. Use the colours `var(--ps-fg)`, `var(--ps-fg-2)`, `var(--ps-fg-3)`, `var(--ps-raised)`, `var(--ps-hover)` and `var(--ps-hi)` (the accent), so light and dark keep working. No `@import`, `url()` or `@keyframes`.
 - `hide` and `css` replace what was there before; other fields stay. Cards are 465-520 px wide and at most 460 px high.
 
+## Themes
+
+A theme is the look of the whole island and the app window. `make_theme` makes one and puts it on; `use_theme` puts on one that exists (`list_plugins` names them).
+
+```json
+{ "name": "Rainy Tokyo", "background": ["#0d1424", "#2a1238"], "text": "#eef2ff", "accent": "#ff5fa8", "glow": "#c22f86", "pattern": "glow" }
+```
+
+- `background`: one to three colours that blend, all dark or all light. Deep or pale with a hint of colour looks better than pure black, grey or a bright colour.
+- `accent`: one lively colour for buttons and highlights that stands out from the background.
+- Optional: `glow` (light around the island), `pattern` (`stars`, `glow`, `grid`, `lines`, `dots`, `grain`), `font` (`serif`, `mono`, `narrow`, `hand`), `corners` (`soft`, `square`), `cardColors` (each card keeps its own accent) and `css` for the rest. Pick only what fits the idea; two of them are often enough.
+- Swoop works out every other colour from these, and moves text and accents until they can be read.
+
+Plugin cards take on the theme by themselves when they use the kit's colours (`var(--fg)`, `var(--raised)`, `var(--accent)`...), so never fix colours in a card that should follow it.
+
 ## Before you hand it over
 
 - Check the logic. For main.js, with Node: `new Function("swoop", code)({ config: {}, onSearch: (f) => console.log(f("flip")), onCommand() {} })`.

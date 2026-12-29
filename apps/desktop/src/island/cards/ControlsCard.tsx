@@ -97,7 +97,7 @@ function ConnectionRow({
         title={title}
         disabled={disabled}
         onClick={onToggle}
-        className={cn(ROUND, "outline-none focus-visible:ring-2 focus-visible:ring-hi disabled:opacity-50", on ? "bg-[#0a7aff] text-white" : "bg-active text-fg-2")}
+        className={cn(ROUND, "outline-none focus-visible:ring-2 focus-visible:ring-hi disabled:opacity-50", on ? "bg-[var(--ps-toggle)] text-[var(--ps-on-toggle)]" : "bg-active text-fg-2")}
       >
         <Icon size={19} aria-hidden="true" />
       </button>
@@ -298,7 +298,7 @@ export function ControlsCard({
                   key={`${network.ssid}-${index}`}
                   className={ROW}
                 >
-                  <RowIcon color={network.connected ? "#0a7aff" : undefined}>
+                  <RowIcon color={network.connected ? "var(--ps-toggle)" : undefined}>
                     <Wifi size={17} aria-hidden="true" />
                   </RowIcon>
                   <span className="min-w-0 flex-1">
@@ -335,7 +335,7 @@ export function ControlsCard({
             <ul className={cn(GROUP, "flex flex-col gap-0.5")}>
               {status.bluetoothDevices.map((device, index) => (
                 <li key={`${device.id}-${index}`} className={ROW}>
-                  <RowIcon color={device.connected ? "#0a7aff" : undefined}>
+                  <RowIcon color={device.connected ? "var(--ps-toggle)" : undefined}>
                     <Bluetooth size={17} aria-hidden="true" />
                   </RowIcon>
                   <span className={cn(ROW_TITLE, "min-w-0 flex-1")}>{device.name}</span>

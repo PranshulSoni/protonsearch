@@ -10,6 +10,7 @@ import { addCredit, dollars, modelName, PAY_MODELS } from "../../app/payAsYouGo"
 import { listEvents } from "../../lib/calendarStore";
 import { listNotes } from "../../lib/notesStore";
 import { pluginContextForPai } from "../../lib/plugins";
+import { EMPTY_THEMES } from "../../lib/themes";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { AgentRow } from "./AgentsCard";
@@ -50,6 +51,10 @@ async function contextFor(prompt: string): Promise<string> {
     const notes = await listNotes().catch(() => []);
     const text = notes.map((note) => "- " + note.body.replace(/\n/g, " / ")).join("\n").slice(0, 3000);
     parts.push(`The user's notes:\n${text || "(none yet)"}`);
+  }
+  if (/\b(themes?|look|colou?rs?|darker|lighter|style)\b/i.test(prompt)) {
+    const { current, list } = await api.themes().catch(() => EMPTY_THEMES);
+    parts.push(`Themes: ${list.map((theme) => theme.id).join(", ")}\nThe one that is on: ${JSON.stringify(list.find((theme) => theme.id === current) ?? "none, Swoop's own black look")}`);
   }
   // Plugins with the "pai" permission answer too; the agent can run their commands.
   const plugins = await pluginContextForPai(prompt).catch(() => "");
@@ -252,21 +257,23 @@ function Spending({ usage }: { usage: PayUsage }) {
   );
 }
 
+const NO_DRAFT = { text: "", send: false };
+
 export function SwoopCard({
   status,
   tasks,
-  draft = "",
+  draft = NO_DRAFT,
   onChanged,
 }: {
   status: AgentStatus | null;
   tasks: AgentTask[];
-  /** The start of a message, from a button elsewhere in the app. */
-  draft?: string;
+  /** The start of a message from a button elsewhere in the app, or all of it (`send`). */
+  draft?: { text: string; send: boolean };
   onChanged: () => void;
 }) {
   const [chat, setChat] = useState(currentChat);
   const [pane, setPane] = useState<"chats" | "model" | null>(null);
-  const [text, setText] = useState(draft);
+  const [text, setText] = useState(draft.text);
   const [files, setFiles] = useState<string[]>([]);
   // Counts up when a suggestion fills the box, so the cursor goes there.
   const [filled, setFilled] = useState(0);
@@ -280,7 +287,7 @@ export function SwoopCard({
   const model = status?.model ?? DEFAULT_AGENT_MODEL;
   const paying = model.startsWith("openrouter/");
 
-  useEffect(() => setText(draft), [draft]);
+  useEffect(() => setText(draft.text), [draft]);
 
   const refreshUsage = useCallback(() => void api.payUsage().then(setUsage, () => undefined), []);
   // Also after each answer, and when the user is back from adding credit.
@@ -299,7 +306,7 @@ export function SwoopCard({
     if (id) localStorage.setItem(CHAT_KEY, id);
     else localStorage.removeItem(CHAT_KEY);
   };
-  const send = async (message: string, paths: string[] = []) => {
+  const send = async (message: string, paths: string[] = [], fresh = false) => {
     if (!message || sending || running) return;
     setError(null);
     setText("");
@@ -308,8 +315,8 @@ export function SwoopCard({
     const id = createAgentRunId();
     sent.set(id, { message, files: paths });
     try {
-      await api.agentStart({ ...buildAgentRunRequest(id, message, null, "low"), contextPaths: paths }, root?.id ?? null, await contextFor(message));
-      if (!root) open(id);
+      await api.agentStart({ ...buildAgentRunRequest(id, message, null, "low"), contextPaths: paths }, fresh ? null : (root?.id ?? null), await contextFor(message));
+      if (fresh || !root) open(id);
       onChanged();
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : String(reason));
@@ -319,6 +326,13 @@ export function SwoopCard({
       setSending(false);
     }
   };
+  // Asked for with a button that sends: once, in a chat of its own, when the AI is set up.
+  const sentDraft = useRef(NO_DRAFT);
+  useEffect(() => {
+    if (!draft.send || sentDraft.current === draft || !status || !ready || running) return;
+    sentDraft.current = draft;
+    void send(draft.text, [], true);
+  }, [draft, status, ready]);
   const last = thread[thread.length - 1];
   const again = last && (sent.get(last.id) ?? (last.promptSummary.endsWith("…") ? null : { message: last.promptSummary, files: [] }));
 

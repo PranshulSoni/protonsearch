@@ -376,7 +376,14 @@ fn stderr_and_tool_previews_are_redacted() {
         .expect("tool result");
     assert!(preview.contains("[redacted]"), "{preview}");
     assert!(!preview.contains(secret), "{preview}");
-    let stderr = client.stderr_tail(50).join("\n");
+    // stderr is read on its own thread, which can be behind on a busy PC.
+    let stderr = (0..100)
+        .map(|_| {
+            std::thread::sleep(Duration::from_millis(20));
+            client.stderr_tail(50).join("\n")
+        })
+        .find(|text| !text.is_empty())
+        .unwrap_or_default();
     assert!(stderr.contains("[redacted]"), "{stderr}");
     assert!(!stderr.contains(secret), "{stderr}");
     for event in &events {

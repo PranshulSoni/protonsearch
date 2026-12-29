@@ -23,7 +23,9 @@ import type {
   OpenOutcome,
   Settings,
   SettingsPatch,
+  Theme,
 } from "./bridge/types";
+import { isLight, useTheme } from "./lib/themes";
 import { rememberStep } from "./onboarding/logic";
 import { Logo } from "./components/Logo";
 
@@ -61,14 +63,15 @@ export function useApp(): AppContextValue {
   return value;
 }
 
-function resolveTheme(settings: Settings): "light" | "dark" {
+function resolveTheme(settings: Settings, look: Theme | null): "light" | "dark" {
+  if (look) return isLight(look) ? "light" : "dark";
   if (settings.theme !== "system") return settings.theme;
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
-function applyChrome(settings: Settings) {
+function applyChrome(settings: Settings, look: Theme | null) {
   const root = document.documentElement;
-  root.dataset.theme = resolveTheme(settings);
+  root.dataset.theme = resolveTheme(settings, look);
   root.dataset.density = settings.density;
   root.dataset.motion =
     settings.motion === "reduced" ||
@@ -124,6 +127,7 @@ export default function App({ view }: { view: ViewKind }) {
   const [onboarding, setOnboarding] = useState<OnboardingState | null>(null);
   const [error, setError] = useState<string | null>(null);
   const bootedRef = useRef(false);
+  const look = useTheme(view !== "island");
 
   const bootstrap = useCallback(async () => {
     setError(null);
@@ -166,12 +170,12 @@ export default function App({ view }: { view: ViewKind }) {
 
   useEffect(() => {
     if (!settings) return;
-    applyChrome(settings);
+    applyChrome(settings, look);
     const media = window.matchMedia("(prefers-color-scheme: dark)");
-    const onChange = () => applyChrome(settings);
+    const onChange = () => applyChrome(settings, look);
     media.addEventListener("change", onChange);
     return () => media.removeEventListener("change", onChange);
-  }, [settings]);
+  }, [settings, look]);
 
   const refreshStatus = useCallback(async () => {
     try {

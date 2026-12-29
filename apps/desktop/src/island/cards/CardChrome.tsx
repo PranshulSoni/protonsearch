@@ -60,7 +60,7 @@ export function CardHeader({
 export function RowIcon({ color, children }: { color?: string; children: ReactNode }) {
   return (
     <span
-      className={cn("grid size-8 shrink-0 place-items-center overflow-hidden rounded-[9px]", color ? "text-white" : "bg-active text-fg-2")}
+      className={cn("grid size-8 shrink-0 place-items-center overflow-hidden rounded-[9px]", color === "var(--ps-toggle)" ? "text-[var(--ps-on-toggle)]" : color ? "text-white" : "bg-active text-fg-2")}
       style={color ? { background: color } : undefined}
     >
       {children}

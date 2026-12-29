@@ -3,7 +3,7 @@
 // (search, card, hide) are broadcast to the island window, which owns that state.
 
 import { api, isTauriRuntime } from "../bridge/api";
-import type { CardEdit, IndexCommand } from "../bridge/types";
+import type { CardEdit, IndexCommand, Theme } from "../bridge/types";
 import { upsertReminder } from "../lib/todoStore";
 import { addNoteNow } from "../lib/notesStore";
 import { buildAgentRunRequest, createAgentRunId } from "./agentRun";
@@ -51,6 +51,10 @@ export function describePai(action: PaiAction): string {
       return "Change which cards show";
     case "edit_card":
       return (action.reset === true ? "Reset " : "Edit ") + v("card") + " card";
+    case "make_theme":
+      return "Theme “" + v("name") + "”";
+    case "theme":
+      return v("id") ? "Theme " + v("id") : "Swoop's own look";
     case "app":
       return "Open " + v("page") + " page";
     case "volume":
@@ -296,6 +300,14 @@ export async function runPaiAction(action: PaiAction): Promise<void> {
       await api.cardEdit(String(card), { name, accent, background, font, size, corners, css, hide, reset });
       return;
     }
+    case "make_theme": {
+      const { do: _, ...theme } = action;
+      await api.themeMake(theme as unknown as Theme);
+      return;
+    }
+    case "theme":
+      await api.themeUse(String(action.id ?? ""));
+      return;
     case "launcher": {
       await api.showLauncher();
       const query = String(action.query ?? "").trim();
@@ -311,7 +323,7 @@ export async function runPaiAction(action: PaiAction): Promise<void> {
  * Files and web pages can hold injected instructions, so once an agent has read any, only
  * these harmless actions run on their own; the rest wait for a click on their chip.
  */
-const AUTO_SAFE = ["edit_card", "cards", "search", "card", "hide", "app", "launcher", "note", "event", "todo", "reminder", "volume", "mute", "brightness", "media"];
+const AUTO_SAFE = ["edit_card", "make_theme", "theme", "cards", "search", "card", "hide", "app", "launcher", "note", "event", "todo", "reminder", "volume", "mute", "brightness", "media"];
 
 /** A new card (create_plugin) always waits for its own button (AgentChat's AddCard). */
 export function autoRunnable(actions: PaiAction[], readOutside = true): PaiAction[] {

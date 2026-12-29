@@ -7,6 +7,7 @@ import { api, isTauriRuntime } from "../../bridge/api";
 import type { CardEdit, PluginInfo } from "../../bridge/types";
 import { CARD_FONTS, CardEditContext, cardInnerCss } from "../../lib/cardEdits";
 import { pluginHost } from "../../lib/plugins";
+import { LOOK_EVENT } from "../../lib/themes";
 import { CardEmpty, PLAIN_BUTTON } from "./CardChrome";
 
 /** Tallest a card's own content may be; past this the frame scrolls. */
@@ -38,9 +39,9 @@ function readLook(element: Element, edit: CardEdit): Look {
       "--swoop-accent": pick("--ps-hi"),
       // The user's choice wins over the plugin's. Empty ones clear an earlier choice.
       "--accent": edit.accent ?? "",
-      "--font": edit.font ? CARD_FONTS[edit.font] : "",
-      "--round": edit.corners ? "0.45" : "",
-      "--pill": edit.corners ? "9px" : "",
+      "--font": edit.font ? CARD_FONTS[edit.font] : pick("--card-font"),
+      "--round": edit.corners ? "0.45" : pick("--card-round"),
+      "--pill": edit.corners ? "9px" : pick("--card-pill"),
     },
     css: cardInnerCss(edit),
   };
@@ -130,7 +131,9 @@ export function PluginCard({ plugin }: { plugin: PluginInfo | undefined }) {
     if (!surface) return () => cancelAnimationFrame(frame);
     const observer = new MutationObserver(update);
     observer.observe(surface, { attributes: true, attributeFilter: ["class"] });
+    window.addEventListener(LOOK_EVENT, update);
     return () => {
+      window.removeEventListener(LOOK_EVENT, update);
       cancelAnimationFrame(frame);
       observer.disconnect();
     };

@@ -103,7 +103,7 @@ impl ConfigField {
 }
 
 /// "#rrggbb"
-fn is_hex(text: &str) -> bool {
+pub fn is_hex(text: &str) -> bool {
     text.len() == 7 && text.starts_with('#') && text[1..].bytes().all(|c| c.is_ascii_hexdigit())
 }
 
@@ -242,7 +242,7 @@ const BUILTIN: &[(&str, &[(&str, &str)])] = &[
     (include_str!("../plugins/opensky/manifest.json"), &[]),
 ];
 
-fn plugins_dir(data_dir: &Path) -> PathBuf {
+pub fn plugins_dir(data_dir: &Path) -> PathBuf {
     data_dir.join("plugins")
 }
 
@@ -260,7 +260,7 @@ fn save_state(data_dir: &Path, state: &State) -> Result<(), String> {
     std::fs::write(state_file(data_dir), text).map_err(|e| e.to_string())
 }
 
-fn valid_id(id: &str) -> bool {
+pub fn valid_id(id: &str) -> bool {
     (2..=40).contains(&id.len())
         && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
         && !id.starts_with('-')
@@ -375,7 +375,7 @@ pub fn card_edits(data_dir: &Path) -> BTreeMap<String, CardEdit> {
 }
 
 /// Styles can't close the block that keeps them inside their card, or load anything.
-fn css_problem(css: &str) -> Option<&'static str> {
+pub fn css_problem(css: &str) -> Option<&'static str> {
     if css.len() > 20_000 {
         return Some("css must be under 20,000 characters.");
     }

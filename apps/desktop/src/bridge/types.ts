@@ -613,6 +613,32 @@ export interface CardEdit {
   hide?: string[];
 }
 
+/** A look for the whole island and the app window (see src-tauri/src/themes.rs and lib/themes.ts). */
+export interface Theme {
+  id: string;
+  name: string;
+  /** One to three "#rrggbb" colours that blend into each other. */
+  background: string[];
+  text: string;
+  accent: string;
+  /** Light around the island. */
+  glow?: string;
+  pattern?: "" | "stars" | "glow" | "grid" | "lines" | "dots" | "grain";
+  font?: CardEdit["font"];
+  corners?: "" | "soft" | "square";
+  /** Cards keep their own accents. */
+  cardColors?: boolean;
+  css?: string;
+  /** Made by the user or an AI. */
+  mine?: boolean;
+}
+
+export interface Themes {
+  /** The theme that is on; empty is Swoop's own look. */
+  current: string;
+  list: Theme[];
+}
+
 export interface MonitorInfo {
   id: string;
   name: string;

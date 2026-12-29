@@ -1,12 +1,15 @@
 // Browser-only mock bridge. It exists so the UI can be developed, unit-tested
 // and screenshot-audited in a real browser without the Rust engine. It is not
 // shipped in the Tauri build path (the app always uses the real bridge there).
+import builtinThemes from "../../src-tauri/plugins/themes.json";
 import type {
   ActionSpec,
   ActivityItem,
   ActivityQuery,
   AppInfo,
   CardEdit,
+  Theme,
+  Themes,
   EngineStatus,
   IndexCommand,
   OnboardingInput,
@@ -41,6 +44,12 @@ const MOCK_MONITORS = params.get("monitors") ?? "single";
 const USER = "C:\\Users\\Pranshul";
 
 let mockCardEdits: Record<string, CardEdit> = {};
+let mockThemes: Themes = { current: new URLSearchParams(window.location.search).get("look") ?? "", list: builtinThemes as Theme[] };
+const setMockThemes = (next: Themes) => {
+  mockThemes = next;
+  window.dispatchEvent(new CustomEvent("theme:changed", { detail: next }));
+  return next;
+};
 
 let settings: Settings = {
   schemaVersion: 1,
@@ -617,6 +626,19 @@ export const mockBridge = {
   async setMicMuted(): Promise<void> {},
   async setKeepAwake(): Promise<void> {},
   async quickAction(): Promise<void> {},
+  async themes() {
+    return mockThemes;
+  },
+  async themeUse(id: string) {
+    return setMockThemes({ ...mockThemes, current: id });
+  },
+  async themeMake(theme: Omit<Theme, "id"> & { id?: string }) {
+    const id = theme.id || theme.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+    return setMockThemes({ current: id, list: [...mockThemes.list.filter((one) => one.id !== id), { ...theme, id, mine: true }] });
+  },
+  async themeRemove(id: string) {
+    return setMockThemes({ current: mockThemes.current === id ? "" : mockThemes.current, list: mockThemes.list.filter((one) => one.id !== id) });
+  },
   async cardEdits() {
     return mockCardEdits;
   },

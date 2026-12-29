@@ -16,6 +16,8 @@ import type {
   AgentTaskNode,
   AgentPermissionState,
   CardEdit,
+  Theme,
+  Themes,
   ControlsStatus,
   MediaSessionInfo,
   MonitorInfo,
@@ -126,6 +128,13 @@ type Bridge = {
   cardEdits(): Promise<Record<string, CardEdit>>;
   /** Fields left out stay as they are; `reset` puts Swoop's design back first. */
   cardEdit(card: string, patch: Partial<CardEdit> & { reset?: boolean }): Promise<Record<string, CardEdit>>;
+  /** Every look for the island and the app, and which one is on. */
+  themes(): Promise<Themes>;
+  /** Puts a theme on by id; "" is Swoop's own look. */
+  themeUse(id: string): Promise<Themes>;
+  /** Adds a theme, or changes the user's one with the same name or id, and puts it on. */
+  themeMake(theme: Omit<Theme, "id"> & { id?: string }): Promise<Themes>;
+  themeRemove(id: string): Promise<Themes>;
   pluginsList(): Promise<PluginInfo[]>;
   pluginSource(id: string, file: string): Promise<string>;
   pluginSetEnabled(id: string, enabled: boolean): Promise<PluginInfo[]>;
@@ -218,6 +227,10 @@ const tauriBridge: Bridge = {
   setMicMuted: (muted) => invoke<void>("control_set_mic_muted", { muted }),
   setKeepAwake: (on) => invoke<void>("control_set_keep_awake", { on }),
   quickAction: (action) => invoke<void>("control_quick_action", { action }),
+  themes: () => invoke<Themes>("themes"),
+  themeUse: (id) => invoke<Themes>("theme_use", { id }),
+  themeMake: (theme) => invoke<Themes>("theme_make", { theme }),
+  themeRemove: (id) => invoke<Themes>("theme_remove", { id }),
   cardEdits: () => invoke<Record<string, CardEdit>>("card_edits"),
   cardEdit: (card, patch) => invoke<Record<string, CardEdit>>("card_edit", { card, patch }),
   pluginsList: () => invoke<PluginInfo[]>("plugins_list"),

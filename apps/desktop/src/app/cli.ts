@@ -6,7 +6,8 @@
 import { invoke } from "@tauri-apps/api/core";
 import { api, isTauriRuntime } from "../bridge/api";
 import BRIDGE from "../bridge/api.ts?raw";
-import type { CardEdit, PluginInfo, SearchScope, Settings } from "../bridge/types";
+import type { CardEdit, PluginInfo, SearchScope, Settings, Theme, Themes } from "../bridge/types";
+import { currentTheme } from "../lib/themes";
 import { listEvents } from "../lib/calendarStore";
 import { listNotes } from "../lib/notesStore";
 import { clearPluginStorage, openWithPlugins, searchWithPlugins } from "../lib/plugins";
@@ -44,6 +45,11 @@ ISLAND
   swoop cards edit <card> name="My card" accent=#ff8800 background=#102030 size=small|large|larger
                                      font=serif|mono|narrow|hand corners=square "hide=part,part" "css=..."
   swoop cards reset <card>           back to Swoop's design
+  swoop themes                       looks for the whole app, and the one that is on
+  swoop themes use <theme>           swoop themes use midnight, or swoop for its own look
+  swoop themes make <name> background=#0b1030,#261450 text=#eef0ff accent=#9db0ff
+                                     glow=#5b4bd6 pattern=stars|glow|grid|lines|dots|grain font=... corners=soft|square
+  swoop themes remove <theme>
 
 PLUGINS
   swoop plugins                      what is on and off
@@ -345,7 +351,7 @@ const NEEDS_YES = ["pluginSetEnabled", "pluginUninstall", "pluginStoreInstall", 
 const LAST_SEARCH = "swoop.cli.search";
 const COMMANDS = [...new Set([...HELP.matchAll(/^ {2}swoop ([a-z|]+)/gm)].flatMap(([, names]) => names.split("|")))];
 /** Words people try first. */
-const ALSO: Record<string, string> = { find: "search", card: "cards", plugin: "plugins", setting: "settings", reminder: "remind", todo: "remind", todos: "reminders", calendar: "events", screenshot: "look", close: "hide", exit: "quit", play: "media", pause: "media", next: "media", previous: "media", window: "app", shortcuts: "shortcut" };
+const ALSO: Record<string, string> = { find: "search", card: "cards", theme: "themes", plugin: "plugins", setting: "settings", reminder: "remind", todo: "remind", todos: "reminders", calendar: "events", screenshot: "look", close: "hide", exit: "quit", play: "media", pause: "media", next: "media", previous: "media", window: "app", shortcuts: "shortcut" };
 
 /** The help lines of one command. */
 export function helpFor(command: string): string {
@@ -452,6 +458,27 @@ async function run(input: Words, folder: string): Promise<unknown> {
         : await api.cardEdits();
       const now = Object.entries(edits[card] ?? {}).filter(([, item]) => (Array.isArray(item) ? item.length : item));
       return say(edits[card] ?? {}, now.length ? `${name} now has:\n${table(now.map(([key, item]) => [key, short(String(item), 100)]), "  ")}` : `${name} has Swoop's own design.`);
+    }
+
+    case "themes": {
+      const { current, list } = await api.themes();
+      const show = (themes: Themes) => say(themes, table([["Swoop", themes.current ? "" : "on"], ...themes.list.map((theme) => [theme.name, theme.id === themes.current ? "on" : theme.mine ? "yours" : ""])]));
+      if (!first) return show({ current, list });
+      oneOf(first, ["use", "make", "remove"], "thing to do with themes");
+      const name = more.join(" ");
+      if (first === "make") {
+        const { background = "", cardColors, ...rest } = fields;
+        const made = await api.themeMake({ ...(rest as unknown as Theme), name, background: background.split(",").map((color) => color.trim()).filter(Boolean), cardColors: cardColors === "true" || cardColors === "on" });
+        return `The theme "${currentTheme(made)?.name}" is on.`;
+      }
+      const theme = list.find((one) => one.id === name.toLowerCase()) ?? [...list].reverse().find((one) => one.name.toLowerCase() === name.toLowerCase());
+      if (!theme && !(first === "use" && /^(swoop|none|off)$/i.test(name))) return stop(name ? `There is no theme "${name}".${meant(name, list.map((one) => one.name))} See them all: swoop themes` : `Which theme? See them all: swoop themes`);
+      if (first === "remove") {
+        await api.themeRemove(theme!.id);
+        return `${theme!.name} is gone.`;
+      }
+      await api.themeUse(theme?.id ?? "");
+      return `${theme?.name ?? "Swoop's own look"} is on.`;
     }
 
     // Plugins

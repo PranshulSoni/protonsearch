@@ -44,6 +44,7 @@ import {
   pluginCardNames,
   type IslandVariant,
 } from "./islandDims";
+import { isLight, themeRound, useTheme } from "../lib/themes";
 import { markTyping, recordFrames } from "../lib/perfProbe";
 import { groupResultsInRankOrder } from "../lib/results";
 import { lookFrom, readIslandLook, useResolvedTheme, writeIslandLook } from "../lib/islandLook";
@@ -152,6 +153,7 @@ export default function IslandView() {
   const [cachedLook] = useState(readIslandLook);
   const look = bootstrap.settings ? lookFrom(bootstrap.settings.launcher.island, bootstrap.settings.theme) : cachedLook;
   const resolvedTheme = useResolvedTheme(look.theme);
+  const theme = useTheme();
   useEffect(() => {
     if (bootstrap.settings) {
       writeIslandLook(lookFrom(bootstrap.settings.launcher.island, bootstrap.settings.theme));
@@ -177,7 +179,7 @@ export default function IslandView() {
   // The card hovering opens: the last one used.
   const lastCardRef = useRef<IslandCardId>("search");
   const [quickNote, setQuickNote] = useState(0);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState({ text: "", send: false });
   // Holding the dots: the cards as icons, to drag into a new order.
   const [arranging, setArranging] = useState(false);
   // Alert state: a due reminder shown as a short, wide pill instead of a card.
@@ -419,7 +421,7 @@ export default function IslandView() {
     if (action.do === "card") {
       const card = cardNamed(action.card);
       if (action.new === true && card === "notes") setQuickNote((n) => n + 1);
-      setDraft(typeof action.draft === "string" ? action.draft : "");
+      setDraft({ text: typeof action.draft === "string" ? action.draft : "", send: action.send === true });
       return switchCardRef.current(card);
     }
     if (action.do !== "search") return;
@@ -914,7 +916,7 @@ export default function IslandView() {
   // A top anchor is attached to the screen edge: flat top, shoulders curving into the edge.
   const attached = anchor.startsWith("top");
   const tucked = visibility === "hidden" || visibility === "closing";
-  const radius = Math.min(surfaceDims.radius, attached && compact ? 32 : Infinity, surfaceDims.height / 2);
+  const radius = Math.min(surfaceDims.radius * themeRound(theme), attached && compact ? 32 : Infinity, surfaceDims.height / 2);
   const topRadius = attached ? 0 : radius;
   const morph: Transition =
     reduced || visibility === "hidden"
@@ -932,8 +934,8 @@ export default function IslandView() {
               default: { type: "spring", duration: 0.36, bounce: 0.3 },
             }
           : { type: "spring", duration: 0.5, bounce: 0.18 };
-  // Solid is always black, like the hardware it imitates. Only glass follows the light theme.
-  const light = look.glass && resolvedTheme === "light";
+  // Without a theme, solid is always black, like the hardware it imitates. Only glass follows light mode.
+  const light = theme ? isLight(theme) : look.glass && resolvedTheme === "light";
   const dots = showDots ? (
     <GooeyNav
       cards={cards}

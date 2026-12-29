@@ -187,7 +187,7 @@
 .topnav::before {
   position: absolute;
   inset: 0;
-  background: #000;
+  background: var(--app-notch, #000);
   clip-path: shape(
     from 0 0,
     curve to var(--s) var(--s) with calc(var(--s) * 0.68) 0 / var(--s) calc(var(--s) * 0.32),

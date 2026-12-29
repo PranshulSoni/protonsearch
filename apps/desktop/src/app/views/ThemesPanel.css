@@ -1,0 +1,110 @@
+/* The Themes grid on the Appearance page: each picture is the island in that theme. */
+.tp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 190px), 1fr));
+  gap: clamp(12px, 1.4vw, 20px);
+  margin-top: var(--space-4);
+}
+
+/* Sized by its own width, so it is the same picture at every size. */
+.tp {
+  container-type: inline-size;
+  display: block;
+  aspect-ratio: 16 / 10;
+  background: var(--tp-desk);
+}
+
+.tp-island {
+  display: block;
+  width: 78cqw;
+  margin: 0 auto;
+  padding: 6cqw 7cqw 4cqw;
+  border-radius: 0 0 calc(12cqw * var(--tp-round)) calc(12cqw * var(--tp-round));
+  background: var(--tp-surface);
+  color: var(--tp-text);
+  text-align: left;
+}
+
+.tp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tp-row b {
+  font-size: 13cqw;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+
+.tp-pill {
+  padding: 1.8cqw 4.4cqw;
+  border-radius: calc(5cqw * var(--tp-round) + 0.6cqw);
+  background: var(--tp-accent);
+  color: var(--tp-on);
+  font-size: 6cqw;
+  font-weight: 650;
+}
+
+.tp-note {
+  display: block;
+  margin-top: 1.6cqw;
+  overflow: hidden;
+  color: var(--tp-soft);
+  font-size: 6cqw;
+  font-weight: 450;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tp-bar {
+  display: block;
+  height: 2cqw;
+  margin-top: 3.4cqw;
+  overflow: hidden;
+  border-radius: 1cqw;
+  background: color-mix(in srgb, var(--tp-text) 18%, transparent);
+}
+
+.tp-bar i {
+  display: block;
+  width: 58%;
+  height: 100%;
+  background: var(--tp-accent);
+}
+
+.tp-dots {
+  display: flex;
+  justify-content: center;
+  gap: 2.4cqw;
+  margin-top: 4cqw;
+}
+
+.tp-dots i {
+  width: 2cqw;
+  height: 2cqw;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--tp-text) 40%, transparent);
+}
+
+.tp-dots i:first-child {
+  background: var(--tp-text);
+}
+
+.tp-ask {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: var(--space-5) 0 var(--space-3);
+}
+
+.tp-ask .input {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.tp-editor {
+  margin-top: var(--space-3);
+}

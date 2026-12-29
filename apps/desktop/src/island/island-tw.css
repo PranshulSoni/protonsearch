@@ -32,6 +32,9 @@
   --ps-ok: #30d158;
   --ps-warn: #ffb340;
   --ps-danger: #ff6b61;
+  /* A switch that is on. */
+  --ps-toggle: #0a7aff;
+  --ps-on-toggle: #ffffff;
 
   /* shadcn/ui roles, mapped onto the palette above. */
   --background: var(--ps-surface);
