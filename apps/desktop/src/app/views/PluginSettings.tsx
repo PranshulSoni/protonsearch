@@ -10,6 +10,7 @@ import { DEFAULT_HOTKEY } from "../hotkey";
 import { HotkeyCapture } from "../HotkeyInput";
 import { SegmentedControl, StateNotice, Switch } from "../ui";
 import AgentsSection from "./AgentsSection";
+import SwoopSection from "./SwoopSection";
 import NativeCommands from "./NativeCommands";
 import { PrefRow } from "./PrefRow";
 import ReminderList from "./ReminderList";
@@ -292,6 +293,7 @@ export const NATIVE_PLUGIN_SETTINGS: Record<string, () => ReactNode> = {
   media: () => <Capabilities keys={["mediaCapability"]} />,
   clipboard: () => <ClipboardSettings />,
   agent: () => <AgentsSection />,
+  proton: () => <SwoopSection />,
   controls: () => <Capabilities keys={["wifi", "bluetooth", "brightnessCapability", "nightLight", "notifications"]} />,
   browser: () => <SourceSetting source="browserHistory" title="Read history and bookmarks" description="From the browsers on this PC. Nothing is sent anywhere." />,
   git: () => <SourceSetting source="gitIndexing" title="Read my repositories" description="Commits and TODO lines in the folders Search looks through." />,

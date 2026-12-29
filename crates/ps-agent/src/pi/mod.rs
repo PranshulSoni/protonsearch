@@ -22,6 +22,7 @@
 //! The allowlist and workspace limit what the model is offered, not what the
 //! process can reach on the filesystem. See docs/agent/PI_INTEGRATION.md.
 
+pub mod apps;
 pub mod install;
 pub mod providers;
 pub mod status;
@@ -60,6 +61,8 @@ pub use probe::{
 
 /// Kill a Pi run when no stdout event arrives for this long.
 pub const DEFAULT_PI_IDLE_TIMEOUT: Duration = Duration::from_secs(120);
+/// Longer for the AI apps: Codex says nothing at all while it thinks.
+const APP_IDLE_TIMEOUT: Duration = Duration::from_secs(8 * 60);
 /// Hard cap for one Pi run (models can loop; we never let a run last forever).
 pub const DEFAULT_MAX_RUN_DURATION: Duration = Duration::from_secs(15 * 60);
 /// Default working directory when settings do not provide one.
@@ -74,6 +77,8 @@ const AGENT_SUPPORT_DIR_NAME: &str = "agent";
 pub struct PiAgentConfig {
     /// Probed launcher + version (see [`probe_pi`]).
     pub pi: PiInfo,
+    /// Run this app of the user's instead of Pi; `pi.path` is then where it is.
+    pub app: Option<apps::AiApp>,
     /// Working directory for runs (created on demand).
     pub workspace: std::path::PathBuf,
     /// Application data directory; support files go to `<data_dir>/agent`.
@@ -147,6 +152,7 @@ impl PiAgentConfig {
             .unwrap_or(DEFAULT_MAX_RUN_DURATION);
         Ok(Self {
             pi,
+            app: None,
             workspace: settings
                 .workspace
                 .as_ref()
@@ -160,6 +166,24 @@ impl PiAgentConfig {
             thinking,
             idle_timeout,
             max_run_duration,
+            extra_env: Vec::new(),
+        })
+    }
+
+    /// A run through one of the user's own AI apps. Pi doesn't have to be installed.
+    pub fn for_app(app: apps::AiApp, settings: &AgentSettings, data_dir: &Path) -> Result<Self, AgentError> {
+        let workspace = settings.workspace.as_deref().map(str::trim).filter(|path| !path.is_empty());
+        Ok(Self {
+            pi: PiInfo { path: app.locate().ok_or(AgentError::NotAvailable)?, version: String::new(), node_ok: true, source: PiSource::Path },
+            app: Some(app),
+            workspace: workspace.map_or_else(|| data_dir.join(DEFAULT_WORKSPACE_DIR_NAME), Into::into),
+            data_dir: data_dir.to_path_buf(),
+            allow_writes: true,
+            model: None,
+            provider: None,
+            thinking: None,
+            idle_timeout: APP_IDLE_TIMEOUT,
+            max_run_duration: DEFAULT_MAX_RUN_DURATION,
             extra_env: Vec::new(),
         })
     }
@@ -203,6 +227,7 @@ mod tests {
                 node_ok: true,
                 source: PiSource::Managed,
             },
+            app: None,
             workspace: "ws".into(),
             data_dir: "data".into(),
             allow_writes: false,

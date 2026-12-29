@@ -60,6 +60,7 @@ fn test_config(
         fake_bin()
     };
     PiAgentConfig {
+        app: None,
         pi: PiInfo {
             path: pi_path,
             version: "1.5.0-fake".to_string(),
@@ -86,6 +87,7 @@ fn run_request(run_id: &str) -> AgentRunRequest {
         model: None,
         max_steps: Some(8),
         thinking: None,
+        swoop: false,
     }
 }
 

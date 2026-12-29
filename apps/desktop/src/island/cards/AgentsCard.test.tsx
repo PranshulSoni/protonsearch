@@ -105,7 +105,6 @@ function setInput(input: HTMLInputElement, value: string) {
 describe("AgentsCard", () => {
   it("offers the ways to get an AI when none is set up, and hides the composer", async () => {
     const el = await mount(<AgentsCard status={{ ...RUNNING, state: "not_configured" }} tasks={[]} onPause={vi.fn()} onResume={vi.fn()} />);
-    expect(el.textContent).toContain("Pay as you go");
     expect(el.textContent).toContain("Use my own API key");
     expect(el.querySelector("form")).toBeNull();
   });
@@ -161,8 +160,8 @@ describe("AgentsCard", () => {
 
   it("sends the model and thinking level picked in the options, found and picked with the keyboard", async () => {
     vi.mocked(api.agentModels).mockResolvedValueOnce([
-      { provider: "opencode", id: "claude-sonnet-4-6" },
-      { provider: "opencode", id: "gpt-5.4" },
+      { provider: "opencode", id: "claude-sonnet-4-6", thinking: true },
+      { provider: "opencode", id: "gpt-5.4", thinking: true },
     ]);
     const el = await mount(<AgentsCard status={RUNNING} tasks={[]} onPause={vi.fn()} onResume={vi.fn()} />);
     const options = () => el.querySelector<HTMLButtonElement>('button[aria-label="Options"]')!;
@@ -172,9 +171,9 @@ describe("AgentsCard", () => {
     await act(async () => buttonWith(el.querySelector('[aria-label="Thinking"]')!, "High")!.click());
     const filter = el.querySelector<HTMLInputElement>('input[aria-label="Filter models"]')!;
     await act(async () => setInput(filter, "gpt"));
-    expect([...el.querySelectorAll('[role="option"]')].map((item) => item.textContent)).toEqual(["gpt-5.4opencode"]);
+    expect([...el.querySelectorAll('[role="option"]')].map((item) => item.textContent)).toEqual(["GPT 5.4"]);
     await act(async () => key(filter, "Enter"));
-    expect(options().title).toContain("gpt-5.4");
+    expect(options().title).toContain("GPT 5.4");
     await act(async () => setInput(el.querySelector<HTMLInputElement>('input[aria-label="Give an agent a task"]')!, "Summarize notes"));
     await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!.click());
     expect(api.agentStart).toHaveBeenCalledWith({ runId: "run-1", prompt: "Summarize notes", model: "opencode/gpt-5.4", thinking: "high" }, null);

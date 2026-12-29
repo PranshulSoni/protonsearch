@@ -279,6 +279,14 @@ export interface AgentSettings {
   sidecarPath?: string | null;
 }
 
+/** Swoop's own AI, apart from the agents. */
+export interface SwoopSettings {
+  model: string | null;
+  thinking: string | null;
+  /** AI apps the user connected. */
+  apps: string[];
+}
+
 export interface SemanticSettings {
   enabled: boolean;
   model?: string | null;
@@ -710,6 +718,7 @@ export interface Settings {
   ocrEngine: OcrEngine;
   privacy: PrivacySettings;
   agent: AgentSettings;
+  swoop: SwoopSettings;
   semantic: SemanticSettings;
   launcher: LauncherSettings;
   clipboard: ClipboardSettings;
@@ -732,6 +741,7 @@ export interface SettingsPatch {
   ocrEngine?: OcrEngine;
   privacy?: PrivacySettings;
   agent?: AgentSettings;
+  swoop?: SwoopSettings;
   semantic?: SemanticSettings;
   launcher?: LauncherSettings;
   clipboard?: ClipboardSettings;
@@ -875,6 +885,8 @@ export interface AgentTask {
   restarts: AgentTaskRestart[];
   answer?: string | null;
   model: string | null;
+  /** A chat with Swoop's own AI, not an agent's task. */
+  swoop?: boolean;
 }
 
 export interface AgentTaskNode {
@@ -903,19 +915,40 @@ export interface AgentRunRequest {
   maxSteps?: number | null;
   /** Pi thinking level; null uses the settings value. */
   thinking?: string | null;
+  /** For Swoop's own AI, which can change Swoop. */
+  swoop?: boolean;
 }
 
 /** A model from `pi --list-models`. A run sends it as `provider/id`. */
 export interface AgentModel {
   provider: string;
   id: string;
+  thinking: boolean;
 }
 
-/** Dollars Swoop's OpenRouter key spent this month, and what is left under its limit (null without one). */
-export interface PayUsage {
-  spent: number;
-  left: number | null;
-  hasCredit: boolean;
+/** A model Swoop's AI can run on; `id` is `source/model`. */
+export interface AiModel {
+  id: string;
+  detail: string | null;
+  /** Reasoning levels, least first; none when it has nothing to choose. */
+  levels: string[];
+}
+
+/** Where models come from: an AI app on this PC, or a key or address of the user's. */
+export interface AiSource {
+  id: string;
+  name: string;
+  state: "connected" | "off" | "sign_in" | "not_installed";
+  app: boolean;
+  fromEnv: boolean;
+  site: string | null;
+  models: AiModel[];
+}
+
+/** What Swoop's own AI runs on; no model until one is connected. */
+export interface SwoopAiStatus {
+  model: string | null;
+  thinking: string | null;
 }
 
 /** A provider Pi can use, from its auth.json (keys) or models.json (endpoints). Never holds a key. */

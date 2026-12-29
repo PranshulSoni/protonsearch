@@ -52,6 +52,13 @@
   max-height: inherit;
 }
 
+.ps-select-group {
+  padding: 8px 10px 4px;
+  color: var(--ps-fg-3, var(--ps-ink-3));
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .ps-select-item {
   display: flex;
   align-items: center;

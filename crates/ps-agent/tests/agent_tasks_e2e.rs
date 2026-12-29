@@ -48,6 +48,7 @@ fn pi_config(root: &Path, mode: &str, idle_timeout: Duration) -> PiAgentConfig {
     fs::create_dir_all(&workspace).expect("create workspace");
     fs::write(workspace.join("ps_fake_pi_mode"), mode).expect("write fake mode");
     PiAgentConfig {
+        app: None,
         pi: PiInfo {
             path: make_cmd_wrapper(root),
             version: "1.5.0-fake".to_string(),
@@ -74,6 +75,7 @@ fn request(run_id: &str, prompt: &str) -> AgentRunRequest {
         model: None,
         max_steps: Some(8),
         thinking: None,
+        swoop: false,
     }
 }
 

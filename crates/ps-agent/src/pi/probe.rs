@@ -73,7 +73,7 @@ pub(crate) struct Capture {
     pub timed_out: bool,
 }
 
-fn home_dir() -> Option<PathBuf> {
+pub(crate) fn home_dir() -> Option<PathBuf> {
     if let Some(profile) = std::env::var_os("USERPROFILE") {
         if !profile.is_empty() {
             return Some(PathBuf::from(profile));
@@ -299,19 +299,19 @@ pub(crate) fn run_capture(command: Command, timeout: Duration) -> Result<Capture
 
 pub(crate) fn run_capture_cancellable(mut command: Command, timeout: Duration, cancelled: &std::sync::atomic::AtomicBool) -> Result<Capture, crate::AgentError> {
     apply_probe_environment(&mut command);
-    run_child_capture(command, timeout, cancelled)
+    run_child_capture(command, timeout, cancelled, MAX_CAPTURE_BYTES)
 }
 
 /// Runs `command` with the environment it already has. Probes strip provider
 /// credentials; the model listing keeps them so listed models are usable.
-pub(crate) fn run_child_capture(mut command: Command, timeout: Duration, cancelled: &std::sync::atomic::AtomicBool) -> Result<Capture, crate::AgentError> {
+pub(crate) fn run_child_capture(mut command: Command, timeout: Duration, cancelled: &std::sync::atomic::AtomicBool, limit: usize) -> Result<Capture, crate::AgentError> {
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     configure_no_window(&mut command);
     let mut child = command.spawn().map_err(crate::AgentError::Spawn)?;
     let stdout = child.stdout.take();
     let stderr = child.stderr.take();
-    let stdout_thread = thread::spawn(move || read_limited(stdout, MAX_CAPTURE_BYTES));
-    let stderr_thread = thread::spawn(move || read_limited(stderr, MAX_CAPTURE_BYTES));
+    let stdout_thread = thread::spawn(move || read_limited(stdout, limit));
+    let stderr_thread = thread::spawn(move || read_limited(stderr, limit));
 
     let deadline = Instant::now() + timeout;
     let mut timed_out = false;

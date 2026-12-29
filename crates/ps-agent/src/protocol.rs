@@ -100,6 +100,7 @@ mod tests {
             model: None,
             max_steps: Some(4),
             thinking: None,
+            swoop: false,
         }
     }
 

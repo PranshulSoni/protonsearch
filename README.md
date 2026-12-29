@@ -100,14 +100,15 @@ Choose **liquid glass** (the island blurs and tints what is behind it, and you s
 Agents take on longer tasks while you keep working: sort a messy Downloads folder, summarise a set of documents, research a topic, draft a reply, find every file related to a project. Each task shows its progress live in the island, keeps a history you can go back to, and can be stopped at any time.
 
 - **Your provider, your key.** OpenAI, Anthropic, OpenRouter or any OpenAI-compatible endpoint, including local models. Your key stays on your PC, and a remote endpoint must use HTTPS.
-- **Or pay as you go.** No key to copy: press Connect, sign in to your own [OpenRouter](https://openrouter.ai) account and add credit there. You pay OpenRouter directly for what you use, with a spending limit you set.
-- **You stay in control.** Every step an agent takes (each file it reads, each command it runs) shows up live, and you can stop it at any time. Actions it suggests that change your settings or start another agent wait for your click.
+- **You stay in control.** Every step an agent takes (each file it reads, each command it runs) shows up live, and you can stop it at any time. Agents can't change Swoop itself; its own AI does that, below.
 - **Powered by [Pi](https://www.npmjs.com/package/@earendil-works/pi-coding-agent)**, an open-source agent runtime. Swoop can install it for you after showing you exactly what it will install.
 - Agents are optional and never run unless you start one.
 
 ### The Swoop agent
 
 Type what you want in the Swoop card and it does it: find a file, set a reminder, change a setting, make a new card, or restyle one that is already there. "Make the Media card green" works, and so does "make a card that shows my CPU and memory".
+
+It runs on the AI you connect in the card: Claude Code, Codex or Gemini CLI with the plan you already have, an API key of your own, or a local model. Pick the model, and how much it thinks, next to the message box.
 
 You can also edit cards yourself: open any card's page in **Plugins** and choose **Edit this card**. Every edit can be reset.
 

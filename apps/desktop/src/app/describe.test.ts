@@ -55,6 +55,7 @@ function makeSettings(overrides: Partial<Settings> = {}): Settings {
       telemetry: false,
     },
     agent: { enabled: false, provider: null, model: null, sidecarPath: null },
+    swoop: { model: null, thinking: null, apps: [] },
     semantic: { enabled: false, model: null },
     onboardingComplete: true,
     legacyMigrated: false,

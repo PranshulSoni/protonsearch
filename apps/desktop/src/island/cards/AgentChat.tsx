@@ -5,7 +5,6 @@ import { Brain, Check, ChevronRight, Copy, FilePen, Globe, RefreshCw, SquareTerm
 import { api } from "../../bridge/api";
 import type { AgentTask, PluginInfo } from "../../bridge/types";
 import { autoRunnable, describePai, onPai, parsePai, runPaiAction, runPaiActions, type PaiAction } from "../../app/paiActions";
-import { addCredit } from "../../app/payAsYouGo";
 import { canDo } from "../../app/views/pluginLook";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -223,10 +222,10 @@ function useLiveAnswer(id: string, on: boolean): string {
 }
 
 /** An AI company's error in plain words, and what fixes it. */
-export function plainError(message: string): { text: string; fix?: "credit" | "ai" } {
+export function plainError(message: string): { text: string; fix?: boolean } {
   if (message === "run cancelled by the host") return { text: "Stopped." };
-  if (/\b402\b|more credits|insufficient (credits|balance|funds)|key limit exceeded/i.test(message)) return { text: "You're out of credit.", fix: "credit" };
-  if (/\b401\b|no api key|invalid api key|unauthorized|authentication/i.test(message)) return { text: "Your AI account didn't accept Swoop. Connect it again.", fix: "ai" };
+  if (/\b402\b|more credits|insufficient (credits|balance|funds)|key limit exceeded/i.test(message)) return { text: "That AI account is out of credit. Add some there, or choose another AI.", fix: true };
+  if (/\b401\b|no api key|invalid api key|unauthorized|authentication/i.test(message)) return { text: "Your AI account didn't accept Swoop. Connect it again.", fix: true };
   if (/\b429\b|rate.?limit|too many requests|overloaded/i.test(message)) return { text: "The AI is busy. Try again in a moment." };
   return { text: message };
 }
@@ -263,7 +262,10 @@ function AnswerButtons({ speech, onRetry }: { speech: string; onRetry?: () => vo
 
 /** One exchange: the message, what the agent did, then its answer or error. */
 function Turn({ task, readOutside, onReply, onRetry }: { task: AgentTask; readOutside: boolean; onReply: (text: string) => void; onRetry?: () => void }) {
-  const { speech, actions } = parsePai(task.answer ?? "");
+  const answer = parsePai(task.answer ?? "");
+  const speech = answer.speech;
+  // Only Swoop's own AI may change Swoop; an agent's answer is just read.
+  const actions = task.swoop ? answer.actions : [];
   const [failed, setFailed] = useState<string | null>(null);
   // A run that just finished acts on the app once; older history only offers its chips.
   useEffect(() => {
@@ -359,10 +361,10 @@ function Turn({ task, readOutside, onReply, onRetry }: { task: AgentTask; readOu
           {problem.fix ? (
             <button
               type="button"
-              onClick={() => void (problem.fix === "credit" ? addCredit() : runPaiAction({ do: "app", page: "plugin:agents" })).catch((reason) => setFailed(String(reason)))}
+              onClick={() => void runPaiAction({ do: "app", page: task.swoop ? "plugin:swoop" : "plugin:agents" }).catch((reason) => setFailed(String(reason)))}
               className={cn(PLAIN_BUTTON, "h-7 px-3 text-[12px]")}
             >
-              {problem.fix === "credit" ? "Add credit" : "Open accounts"}
+              Open AI accounts
             </button>
           ) : null}
         </div>

@@ -742,6 +742,20 @@
   height: 32px;
 }
 
+/* On the Swoop plugin's page the panel around it is the surface. */
+.swoop-ai-apps {
+  padding: 0;
+  background: none;
+}
+
+.swoop-ai-apps .connect-app {
+  padding-right: 0;
+}
+
+.swoop-ai-apps + .prefs-rows {
+  border-top: var(--ps-border) solid var(--ps-line-soft);
+}
+
 /* Brand marks keep their own colours, so they sit on white in both themes. */
 .connect-logo--tile {
   display: grid;

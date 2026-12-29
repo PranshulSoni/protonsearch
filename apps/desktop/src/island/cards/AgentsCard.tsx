@@ -4,6 +4,7 @@ import { api } from "../../bridge/api";
 import type { AgentModel, AgentStatus, AgentTask, AgentTaskState } from "../../bridge/types";
 import { buildAgentRunRequest, createAgentRunId, THINKING_LEVELS } from "../../app/agentRun";
 import { parsePai } from "../../app/paiActions";
+import { modelName } from "../../app/swoopAi";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { relativeTime } from "../islandData";
@@ -66,8 +67,9 @@ function Composer({
   placeholder: string;
   busy: boolean;
   models: AgentModel[];
-  model: AgentModel | null;
-  onModel: (model: AgentModel | null) => void;
+  /** `provider/id`; null is the one in settings. */
+  model: string | null;
+  onModel: (model: string | null) => void;
   thinking: string;
   onThinking: (level: string) => void;
   onSend: (text: string) => Promise<boolean>;
@@ -93,7 +95,7 @@ function Composer({
           type="button"
           aria-label="Options"
           aria-expanded={options}
-          title={`Model: ${model?.id ?? "Default"}. Thinking: ${THINKING.find((level) => level.id === thinking)?.label}.`}
+          title={`Model: ${model ? modelName(model) : "Default"}. Thinking: ${THINKING.find((level) => level.id === thinking)?.label}.`}
           onClick={() => setOptions((open) => !open)}
           className={cn(ICON_BUTTON, "aria-expanded:bg-active aria-expanded:text-fg")}
         >
@@ -120,12 +122,12 @@ function Composer({
         >
           <AnimatedTabs tabs={THINKING} value={thinking} onChange={onThinking} label="Thinking" />
           <ModelList
-            models={models}
-            value={model && `${model.provider}/${model.id}`}
-            placeholder={`Model: ${model?.id ?? "Default"}`}
+            sources={[...new Set(models.map((one) => one.provider))].map((id) => ({ id, name: modelName(id), models: models.filter((one) => one.provider === id).map((one) => ({ id: `${id}/${one.id}`, detail: null, levels: [] })) }))}
+            value={model}
+            placeholder={`Model: ${model ? modelName(model) : "Default"}`}
             withDefault
             onPick={(next) => {
-              onModel(next);
+              onModel(next && next.id);
               setOptions(false);
             }}
           />
@@ -197,7 +199,7 @@ export function AgentsCard({
   // Models Pi can run, read when the card opens.
   const [models, setModels] = useState<AgentModel[]>([]);
   // Null is the default model in settings.
-  const [model, setModel] = useState<AgentModel | null>(null);
+  const [model, setModel] = useState<string | null>(null);
   // "" leaves the level to settings.
   const [thinking, setThinking] = useState("");
   useEffect(() => {
@@ -223,8 +225,7 @@ export function AgentsCard({
     setBusy(true);
     setError(null);
     try {
-      const modelPick = model ? `${model.provider}/${model.id}` : null;
-      await api.agentStart(buildAgentRunRequest(createAgentRunId(), text, modelPick, thinking || null), parentId);
+      await api.agentStart(buildAgentRunRequest(createAgentRunId(), text, model, thinking || null), parentId);
       onChanged?.();
       return true;
     } catch (reason) {
@@ -251,7 +252,7 @@ export function AgentsCard({
     return (
       <div className={CARD}>
         <CardHeader logo="agents" title="Agents" subtitle="Choose how they get their AI" />
-        <AiSetup onConnected={() => onChanged?.()} />
+        <AiSetup />
       </div>
     );
   }

@@ -21,6 +21,7 @@ use serde_json::Value;
 
 use ps_ipc::AgentEvent;
 
+use super::apps::{AiApp, AppEvents};
 use super::redact::redact_text;
 
 /// Tool preview upper bound in characters (UTF-8 safe truncation).
@@ -51,6 +52,8 @@ pub struct PiEventMapper {
     assistant_text: String,
     error_message: Option<String>,
     aborted: bool,
+    /// Set when another app than Pi is running.
+    app: Option<AppEvents>,
 }
 
 impl PiEventMapper {
@@ -65,7 +68,18 @@ impl PiEventMapper {
             assistant_text: String::new(),
             error_message: None,
             aborted: false,
+            app: None,
         }
+    }
+
+    pub fn with_app(mut self, app: AiApp) -> Self {
+        self.app = Some(AppEvents::new(app));
+        self
+    }
+
+    /// What to call the program in an error.
+    fn name(&self) -> &str {
+        if self.app.is_some() { &self.runtime } else { "pi" }
     }
 
     /// Map one stdout line. Malformed JSON produces one protocol error event;
@@ -77,6 +91,8 @@ impl PiEventMapper {
         }
         let value: Value = match serde_json::from_str(line) {
             Ok(value) => value,
+            // The apps may greet the user first.
+            Err(_) if self.app.is_some() => return Vec::new(),
             Err(error) => {
                 return vec![AgentEvent::Error {
                     code: "protocol_parse_error".into(),
@@ -88,6 +104,13 @@ impl PiEventMapper {
                 }];
             }
         };
+        match self.app.as_mut().map(|app| app.translate(&value)) {
+            Some(events) => events.iter().flat_map(|event| self.on_event(event)).collect(),
+            None => self.on_event(&value),
+        }
+    }
+
+    fn on_event(&mut self, value: &Value) -> Vec<AgentEvent> {
         let Some(object) = value.as_object() else {
             return vec![AgentEvent::Error {
                 code: "protocol_parse_error".into(),
@@ -280,11 +303,11 @@ impl PiEventMapper {
                 PiKillReason::Cancelled => ("cancelled", "run cancelled by the host".to_string()),
                 PiKillReason::IdleTimeout => (
                     "idle_timeout",
-                    "pi produced no events within the idle timeout; process tree killed".to_string(),
+                    format!("{} produced no events within the idle timeout; process tree killed", self.name()),
                 ),
                 PiKillReason::RunTimeout => (
                     "run_timeout",
-                    "pi exceeded the maximum run duration; process tree killed".to_string(),
+                    format!("{} exceeded the maximum run duration; process tree killed", self.name()),
                 ),
                 PiKillReason::ProtocolAbort => unreachable!("handled above"),
             };
@@ -324,7 +347,7 @@ impl PiEventMapper {
             return vec![
                 AgentEvent::Error {
                     code: "aborted".into(),
-                    message: "pi reported that the run was aborted".into(),
+                    message: format!("{} reported that the run was aborted", self.name()),
                 },
                 AgentEvent::Finished {
                     ok: false,
@@ -351,10 +374,10 @@ impl PiEventMapper {
             }
             Some(false) => {
                 let message = match (&stderr_line, exit_code) {
-                    (Some(line), Some(code)) => format!("pi exited with code {code}: {line}"),
-                    (Some(line), None) => format!("pi terminated: {line}"),
-                    (None, Some(code)) => format!("pi exited with code {code} after agent_settled"),
-                    (None, None) => "pi terminated after agent_settled".to_string(),
+                    (Some(line), Some(code)) => format!("{} exited with code {code}: {line}", self.name()),
+                    (Some(line), None) => format!("{} terminated: {line}", self.name()),
+                    (None, Some(code)) => format!("{} exited with code {code} after agent_settled", self.name()),
+                    (None, None) => format!("{} terminated after agent_settled", self.name()),
                 };
                 let code = classify_error(&message);
                 vec![
@@ -371,7 +394,7 @@ impl PiEventMapper {
             Some(true) => vec![
                 AgentEvent::Error {
                     code: "aborted".into(),
-                    message: "pi aborted the run (agent_settled aborted=true)".into(),
+                    message: format!("{} aborted the run (agent_settled aborted=true)", self.name()),
                 },
                 AgentEvent::Finished {
                     ok: false,
@@ -380,9 +403,9 @@ impl PiEventMapper {
             ],
             None => {
                 let message = match (&stderr_line, exit_code) {
-                    (Some(line), _) => format!("pi exited without agent_settled: {line}"),
-                    (None, Some(code)) => format!("pi exited with code {code} without agent_settled"),
-                    (None, None) => "pi exited without agent_settled".to_string(),
+                    (Some(line), _) => format!("{} exited without agent_settled: {line}", self.name()),
+                    (None, Some(code)) => format!("{} exited with code {code} without agent_settled", self.name()),
+                    (None, None) => format!("{} exited without agent_settled", self.name()),
                 };
                 let code = if classify_error(&message) == "pi_error" {
                     "pi_exit_error"

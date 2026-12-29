@@ -16,6 +16,7 @@ import { Icon, SegmentedControl, StateNotice, Switch } from "../app/ui";
 import { AppearanceControls } from "../app/views/AppearanceView";
 import { SourceSwitches } from "../app/views/SourceSwitches";
 import AgentsSection from "../app/views/AgentsSection";
+import SwoopSection from "../app/views/SwoopSection";
 import { PluginLogo } from "../app/views/pluginLook";
 import { rootDisplayName, samePath } from "../app/roots";
 import {
@@ -57,8 +58,8 @@ const COPY: Record<OnboardingStepId, { title: string; lead?: string }> = {
     lead: "It reads text in screenshots and scans. Filename search works while it sets up.",
   },
   ai: {
-    title: "Your agents",
-    lead: "Optional. Agents take on longer tasks for you; search never needs an AI account.",
+    title: "Connect an AI",
+    lead: "Optional. Swoop answers and makes cards with it; search never needs an AI account.",
   },
   appearance: {
     title: "Choose a look",
@@ -105,22 +106,22 @@ const MODE_OPTIONS: { value: SearchMode; label: string }[] = [
   { value: "content_and_ocr", label: "Filenames + OCR" },
 ];
 
-/** Setup's agents step: agents and their AI providers, one tab each. */
+/** Setup's AI step: Swoop's own AI, and the agents, one tab each. */
 function AgentsStep() {
-  const [tab, setTab] = useState<"agents" | "providers">("agents");
+  const [tab, setTab] = useState<"swoop" | "agents">("swoop");
   return (
     <div className="onboard-rows">
       <SegmentedControl
-        label="Agents setup"
+        label="AI setup"
         value={tab}
         options={[
+          { value: "swoop", label: "Swoop" },
           { value: "agents", label: "Agents" },
-          { value: "providers", label: "AI providers" },
         ]}
         onChange={setTab}
       />
-      <AgentsSection only={tab} />
-      <p className="onboard-note">Continue without a provider to use search only; you can connect one later in the Agents plugin.</p>
+      {tab === "swoop" ? <SwoopSection /> : <AgentsSection providers={false} />}
+      <p className="onboard-note">Continue without an AI to use everything else. You can connect one later in the Swoop plugin.</p>
     </div>
   );
 }

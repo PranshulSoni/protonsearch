@@ -10,7 +10,6 @@ mod cli;
 mod connect;
 mod mcp;
 mod updater;
-mod pay_as_you_go;
 mod plugin_log;
 mod plugin_net;
 mod plugin_program;
@@ -27,6 +26,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 mod monitors;
+mod swoop_ai;
 
 use ps_agent::{AgentEvent, PiAgentClient, PiAgentConfig};
 use ps_core::{Engine, EngineConfig};
@@ -1606,6 +1606,7 @@ async fn pi_connect(app: AppHandle) -> Result<(), String> {
     }).await?
 }
 
+use ps_agent::pi::apps::AiApp;
 use ps_agent::pi::providers::{self, PiProvider};
 
 /// Providers Pi can use, from its auth.json and models.json. Keys never come back.
@@ -1665,26 +1666,6 @@ async fn pi_endpoint_save(app: AppHandle, name: String, base_url: String, api_ke
 #[tauri::command]
 fn pi_provider_remove(provider: String) -> Result<Vec<PiProvider>, String> {
     providers::remove(&providers::agent_dir()?, &provider)
-}
-
-/// Signs in to the user's own OpenRouter account in their browser, and lets agents run on it.
-#[tauri::command]
-async fn pay_connect(app: AppHandle) -> Result<(), String> {
-    run_blocking(move || {
-        let key = pay_as_you_go::sign_in(|url| ps_windows::open_url(url).map_err(|error| error.to_string()))?;
-        providers::save_key(&providers::agent_dir()?, pay_as_you_go::PROVIDER, &key)?;
-        run_agents_on(&app, pay_as_you_go::PROVIDER, Some(pay_as_you_go::MODEL.into()))?;
-        Ok(())
-    }).await?
-}
-
-#[tauri::command]
-fn pay_cancel() { pay_as_you_go::cancel(); }
-
-/// None when OpenRouter isn't connected.
-#[tauri::command]
-async fn pay_usage() -> Result<Option<pay_as_you_go::Usage>, String> {
-    run_blocking(|| providers::key(&providers::agent_dir()?, pay_as_you_go::PROVIDER)?.map(|key| pay_as_you_go::usage(&key)).transpose()).await?
 }
 
 #[tauri::command]
@@ -1766,20 +1747,27 @@ fn agent_rename(state: tauri::State<'_, AppState>, task_id: String, title: Strin
 fn agent_start_blocking(
     app: &AppHandle,
     state: &AppState,
-    request: AgentRunRequest,
+    mut request: AgentRunRequest,
     parent_id: Option<String>,
     // What the app adds to the prompt (the date, notes...); it isn't part of the conversation.
     context: Option<String>,
 ) -> Result<(), String> {
     let settings = state.engine.settings();
     if ps_agent::pi::install::is_installing() { return Err("Wait for Pi installation to finish.".into()); }
-    if !settings.agent.enabled {
+    if request.swoop {
+        // Swoop's own AI: its own model, whatever the agents are set to.
+        request.model = Some(swoop_ai::model(&settings, &state.data_dir).ok_or("Choose an AI for Swoop first.")?);
+        request.thinking = settings.swoop.thinking.clone().or_else(|| Some("low".into()));
+    } else if !settings.agent.enabled {
         return Err("Agent runs are off. Turn them on on the Agents plugin's page.".into());
     }
-    let mut config = PiAgentConfig::from_settings(&settings.agent, &state.data_dir).map_err(|_| {
-        "The Pi CLI agent is not available. Install it from pi.dev or from the Agents plugin's page."
-            .to_string()
-    })?;
+    let mut config = match request.model.as_deref().and_then(AiApp::of).filter(|_| request.swoop) {
+        Some((one, _)) => PiAgentConfig::for_app(one, &settings.agent, &state.data_dir).map_err(|_| format!("{} isn't on this PC any more.", one.name()))?,
+        None => PiAgentConfig::from_settings(&settings.agent, &state.data_dir).map_err(|_| {
+            "The Pi CLI agent is not available. Install it from pi.dev or from the Agents plugin's page."
+                .to_string()
+        })?,
+    };
     // Agents always get PowerShell, Bash and file edits (web search runs through PowerShell).
     config.allow_writes = true;
     let mut slot = state.pi_agent.lock().map_err(|e| e.to_string())?;
@@ -3365,9 +3353,10 @@ fn main() {
             pi_provider_save,
             pi_endpoint_save,
             pi_provider_remove,
-            pay_connect,
-            pay_cancel,
-            pay_usage,
+            swoop_ai::swoop_ai_status,
+            swoop_ai::swoop_ai_sources,
+            swoop_ai::swoop_ai_connect,
+            swoop_ai::swoop_ai_sign_in,
             agent_tasks,
             agent_delete,
             agent_rename,

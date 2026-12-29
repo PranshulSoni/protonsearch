@@ -4,6 +4,10 @@
 - Owner: L2-A4 (agent sidecar); wired into the Tauri shell by L0
 - Pi is the only active desktop agent runtime. Legacy Python implementation,
   historical records and configurations remain available on disk for compatibility.
+- Swoop's own AI (`AgentRunRequest.swoop`) can also run Claude Code, Codex or Gemini CLI as they are
+  installed, signed in by the user: `crates/ps-agent/src/pi/apps.rs` builds the command and turns
+  their output into Pi's events, so the rest of this page (limits, cancel, redaction) holds for them.
+  They get no provider keys, and none of the user's plugins, hooks or MCP servers for the app.
 - Contract: frozen ps-ipc `AgentRunRequest` / `AgentEvent` (wire format
   unchanged). `AgentSettings` gained `runtime` (default `pi`), `pi_path`,
   `allow_writes` by L0.

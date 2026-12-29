@@ -29,7 +29,7 @@ Uninstalling Swoop removes the app. To remove your data too, delete that folder.
 
 | Feature | When | What is sent | Sent to |
 |---|---|---|---|
-| The Swoop agent and Agents | Only after you connect an AI provider | Your request; for questions about notes, your recent notes; for questions about your schedule, the next 7 days of your island calendar; results from plugins you allowed. Agents can read files you point them at and send them to the provider. | The AI provider you chose (for example OpenAI, Anthropic, OpenRouter) |
+| The Swoop agent and Agents | Only after you connect an AI provider | Your request; for questions about notes, your recent notes; for questions about your schedule, the next 7 days of your island calendar; results from plugins you allowed. Agents can read files you point them at and send them to the provider. | The AI provider you chose (for example OpenAI, Anthropic, OpenRouter). With Claude Code, Codex or Gemini CLI, that app sends it with your own sign-in, which Swoop never sees |
 | Google Lens | Only when you select part of the screen with "lens" | The image of the area you selected | Google |
 | Weather card | When the card shows weather | The city you set (or its coordinates) | Open-Meteo |
 | Update check | When you check for updates, or once after each start if you turn on automatic checks | A request for the latest release | GitHub |

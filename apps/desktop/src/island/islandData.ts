@@ -4,7 +4,7 @@ import { searchWithPlugins } from "../lib/plugins";
 import { SEARCH_LIMIT } from "../launcher/launcherLayout";
 import type {
   AgentStatus,
-  AgentTask,
+  SwoopAiStatus, AgentTask,
   EngineStatus,
   IslandSettings,
   MonitorInfo,
@@ -20,6 +20,8 @@ export interface IslandBootstrap {
   status: EngineStatus | null;
   monitors: MonitorInfo[];
   agentStatus: AgentStatus | null;
+  /** What the Swoop card's AI runs on. */
+  swoopAi: SwoopAiStatus | null;
   agentTasks: AgentTask[];
   ready: boolean;
 }
@@ -29,6 +31,7 @@ export function useIslandBootstrap(): IslandBootstrap & { refresh: () => void } 
   const [status, setStatus] = useState<EngineStatus | null>(null);
   const [monitors, setMonitors] = useState<MonitorInfo[]>([]);
   const [agentStatus, setAgentStatus] = useState<AgentStatus | null>(null);
+  const [swoopAi, setSwoopAi] = useState<SwoopAiStatus | null>(null);
   const [agentTasks, setAgentTasks] = useState<AgentTask[]>([]);
   const [ready, setReady] = useState(false);
   const [nonce, setNonce] = useState(0);
@@ -41,6 +44,7 @@ export function useIslandBootstrap(): IslandBootstrap & { refresh: () => void } 
       api.listMonitors(),
       api.agentStatus(),
       api.agentTasks(50),
+      api.swoopAiStatus(),
     ]).then((results) => {
       if (cancelled) return;
       if (results[0].status === "fulfilled") setSettings(results[0].value);
@@ -48,6 +52,7 @@ export function useIslandBootstrap(): IslandBootstrap & { refresh: () => void } 
       if (results[2].status === "fulfilled") setMonitors(results[2].value);
       if (results[3].status === "fulfilled") setAgentStatus(results[3].value);
       if (results[4]?.status === "fulfilled") setAgentTasks(results[4].value);
+      if (results[5]?.status === "fulfilled") setSwoopAi(results[5].value);
       setReady(true);
     });
     return () => {
@@ -65,6 +70,7 @@ export function useIslandBootstrap(): IslandBootstrap & { refresh: () => void } 
         setSettings(event.payload);
         // An AI account or another model may have come with it.
         void api.agentStatus().then(setAgentStatus, () => undefined);
+        void api.swoopAiStatus().then(setSwoopAi, () => undefined);
       }))
       .then((unlisten) => {
         if (disposed) unlisten();
@@ -113,6 +119,7 @@ export function useIslandBootstrap(): IslandBootstrap & { refresh: () => void } 
     status,
     monitors,
     agentStatus,
+    swoopAi,
     agentTasks,
     ready,
     refresh,

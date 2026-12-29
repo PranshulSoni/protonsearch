@@ -688,6 +688,18 @@ impl Default for AgentSettings {
     }
 }
 
+/// Swoop's own AI, chosen apart from the agents'.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SwoopSettings {
+    /// `source/model`; None is what the agents use, if that works.
+    pub model: Option<String>,
+    /// One of the model's reasoning levels; None is low.
+    pub thinking: Option<String>,
+    /// AI apps the user connected: claude-code, codex, gemini-cli.
+    pub apps: Vec<String>,
+}
+
 /// Search engine used for the "Search the web for ..." result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -1349,6 +1361,8 @@ pub struct Settings {
     pub tesseract_path: Option<String>,
     pub privacy: PrivacySettings,
     pub agent: AgentSettings,
+    #[serde(default)]
+    pub swoop: SwoopSettings,
     pub semantic: SemanticSettings,
     #[serde(default)]
     pub launcher: LauncherSettings,
@@ -1398,6 +1412,7 @@ impl Default for Settings {
             tesseract_path: None,
             privacy: PrivacySettings::default(),
             agent: AgentSettings::default(),
+            swoop: SwoopSettings::default(),
             semantic: SemanticSettings::default(),
             launcher: LauncherSettings::default(),
             clipboard: ClipboardSettings::default(),
@@ -1444,6 +1459,8 @@ pub struct SettingsPatch {
     pub privacy: Option<PrivacySettings>,
     #[serde(default)]
     pub agent: Option<AgentSettings>,
+    #[serde(default)]
+    pub swoop: Option<SwoopSettings>,
     #[serde(default)]
     pub semantic: Option<SemanticSettings>,
     #[serde(default)]
@@ -1506,6 +1523,9 @@ impl Settings {
         }
         if let Some(v) = &patch.agent {
             self.agent = v.clone();
+        }
+        if let Some(v) = &patch.swoop {
+            self.swoop = v.clone();
         }
         if let Some(v) = &patch.semantic {
             self.semantic = v.clone();
@@ -1662,6 +1682,9 @@ pub struct AgentRunRequest {
     /// Per-run Pi thinking level; None -> settings value.
     #[serde(default)]
     pub thinking: Option<String>,
+    /// A message to Swoop's own AI. Agents work on a task and can't change Swoop.
+    #[serde(default)]
+    pub swoop: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

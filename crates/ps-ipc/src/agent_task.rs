@@ -269,6 +269,9 @@ pub struct AgentTask {
     pub restarts: Vec<AgentTaskRestart>,
     #[serde(default)]
     pub model: Option<String>,
+    /// A chat with Swoop's own AI rather than an agent's task.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub swoop: bool,
     /// Pi's final answer, kept in memory for the island chat only: the task
     /// history file never stores assistant output.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -342,6 +345,7 @@ mod tests {
             controls: AgentTaskControls::for_state(AgentTaskState::Running),
             restarts: Vec::new(),
             model: Some("fake-model".into()),
+            swoop: false,
             answer: None,
         }
     }

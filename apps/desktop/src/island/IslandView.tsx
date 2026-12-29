@@ -4,7 +4,7 @@ import { openWithPlugins } from "../lib/plugins";
 import { CalendarCard } from "./cards/CalendarCard";
 import type { AvailableUpdate, PluginInfo } from "../bridge/types";
 import { PluginCard } from "./cards/PluginCard";
-import { currentChat, SwoopCard } from "./cards/SwoopCard";
+import { SwoopCard } from "./cards/SwoopCard";
 import { OpenSkyCard } from "./cards/OpenSkyCard";
 import { ReminderAlert, useReminderAlerts } from "./cards/ReminderAlert";
 import { MadeAlert } from "./cards/MadeAlert";
@@ -839,12 +839,8 @@ export default function IslandView() {
       .then(bootstrap.refresh, () => undefined);
   };
 
-  // The chat in the Swoop card is not listed among the agents.
-  const chat = activeCard === "agent" ? currentChat() : null;
-  const agentThreads = useMemo(
-    () => bootstrap.agentTasks.filter((task) => (task.parentId ?? task.id) !== chat),
-    [bootstrap.agentTasks, chat],
-  );
+  // Chats with Swoop's own AI are in its card.
+  const agentThreads = useMemo(() => bootstrap.agentTasks.filter((task) => !task.swoop), [bootstrap.agentTasks]);
 
   const renderCard = (cardId: IslandCardId) => {
     switch (cardId) {
@@ -916,7 +912,7 @@ export default function IslandView() {
       case "calendar":
         return <MemoCalendarCard />;
       case "proton":
-        return <MemoSwoopCard status={bootstrap.agentStatus} tasks={bootstrap.agentTasks} draft={draft} onChanged={bootstrap.refresh} />;
+        return <MemoSwoopCard ai={bootstrap.swoopAi} tasks={bootstrap.agentTasks} draft={draft} onChanged={bootstrap.refresh} />;
       case "opensky":
         return <MemoOpenSkyCard />;
       case "media":

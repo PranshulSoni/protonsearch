@@ -24,6 +24,7 @@ use crate::error::AgentError;
 use crate::EventCallback;
 
 use super::args::{build_pi_run_args, pi_safety_preamble, PiRunArgsSpec, THINKING_LEVELS};
+use super::apps::AiApp;
 use super::env::apply_minimal_child_environment;
 use super::events::{PiEventMapper, PiKillReason};
 use super::probe::PiInfo;
@@ -238,7 +239,7 @@ impl PiAgentClient {
         std::fs::create_dir_all(&workspace).map_err(AgentError::Io)?;
         let support_dir = config.support_dir();
         std::fs::create_dir_all(&support_dir).map_err(AgentError::Io)?;
-        let system_prompt_path = support_dir.join("pi-system-prompt.txt");
+        let system_prompt_path = support_dir.join(if request.swoop { "swoop-system-prompt.txt" } else { "pi-system-prompt.txt" });
         // Global memory: facts about the user that every run reads and may extend.
         let memory_path = support_dir.join("memory.md");
         let memory: String = std::fs::read_to_string(&memory_path).unwrap_or_default().chars().take(8_000).collect();
@@ -247,25 +248,32 @@ impl PiAgentClient {
         } else {
             "You cannot edit it in this run."
         };
-        let guide_path = support_dir.join("plugin-guide.md");
-        std::fs::write(&guide_path, crate::PLUGIN_GUIDE).map_err(AgentError::Io)?;
-        let preamble = format!(
-            "{}
+        let guide = if request.swoop {
+            let guide_path = support_dir.join("plugin-guide.md");
+            std::fs::write(&guide_path, crate::PLUGIN_GUIDE).map_err(AgentError::Io)?;
+            format!(
+                "
 
 Plugin guide: {}
 Installed plugins: {}
 Plugin logs: {}
-Edited cards: {}
+Edited cards: {}",
+                guide_path.display(),
+                config.data_dir.join("plugins").display(),
+                config.data_dir.join("plugin-logs").display(),
+                std::fs::read_to_string(config.data_dir.join("plugins").join("card-edits.json")).unwrap_or_else(|_| "(none)".into()),
+            )
+        } else {
+            String::new()
+        };
+        let preamble = format!(
+            "{}{guide}
 
 Memory file: {}
 {memory_rule}
 What you remember about the user:
 {}",
-            pi_safety_preamble(config.allow_writes),
-            guide_path.display(),
-            config.data_dir.join("plugins").display(),
-            config.data_dir.join("plugin-logs").display(),
-            std::fs::read_to_string(config.data_dir.join("plugins").join("card-edits.json")).unwrap_or_else(|_| "(none)".into()),
+            pi_safety_preamble(config.allow_writes, request.swoop),
             memory_path.display(),
             if memory.trim().is_empty() { "(nothing yet)" } else { memory.trim() },
         );
@@ -277,29 +285,34 @@ What you remember about the user:
         // "provider/id" names its own provider (the Agents card sends that form), so
         // the settings provider is not paired with it.
         let provider = if per_run.is_some_and(|value| value.contains('/')) { None } else { config.provider.as_deref() };
-        let args = build_pi_run_args(&PiRunArgsSpec {
-            allow_writes: config.allow_writes,
-            model: model.as_deref(),
-            provider,
-            thinking: request
-                .thinking
-                .as_deref()
-                .filter(|level| THINKING_LEVELS.contains(level))
-                .or(config.thinking.as_deref()),
-            system_prompt_file: Some(&system_prompt_path),
-        })?;
-
-        let mut command = pi_command(&config.pi.path, &args)?;
+        let mut command = if let Some(app) = config.app {
+            let (_, name) = model.as_deref().and_then(AiApp::of).ok_or(AgentError::NotAvailable)?;
+            app.run_command(&config.pi.path, name, request.thinking.as_deref(), &system_prompt_path)?
+        } else {
+            let args = build_pi_run_args(&PiRunArgsSpec {
+                allow_writes: config.allow_writes,
+                model: model.as_deref(),
+                provider,
+                thinking: request
+                    .thinking
+                    .as_deref()
+                    .filter(|level| THINKING_LEVELS.contains(level))
+                    .or(config.thinking.as_deref()),
+                system_prompt_file: Some(&system_prompt_path),
+            })?;
+            let mut command = pi_command(&config.pi.path, &args)?;
+            // PI-SEC-05: replace the inherited user environment with the explicit
+            // allowlist (OS essentials + documented provider/auth vars + PI_*
+            // controls) plus the app's explicit extra_env entries. Unrelated
+            // secrets from the user environment never reach Pi or its tools.
+            apply_minimal_child_environment(&mut command, &config.extra_env);
+            command
+        };
         command
             .current_dir(&workspace)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        // PI-SEC-05: replace the inherited user environment with the explicit
-        // allowlist (OS essentials + documented provider/auth vars + PI_*
-        // controls) plus the app's explicit extra_env entries. Unrelated
-        // secrets from the user environment never reach Pi or its tools.
-        apply_minimal_child_environment(&mut command, &config.extra_env);
         let mut child = command.spawn().map_err(AgentError::Spawn)?;
         let pid = child.id();
         let Some(mut stdin) = child.stdin.take() else {
@@ -338,14 +351,17 @@ What you remember about the user:
         }
         self.shared.touch();
 
-        let runtime = format!("pi {}", config.pi.version);
+        let runtime = config.app.map_or_else(|| format!("pi {}", config.pi.version), |app| app.name().to_string());
         let model_label = model.unwrap_or_else(|| "default".into());
-        let mapper = PiEventMapper::new(
+        let mut mapper = PiEventMapper::new(
             run_id.clone(),
             runtime,
             model_label,
             self.shared.redactions.clone(),
         );
+        if let Some(app) = config.app {
+            mapper = mapper.with_app(app);
+        }
 
         let reader = {
             let shared = Arc::clone(&self.shared);
@@ -607,6 +623,7 @@ mod tests {
             model: None,
             max_steps: None,
             thinking: None,
+            swoop: false,
         }
     }
 

@@ -10,7 +10,7 @@ use std::time::Duration;
 use serde::Serialize;
 
 use super::env::apply_minimal_child_environment;
-use super::probe::run_child_capture;
+use super::probe::{run_child_capture, MAX_CAPTURE_BYTES};
 use super::process::pi_command;
 use super::PiAgentConfig;
 
@@ -22,6 +22,8 @@ const LIST_TIMEOUT: Duration = Duration::from_secs(15);
 pub struct PiModel {
     pub provider: String,
     pub id: String,
+    /// It has reasoning levels to choose.
+    pub thinking: bool,
 }
 
 /// Models offered by the configured Pi. Empty when Pi is missing, fails or lists
@@ -43,7 +45,7 @@ pub fn list_pi_models(config: &PiAgentConfig) -> Vec<PiModel> {
         return Vec::new();
     };
     apply_minimal_child_environment(&mut command, &config.extra_env);
-    match run_child_capture(command, LIST_TIMEOUT, &AtomicBool::new(false)) {
+    match run_child_capture(command, LIST_TIMEOUT, &AtomicBool::new(false), MAX_CAPTURE_BYTES) {
         Ok(capture) if !capture.timed_out && capture.exit_code == Some(0) => parse_model_table(&capture.stdout),
         _ => Vec::new(),
     }
@@ -66,6 +68,8 @@ fn parse_model_table(output: &str) -> Vec<PiModel> {
             Some(PiModel {
                 provider: columns.next()?.to_string(),
                 id: columns.next()?.to_string(),
+                // After context and max-out.
+                thinking: columns.nth(2) == Some("yes"),
             })
         })
         .collect()
@@ -79,12 +83,12 @@ mod tests {
     fn parses_rows_after_the_header_and_nothing_without_one() {
         let table = "provider     model        context  max-out  thinking  images\n\
                      opencode     beam-free    1.0M     131.1K   yes       no\r\n\
-                     opencode-go  qwen3.8-max  1M       131.1K   yes       yes\n";
+                     opencode-go  qwen3.8-max  1M       131.1K   no        yes\n";
         assert_eq!(
             parse_model_table(table),
             vec![
-                PiModel { provider: "opencode".into(), id: "beam-free".into() },
-                PiModel { provider: "opencode-go".into(), id: "qwen3.8-max".into() },
+                PiModel { provider: "opencode".into(), id: "beam-free".into(), thinking: true },
+                PiModel { provider: "opencode-go".into(), id: "qwen3.8-max".into(), thinking: false },
             ]
         );
         assert!(parse_model_table("No models available.\n").is_empty());

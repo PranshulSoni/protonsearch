@@ -1,18 +1,27 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
-import type { AgentStatus, AgentTask } from "../../bridge/types";
+import type { AgentTask, AiSource } from "../../bridge/types";
 import { api } from "../../bridge/api";
 import { plainError } from "./AgentChat";
 import { SwoopCard } from "./SwoopCard";
 
+const SOURCES = vi.hoisted((): AiSource[] => {
+  const app = { app: true, fromEnv: false, site: null };
+  return [
+    { ...app, id: "claude-code", name: "Claude Code", state: "connected", models: [{ id: "claude-code/opus", detail: "For hard work", levels: ["low", "high", "max"] }] },
+    { ...app, id: "codex", name: "Codex", state: "off", models: [] },
+    { id: "opencode", name: "OpenCode Zen", state: "connected", app: false, fromEnv: true, site: null, models: [{ id: "opencode/glm-5.2", detail: null, levels: [] }] },
+  ];
+});
 vi.mock("../../bridge/api", () => ({
   api: {
     agentStart: vi.fn(async () => undefined),
-    agentModels: vi.fn(async () => []),
-    payUsage: vi.fn(async () => null),
+    agentTasks: vi.fn(async () => []),
+    swoopAiSources: vi.fn(async () => SOURCES),
+    swoopAiConnect: vi.fn(async () => undefined),
     pickFiles: vi.fn(async () => ["C:\\Docs\\plan.docx"]),
-    getSettings: vi.fn(async () => ({ agent: { enabled: true, model: null, provider: "openai" } })),
+    getSettings: vi.fn(async () => ({ swoop: { model: "codex/gpt-6-luna", thinking: "ultra", apps: ["codex"] } })),
     updateSettings: vi.fn(async () => undefined),
   },
   isTauriRuntime: () => false,
@@ -24,16 +33,17 @@ vi.mock("../../app/agentRun", async (importOriginal) => ({
 }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const READY: AgentStatus = { state: "stopped", runtime: "pi", model: null, detail: null };
+const READY = { model: "codex/gpt-6-luna", thinking: "ultra" };
 const LONG = "Tell me everything about this. ".repeat(12).trim();
 const failed = {
   id: "run-1", parentId: null, title: "Tell me everything", promptSummary: LONG.slice(0, 199) + "…", state: "failed", createdAt: 0, startedAt: 0, endedAt: 1, updatedAt: 1,
-  log: [], error: { code: "provider_error", message: "402 This request requires more credits" }, controls: {},
+  log: [], error: { code: "provider_error", message: "402 This request requires more credits" }, controls: {}, swoop: true,
 } as unknown as AgentTask;
 
 let root: Root;
 let el: HTMLDivElement;
 beforeAll(() => {
+  Element.prototype.scrollIntoView = () => {};
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   Object.defineProperty(window, "matchMedia", { configurable: true, value: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }) });
 });
@@ -58,7 +68,7 @@ const type = (value: string) =>
   });
 
 it("starts a message from a suggestion without sending it", async () => {
-  await show(<SwoopCard status={READY} tasks={[]} onChanged={vi.fn()} />);
+  await show(<SwoopCard ai={READY} tasks={[]} onChanged={vi.fn()} />);
   await click("Remind me");
   expect(box().value).toBe("Remind me to ");
   expect(document.activeElement).toBe(box());
@@ -66,7 +76,7 @@ it("starts a message from a suggestion without sending it", async () => {
 });
 
 it("sends with Enter, attached files included, and sends the whole message again after a failure", async () => {
-  await show(<SwoopCard status={READY} tasks={[]} onChanged={vi.fn()} />);
+  await show(<SwoopCard ai={READY} tasks={[]} onChanged={vi.fn()} />);
   await click("Add files");
   expect(el.textContent).toContain("plan.docx");
   await type(LONG);
@@ -74,34 +84,39 @@ it("sends with Enter, attached files included, and sends the whole message again
   expect(api.agentStart).not.toHaveBeenCalled();
   await act(async () => box().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   const first = vi.mocked(api.agentStart).mock.calls[0];
-  expect(first[0]).toMatchObject({ prompt: LONG, model: null, contextPaths: ["C:\\Docs\\plan.docx"] });
-  await show(<SwoopCard status={READY} tasks={[failed]} onChanged={vi.fn()} />);
-  expect(el.textContent).toContain("You're out of credit.");
+  expect(first[0]).toMatchObject({ prompt: LONG, swoop: true, contextPaths: ["C:\\Docs\\plan.docx"] });
+  await show(<SwoopCard ai={READY} tasks={[failed]} onChanged={vi.fn()} />);
+  expect(el.textContent).toContain("out of credit");
   await click("Try again");
   expect(vi.mocked(api.agentStart).mock.calls[1]).toMatchObject([{ prompt: LONG, contextPaths: ["C:\\Docs\\plan.docx"] }, "run-1", expect.any(String)]);
 });
 
-it("offers pay as you go when there is no AI yet, and asks for credit when there is none", async () => {
-  await show(<SwoopCard status={{ ...READY, state: "not_configured" }} tasks={[]} onChanged={vi.fn()} />);
-  expect(el.textContent).toContain("Pay as you go");
+it("asks for an AI when there is none, and connects one with a click", async () => {
+  const onChanged = vi.fn();
+  await show(<SwoopCard ai={{ model: null, thinking: null }} tasks={[]} onChanged={onChanged} />);
   expect(box()).toBeNull();
-  vi.mocked(api.payUsage).mockResolvedValue({ spent: 0, left: 5, hasCredit: false });
-  await show(<SwoopCard status={{ ...READY, model: "openrouter/~anthropic/claude-haiku-latest" }} tasks={[]} onChanged={vi.fn()} />);
-  expect(el.textContent).toContain("Add credit to start");
+  expect(el.textContent).toContain("From this PC's environment");
+  await click("Connect Codex");
+  expect(api.swoopAiConnect).toHaveBeenCalledWith("codex", true);
+  expect(onChanged).toHaveBeenCalled();
 });
 
-it("saves the AI picked with pay as you go as the default", async () => {
-  vi.mocked(api.payUsage).mockResolvedValue({ spent: 0.42, left: 4.58, hasCredit: true });
-  await show(<SwoopCard status={{ ...READY, model: "openrouter/~anthropic/claude-haiku-latest" }} tasks={[]} onChanged={vi.fn()} />);
-  await click("Claude Haiku");
-  expect(el.textContent).toContain("$0.42 this month");
-  await click("Smart");
-  expect(api.updateSettings).toHaveBeenCalledWith({ agent: { enabled: true, model: "openrouter/~anthropic/claude-sonnet-latest", provider: null } });
+it("sorts models by where they come from, and saves the pick with a level it has", async () => {
+  await show(<SwoopCard ai={READY} tasks={[]} onChanged={vi.fn()} />);
+  await click("GPT 6 Luna");
+  expect(el.querySelector('[role="listbox"]')!.textContent).toBe("Claude CodeClaude OpusFor hard workOpenCode ZenGLM 5.2");
+  await click("Claude Opus");
+  expect(api.updateSettings).toHaveBeenLastCalledWith({ swoop: { model: "claude-code/opus", thinking: "low", apps: ["codex"] } });
+  await click("Max");
+  expect(api.updateSettings).toHaveBeenLastCalledWith({ swoop: { model: "claude-code/opus", thinking: "max", apps: ["codex"] } });
+  await click("GLM 5.2");
+  expect(api.updateSettings).toHaveBeenLastCalledWith({ swoop: { model: "opencode/glm-5.2", thinking: null, apps: ["codex"] } });
+  expect(el.querySelector('[aria-label="Reasoning"]')).toBeNull();
 });
 
 it("says what went wrong in plain words", () => {
-  expect(plainError('402 {"error":{"message":"Insufficient credits"}}').fix).toBe("credit");
-  expect(plainError("401 User not found.").fix).toBe("ai");
+  expect(plainError('402 {"error":{"message":"Insufficient credits"}}').fix).toBe(true);
+  expect(plainError("401 User not found.").fix).toBe(true);
   expect(plainError("run cancelled by the host").text).toBe("Stopped.");
   expect(plainError("Something odd")).toEqual({ text: "Something odd" });
 });

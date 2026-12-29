@@ -26,7 +26,7 @@ export default function ConnectView({ onBack }: { onBack: () => void }) {
       setApps([]);
       setError(String(reason));
     });
-    api.agentStatus().then((status) => setAgentReady(status.state !== "not_configured"), () => setAgentReady(false));
+    api.swoopAiStatus().then((ai) => setAgentReady(ai.model !== null), () => setAgentReady(false));
   }, []);
 
   const waiting = (apps ?? []).some((app) => app.connected && !app.used && fresh.includes(app.id));
@@ -92,7 +92,7 @@ export default function ConnectView({ onBack }: { onBack: () => void }) {
             type="button"
             className="btn btn-primary"
             disabled={agentReady === null}
-            onClick={() => void runPaiAction(agentReady === false ? { do: "app", page: "plugin:agents" } : { do: "card", card: "swoop" })}
+            onClick={() => void runPaiAction(agentReady === false ? { do: "app", page: "plugin:swoop" } : { do: "card", card: "swoop" })}
           >
             {agentReady === false ? "Set up" : "Ask"}
           </button>

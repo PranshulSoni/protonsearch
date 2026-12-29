@@ -78,10 +78,9 @@ impl AgentTaskService {
         allow_writes: bool,
         parent_id: Option<String>,
     ) -> Result<AgentTask, AgentError> {
-        self.begin(
-            request,
-            &AgentTaskLaunch::for_pi(info, model, allow_writes, parent_id),
-        )
+        let mut launch = AgentTaskLaunch::for_pi(info, model, allow_writes, parent_id);
+        launch.swoop = request.swoop;
+        self.begin(request, &launch)
     }
 
     /// Convenience for the optional Pydantic fallback runtime.
@@ -237,6 +236,7 @@ mod tests {
             model: None,
             max_steps: None,
             thinking: None,
+            swoop: false,
         }
     }
 

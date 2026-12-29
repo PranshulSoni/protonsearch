@@ -47,13 +47,14 @@ export function Pane({ children, onEscape }: { children: ReactNode; onEscape?: (
   );
 }
 
-export function DrillHeader({ title, onBack }: { title: string; onBack: () => void }) {
+export function DrillHeader({ title, onBack, end }: { title: string; onBack: () => void; end?: ReactNode }) {
   return (
     <div className="flex min-h-9 items-center gap-3">
       <button type="button" aria-label="Back" autoFocus onClick={onBack} className={GLASS_ICON}>
         <ChevronLeft size={18} className="-ml-0.5" aria-hidden="true" />
       </button>
       <h3 className="text-[16px] font-semibold leading-5 tracking-[-0.015em]">{title}</h3>
+      {end ? <span className="ml-auto">{end}</span> : null}
     </div>
   );
 }

@@ -43,6 +43,8 @@ pub struct AgentTaskLaunch {
     pub allow_writes: bool,
     /// Parent id for runtimes that expose sub-agents (Pi does not).
     pub parent_id: Option<String>,
+    /// A chat with Swoop's own AI.
+    pub swoop: bool,
 }
 
 impl AgentTaskLaunch {
@@ -58,6 +60,7 @@ impl AgentTaskLaunch {
             model,
             allow_writes,
             parent_id,
+            swoop: false,
         }
     }
 
@@ -68,6 +71,7 @@ impl AgentTaskLaunch {
             model,
             allow_writes,
             parent_id,
+            swoop: false,
         }
     }
 }
@@ -163,6 +167,7 @@ mod tests {
             controls: AgentTaskControls::for_state(AgentTaskState::Running),
             restarts: Vec::new(),
             model: Some("fake-model".into()),
+            swoop: false,
             answer: None,
         }
     }

@@ -5,13 +5,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { useApp } from "../../App";
 import { api } from "../../bridge/api";
-import type { AgentModel, AgentSettings, PayUsage, PiProvider } from "../../bridge/types";
+import type { AgentModel, AgentSettings, PiProvider } from "../../bridge/types";
 import { Select } from "@/components/ui/select";
 import { Dot, Panel, Switch } from "../ui";
 import { PiSetup } from "./PiSetup";
 import { PrefRow } from "./PrefRow";
 import { DEFAULT_AGENT_MODEL } from "../agentRun";
-import { addCredit, cancelPay, connectPay, dollars, usePayStep } from "../payAsYouGo";
+import { installAgent } from "../swoopAi";
 
 /** The add choice for an OpenAI-compatible endpoint. */
 const ENDPOINT = "endpoint";
@@ -78,18 +78,13 @@ function PendingProvider({
   );
 }
 
-function Providers({ onChanged }: { onChanged: () => void }) {
+/** Keys and addresses, for Swoop's AI and for agents. */
+export function Providers({ onChanged }: { onChanged: () => void }) {
   const [providers, setProviders] = useState<PiProvider[]>([]);
   const [choice, setChoice] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const payStep = usePayStep();
-  const [usage, setUsage] = useState<PayUsage | null>(null);
-  const paying = providers.some((provider) => provider.id === "openrouter" && (provider.saved || provider.fromEnv));
-  useEffect(() => {
-    if (paying) api.payUsage().then(setUsage, () => setUsage(null));
-    else setUsage(null);
-  }, [paying]);
+  const [preparing, setPreparing] = useState(false);
 
   useEffect(() => {
     api.piProviders().then(setProviders, (reason) => setError(String(reason)));
@@ -116,55 +111,12 @@ function Providers({ onChanged }: { onChanged: () => void }) {
   return (
     <Panel id="workflows-providers" title="AI providers">
       <div className="prefs-rows">
-        {providers.length && !paying ? (
-          <PrefRow
-            title="Pay as you go"
-            description={
-              payStep === "preparing"
-                ? "Getting things ready. The first time can take a few minutes."
-                : payStep === "browser"
-                  ? "Finish in your browser: sign in to OpenRouter and allow Swoop."
-                  : "Add a few dollars and use any AI. No subscription. You pay OpenRouter, not Swoop."
-            }
-          >
-            {payStep ? (
-              <button type="button" className="btn" onClick={() => void cancelPay()}>
-                Cancel
-              </button>
-            ) : (
-              <button
-                type="button"
-                className="btn btn-primary"
-                disabled={busy}
-                onClick={() => void apply(async () => {
-                  await connectPay();
-                  return api.piProviders();
-                })}
-              >
-                Connect
-              </button>
-            )}
-          </PrefRow>
-        ) : null}
         {listed.map((provider) => (
           <PrefRow
             key={provider.id}
             title={provider.name}
-            description={
-              provider.custom
-                ? provider.baseUrl ?? undefined
-                : provider.id === "openrouter" && usage
-                  ? usage.hasCredit
-                    ? `${dollars(usage.spent)} this month${usage.left === null ? "" : `, ${dollars(usage.left)} left of Swoop's limit`}`
-                    : "Add credit to start."
-                  : undefined
-            }
+            description={provider.custom ? provider.baseUrl ?? undefined : undefined}
           >
-            {provider.id === "openrouter" ? (
-              <button type="button" className="btn" onClick={() => void addCredit().catch((reason) => setError(String(reason)))}>
-                Add credit
-              </button>
-            ) : null}
             <span className="provider-status">
               <Dot tone="ok" />
               {provider.fromEnv && !provider.saved ? "Connected (environment)" : "Connected"}
@@ -190,11 +142,13 @@ function Providers({ onChanged }: { onChanged: () => void }) {
             busy={busy}
             onCancel={() => setChoice("")}
             onSave={(fields) =>
-              void apply(() =>
-                choice === ENDPOINT
+              void apply(async () => {
+                setPreparing(true);
+                await installAgent().finally(() => setPreparing(false));
+                return choice === ENDPOINT
                   ? api.piEndpointSave(fields.name, fields.baseUrl, fields.apiKey, fields.modelIds)
-                  : api.piProviderSave(choice, fields.apiKey),
-              ).then((saved) => {
+                  : api.piProviderSave(choice, fields.apiKey);
+              }).then((saved) => {
                 if (saved) setChoice("");
               })
             }
@@ -215,6 +169,7 @@ function Providers({ onChanged }: { onChanged: () => void }) {
           </PrefRow>
         )}
       </div>
+      {preparing ? <p role="status" className="panel-hint">Getting things ready. The first time can take a few minutes.</p> : null}
       {error ? (
         <p role="alert" className="agent-notice">
           {error}
@@ -224,8 +179,8 @@ function Providers({ onChanged }: { onChanged: () => void }) {
   );
 }
 
-/** Agents and AI providers. Setup shows one at a time (`only`); the plugin's page shows both. */
-export default function AgentsSection({ only }: { only?: "agents" | "providers" } = {}) {
+/** Agents and AI providers. Setup leaves the providers to Swoop's AI. */
+export default function AgentsSection({ providers = true }: { providers?: boolean } = {}) {
   const { settings, updateSettings } = useApp();
   const [models, setModels] = useState<AgentModel[]>([]);
   const [notice, setNotice] = useState<string | null>(null);
@@ -250,43 +205,41 @@ export default function AgentsSection({ only }: { only?: "agents" | "providers" 
 
   return (
     <>
-      {only === "providers" ? null : (
-        <Panel id="workflows-agents" title="Agents" hint="Agents run user-prompted tasks on their own, in the island's Agents card.">
-          <PiSetup onChanged={loadModels} />
-          <div className="prefs-rows">
-            <PrefRow title="Agent runs" description="Allow agents to start.">
-              <Switch
-                checked={settings.agent.enabled}
-                label="Agent runs"
-                onChange={(enabled) => void save({ ...settings.agent, enabled })}
-              />
-            </PrefRow>
-            <PrefRow title="Default model" description="Used when you start an agent.">
-              <Select
-                label="Default model"
-                value={model}
-                options={options.map((option) => ({ value: option, label: option }))}
-                onChange={(value) => void save({ ...settings.agent, model: value || null })}
-                className="prefs-select"
-              />
-            </PrefRow>
-          </div>
-          <details className="agent-safety">
-            <summary>What agents can access</summary>
-            <p>
-              Pi runs with your Windows permissions. Read tools can open any file you can read; the workspace is
-              not a sandbox. It can edit files and run PowerShell and Bash commands. There is no per-tool approval.
-              Your prompt and the files it reads are sent to the configured provider.
-            </p>
-          </details>
-          {notice ? (
-            <p role="alert" className="agent-notice">
-              {notice}
-            </p>
-          ) : null}
-        </Panel>
-      )}
-      {only === "agents" ? null : <Providers onChanged={loadModels} />}
+      <Panel id="workflows-agents" title="Agents" hint="Agents run user-prompted tasks on their own, in the island's Agents card.">
+        <PiSetup onChanged={loadModels} />
+        <div className="prefs-rows">
+          <PrefRow title="Agent runs" description="Allow agents to start.">
+            <Switch
+              checked={settings.agent.enabled}
+              label="Agent runs"
+              onChange={(enabled) => void save({ ...settings.agent, enabled })}
+            />
+          </PrefRow>
+          <PrefRow title="Default model" description="Used when you start an agent.">
+            <Select
+              label="Default model"
+              value={model}
+              options={options.map((option) => ({ value: option, label: option }))}
+              onChange={(value) => void save({ ...settings.agent, model: value || null })}
+              className="prefs-select"
+            />
+          </PrefRow>
+        </div>
+        <details className="agent-safety">
+          <summary>What agents can access</summary>
+          <p>
+            Pi runs with your Windows permissions. Read tools can open any file you can read; the workspace is
+            not a sandbox. It can edit files and run PowerShell and Bash commands. There is no per-tool approval.
+            Your prompt and the files it reads are sent to the configured provider.
+          </p>
+        </details>
+        {notice ? (
+          <p role="alert" className="agent-notice">
+            {notice}
+          </p>
+        ) : null}
+      </Panel>
+      {providers ? <Providers onChanged={loadModels} /> : null}
     </>
   );
 }

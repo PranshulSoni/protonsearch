@@ -244,6 +244,15 @@ pub(crate) fn apply_minimal_child_environment(command: &mut Command, extra_env: 
     }
 }
 
+/// For the user's own AI apps, which sign in by themselves: no provider's key, which could be
+/// billed instead. `own` are the app's own variables.
+pub(crate) fn apply_app_environment(command: &mut Command, own: &[&str], extra_env: &[(String, String)]) {
+    let parent = parent_environment();
+    let kept = own.iter().chain(&["HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY"]).filter_map(|name| Some((OsString::from(name), lookup(&parent, name)?.clone())));
+    command.env_clear();
+    command.envs(minimal_probe_env(&parent)).envs(kept).envs(extra_env.iter().cloned());
+}
+
 /// Same, without provider credentials (used by the --version/node probes).
 pub(crate) fn apply_probe_environment(command: &mut Command) {
     let env = minimal_probe_env(&parent_environment());

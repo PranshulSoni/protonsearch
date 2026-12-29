@@ -1,12 +1,11 @@
 // Swoop's own agent: type what you want, and it controls the app, changes cards and makes new ones.
 
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ArrowUp, Bell, ChevronDown, History, Paperclip, Search, SlidersHorizontal, Square, SquarePen, SquarePlus, X } from "lucide-react";
 import { api } from "../../bridge/api";
-import type { AgentModel, AgentStatus, AgentTask, PayUsage } from "../../bridge/types";
-import { buildAgentRunRequest, createAgentRunId, DEFAULT_AGENT_MODEL } from "../../app/agentRun";
-import { onPai } from "../../app/paiActions";
-import { addCredit, dollars, modelName, PAY_MODELS } from "../../app/payAsYouGo";
+import type { AgentTask, SwoopAiStatus } from "../../bridge/types";
+import { buildAgentRunRequest, createAgentRunId } from "../../app/agentRun";
+import { levelName, modelName } from "../../app/swoopAi";
 import { listEvents } from "../../lib/calendarStore";
 import { listNotes } from "../../lib/notesStore";
 import { pluginContextForPai } from "../../lib/plugins";
@@ -15,15 +14,13 @@ import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { AgentRow } from "./AgentsCard";
 import { ChatLog, threadOf } from "./AgentChat";
-import { AiSetup, PayRow } from "./AiSetup";
 import { localIso } from "./CalendarCard";
 import { CARD, CardEmpty, CardError, CardHeader, GLASS_ICON, GROUP, ICON_BUTTON, INPUT, PRIMARY_BUTTON, RowIcon } from "./CardChrome";
 import { DrillHeader, Pane } from "./controlsShared";
-import { ModelList } from "./ModelList";
+import { Connections, ModelPane } from "./SwoopAi";
 
 const CHAT_KEY = "swoop.chat";
-/** The conversation in this card, so the Agents card doesn't list it too. */
-export const currentChat = () => localStorage.getItem(CHAT_KEY);
+const currentChat = () => localStorage.getItem(CHAT_KEY);
 
 /** Whole messages by run id: a task keeps only the start of a long one. */
 const sent = new Map<string, { message: string; files: string[] }>();
@@ -77,6 +74,7 @@ function Composer({
   files,
   onFiles,
   model,
+  thinking,
   onModel,
   placeholder,
   focusKey,
@@ -90,6 +88,7 @@ function Composer({
   files: string[];
   onFiles: (files: string[]) => void;
   model: string;
+  thinking: string | null;
   onModel: () => void;
   placeholder: string;
   /** The box takes the cursor when this changes. */
@@ -161,11 +160,12 @@ function Composer({
         </button>
         <button
           type="button"
-          title="Choose the AI"
+          title="Choose the AI and how much it thinks"
           onClick={onModel}
           className="flex h-8 min-w-0 items-center gap-1 rounded-full px-2.5 text-[12px] font-medium text-fg-2 outline-none hover:bg-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-hi"
         >
           <span className="truncate">{modelName(model)}</span>
+          {thinking ? <span className="shrink-0 text-fg-3">{levelName(thinking)}</span> : null}
           <ChevronDown size={13} aria-hidden="true" className="shrink-0" />
         </button>
         <span className="flex-1" />
@@ -188,75 +188,6 @@ function Composer({
   );
 }
 
-/** Which AI answers. With pay as you go there are three to choose from; everything else is in the list. */
-function ModelPane({ model, usage, onPick, onBack, onConnected }: { model: string; usage: PayUsage | null; onPick: (model: string) => void; onBack: () => void; onConnected: () => void }) {
-  const [models, setModels] = useState<AgentModel[] | null>(null);
-  const [all, setAll] = useState(!usage);
-  useEffect(() => {
-    api.agentModels().then(setModels, () => setModels([]));
-  }, []);
-  return (
-    <Pane onEscape={onBack}>
-      <DrillHeader title="Choose the AI" onBack={onBack} />
-      {usage ? (
-        <>
-          <div role="radiogroup" aria-label="Pay as you go" className="grid shrink-0 grid-cols-3 gap-2">
-            {PAY_MODELS.map((one) => (
-              <button
-                key={one.id}
-                type="button"
-                role="radio"
-                aria-checked={one.id === model}
-                onClick={() => onPick(one.id)}
-                className="ps-glass flex flex-col rounded-[20px] px-3.5 py-3 text-left text-fg outline-none focus-visible:ring-2 focus-visible:ring-hi aria-checked:outline-2 aria-checked:outline-hi aria-checked:outline-solid"
-              >
-                <span className="text-[15px] font-semibold leading-5">{one.name}</span>
-                <span className="truncate text-[12px] leading-4 text-fg-2">{modelName(one.id)}</span>
-                <span className="mt-2 text-[12px] leading-4 text-fg-3">{one.detail}</span>
-              </button>
-            ))}
-          </div>
-          <Spending usage={usage} />
-        </>
-      ) : null}
-      {all ? (
-        <div className={cn(GROUP, "flex shrink-0 flex-col gap-1 p-2")}>
-          {models ? (
-            <ModelList models={models} value={model} placeholder="Search all models" onPick={(next) => next && onPick(`${next.provider}/${next.id}`)} />
-          ) : (
-            <p role="status" className="px-2 py-1.5 text-[13px] text-fg-3">Looking for your models…</p>
-          )}
-        </div>
-      ) : (
-        <button type="button" onClick={() => setAll(true)} className="self-start rounded-full px-2.5 py-1 text-[13px] text-fg-2 outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-hi">
-          Show all models
-        </button>
-      )}
-      {usage ? null : <PayRow onConnected={onConnected} />}
-    </Pane>
-  );
-}
-
-/** What Swoop spent on the user's OpenRouter account. */
-function Spending({ usage }: { usage: PayUsage }) {
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <div className={cn(GROUP, "flex shrink-0 items-center gap-3 p-2 pl-3.5")}>
-      <span className="min-w-0 flex-1">
-        <span className="block text-[14px] font-medium leading-[19px] text-fg">
-          {usage.hasCredit ? `${dollars(usage.spent)} this month` : "Add credit to start"}
-        </span>
-        <span className="block text-[12px] leading-4 text-fg-3">
-          {error ?? (!usage.hasCredit ? "You pay OpenRouter, only for what you use" : usage.left === null ? "No limit set for Swoop" : `${dollars(usage.left)} left of Swoop's limit`)}
-        </span>
-      </span>
-      <button type="button" onClick={() => void addCredit().catch((reason) => setError(String(reason)))} className={PRIMARY_BUTTON}>
-        Add credit
-      </button>
-    </div>
-  );
-}
-
 const NO_DRAFT = { text: "", send: false };
 /** The last start from elsewhere: each is used once, also when the card closes and opens again. */
 let used = NO_DRAFT;
@@ -264,19 +195,20 @@ let used = NO_DRAFT;
 let kept: { text: string; files: string[] } = { text: "", files: [] };
 
 export function SwoopCard({
-  status,
+  ai,
   tasks,
   draft = NO_DRAFT,
   onChanged,
 }: {
-  status: AgentStatus | null;
+  /** Null until it is known. */
+  ai: SwoopAiStatus | null;
   tasks: AgentTask[];
   /** The start of a message from a button elsewhere in the app, or all of it (`send`). */
   draft?: { text: string; send: boolean };
   onChanged: () => void;
 }) {
   const [chat, setChat] = useState(currentChat);
-  const [pane, setPane] = useState<"chats" | "model" | null>(null);
+  const [pane, setPane] = useState<"chats" | "model" | "connections" | null>(null);
   const [text, setText] = useState(kept.text);
   const [files, setFiles] = useState<string[]>(kept.files);
   useEffect(() => void (kept = { text, files }), [text, files]);
@@ -284,27 +216,16 @@ export function SwoopCard({
   const [filled, setFilled] = useState(0);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [usage, setUsage] = useState<PayUsage | null>(null);
   const root = tasks.find((task) => task.id === chat);
   const thread = root ? threadOf(root, tasks) : [];
   const running = thread.find((task) => task.state === "running" || task.state === "queued");
-  const ready = status?.state !== "not_configured";
-  const model = status?.model ?? DEFAULT_AGENT_MODEL;
-  const paying = model.startsWith("openrouter/");
+  const model = ai?.model;
 
   useEffect(() => {
     if (draft === used || !draft.text) return;
     if (!draft.send) used = draft;
     setText(draft.text);
   }, [draft]);
-
-  const refreshUsage = useCallback(() => void api.payUsage().then(setUsage, () => undefined), []);
-  // Also after each answer, and when the user is back from adding credit.
-  useEffect(() => {
-    if (!ready || running || !(paying || pane === "model")) return;
-    refreshUsage();
-    return onPai("island:shown", refreshUsage);
-  }, [ready, paying, pane, Boolean(running), refreshUsage]);
 
   const open = (id: string | null) => {
     setChat(id);
@@ -324,7 +245,7 @@ export function SwoopCard({
     const id = createAgentRunId();
     sent.set(id, { message, files: paths });
     try {
-      await api.agentStart({ ...buildAgentRunRequest(id, message, null, "low"), contextPaths: paths }, fresh ? null : (root?.id ?? null), await contextFor(message));
+      await api.agentStart({ ...buildAgentRunRequest(id, message), contextPaths: paths, swoop: true }, fresh ? null : (root?.id ?? null), await contextFor(message));
       if (fresh || !root) open(id);
       onChanged();
     } catch (reason) {
@@ -337,52 +258,41 @@ export function SwoopCard({
   };
   // Asked for with a button that sends: once, in a chat of its own, when the AI is set up.
   useEffect(() => {
-    if (!draft.send || used === draft || !status || !ready || running) return;
+    if (!draft.send || used === draft || !model || running) return;
     used = draft;
     void send(draft.text, [], true);
-  }, [draft, status, ready]);
+  }, [draft, model]);
   const last = thread[thread.length - 1];
   const again = last && (sent.get(last.id) ?? (last.promptSummary.endsWith("…") ? null : { message: last.promptSummary, files: [] }));
 
-  const pickModel = async (next: string) => {
-    setPane(null);
-    try {
-      const { agent } = await api.getSettings();
-      await api.updateSettings({ agent: { ...agent, model: next, provider: null } });
-      onChanged();
-    } catch (reason) {
-      setError(String(reason));
-    }
-  };
-
-  if (!ready) {
+  if (!ai) return <div className={CARD} />;
+  if (pane === "connections" || (!model && pane !== "model")) {
     return (
       <div className={CARD}>
-        <CardHeader logo="swoop" title="Swoop" subtitle="Choose how it gets its AI" />
-        <AiSetup onConnected={onChanged} />
+        {model ? (
+          <Pane onEscape={() => setPane("model")}>
+            <DrillHeader title="Connections" onBack={() => setPane("model")} />
+            <Connections onChanged={onChanged} />
+          </Pane>
+        ) : (
+          <>
+            <CardHeader logo="swoop" title="Swoop" subtitle="Connect an AI to start" />
+            <Connections onChanged={onChanged} onChoose={() => setPane("model")} />
+          </>
+        )}
       </div>
     );
   }
   if (pane === "model") {
     return (
       <div className={CARD}>
-        <ModelPane
-          // The three choices replace the list once an account is there.
-          key={String(Boolean(usage))}
-          model={model}
-          usage={usage}
-          onPick={(next) => void pickModel(next)}
-          onBack={() => setPane(null)}
-          onConnected={() => {
-            refreshUsage();
-            onChanged();
-          }}
-        />
+        <ModelPane model={model ?? null} thinking={ai.thinking} onBack={() => setPane(null)} onConnections={() => setPane("connections")} onChanged={onChanged} />
       </div>
     );
   }
+  if (!model) return null;
   if (pane === "chats") {
-    const chats = tasks.filter((task) => !task.parentId).map((one) => threadOf(one, tasks));
+    const chats = tasks.filter((task) => task.swoop && !task.parentId).map((one) => threadOf(one, tasks));
     return (
       <div className={CARD}>
         <Pane onEscape={() => setPane(null)}>
@@ -418,7 +328,7 @@ export function SwoopCard({
         ownTitle={Boolean(root)}
         end={
           <>
-            {tasks.length ? (
+            {tasks.some((task) => task.swoop) ? (
               <button type="button" aria-label="Chats" title="Chats" onClick={() => setPane("chats")} className={GLASS_ICON}>
                 <History size={15} aria-hidden="true" />
               </button>
@@ -438,7 +348,6 @@ export function SwoopCard({
           What can I do for you?
         </h3>
       )}
-      {paying && usage && !usage.hasCredit ? <Spending usage={usage} /> : null}
       {error ? <CardError>{error}</CardError> : null}
       <Composer
         text={text}
@@ -446,6 +355,7 @@ export function SwoopCard({
         files={files}
         onFiles={setFiles}
         model={model}
+        thinking={ai.thinking}
         onModel={() => setPane("model")}
         placeholder={thread.length ? "Reply" : "Ask, change or make anything"}
         focusKey={`${chat}:${filled}`}

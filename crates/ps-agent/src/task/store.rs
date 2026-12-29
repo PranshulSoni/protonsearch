@@ -254,6 +254,7 @@ impl AgentTaskStore {
             controls: AgentTaskControls::for_state(AgentTaskState::Queued),
             restarts: Vec::new(),
             model: launch.model.clone(),
+            swoop: launch.swoop,
             answer: None,
         };
         task.push_log(
@@ -719,6 +720,7 @@ mod tests {
             runtime_version: Some("1.5.0".into()),
             model: Some("fake-model".into()),
             allow_writes,
+            swoop: false,
             parent_id: None,
         }
     }

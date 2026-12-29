@@ -86,6 +86,7 @@ let settings: Settings = {
     telemetry: false,
   },
   agent: { enabled: false, piPath: null, allowWrites: false, workspace: null, thinking: null, provider: null, model: null, sidecarPath: null },
+  swoop: { model: null, thinking: null, apps: [] },
   launcher: {
     primaryMode: "normal",
     island: {
@@ -138,7 +139,7 @@ let settings: Settings = {
   resultLimit: 30,
 };
 
-/** ?agent=on shows the agent cards set up, with a chat; ?agent=pay on pay as you go (&credit=0: none added yet). */
+/** ?agent=on shows the agent cards set up, with a chat. */
 const AGENT = params.get("agent");
 
 function sampleTasks(): import("./types").AgentTask[] {
@@ -147,7 +148,7 @@ function sampleTasks(): import("./types").AgentTask[] {
     id, runtime: "pi", runtimeVersion: null, parentId: null, title, promptSummary: title, state: "completed",
     progress: { kind: "indeterminate", fraction: null }, createdAt: now - minutes * 60_000, startedAt: now - minutes * 60_000,
     endedAt: now - minutes * 60_000 + 9_000, updatedAt: now - minutes * 60_000, log: [], error: null,
-    permissions: { requested: [], granted: [], denied: [], pending: null, readOnly: false }, writeAccess: true,
+    permissions: { requested: [], granted: [], denied: [], pending: null, readOnly: false }, writeAccess: true, swoop: true,
     controls: { canCancel: false, canPause: false, canResume: false, canRetry: false }, restarts: [], model: null, ...rest,
   });
   const step = (message: string) => ({ at: now, level: "info" as const, message });
@@ -399,6 +400,7 @@ export const mockBridge = {
       privacy: { ...settings.privacy, ...(patch.privacy ?? {}), telemetry: false },
       indexing: { ...settings.indexing, ...(patch.indexing ?? {}) },
       agent: { ...settings.agent, ...(patch.agent ?? {}) },
+      swoop: { ...settings.swoop, ...(patch.swoop ?? {}) },
       semantic: { ...settings.semantic, ...(patch.semantic ?? {}) },
       webSearchEnabled: patch.webSearchEnabled ?? settings.webSearchEnabled,
       webSearchEngine: patch.webSearchEngine ?? settings.webSearchEngine,
@@ -789,11 +791,11 @@ export const mockBridge = {
   async agentResume(): Promise<void> {},
 
   async agentModels(): Promise<import("./types").AgentModel[]> {
-    return [{ provider: "opencode", id: "beam-free" }];
+    return [{ provider: "opencode", id: "beam-free", thinking: true }, { provider: "openai", id: "gpt-6-luna", thinking: true }];
   },
 
   async agentStatus(): Promise<import("./types").AgentStatus> {
-    if (AGENT) return { state: "stopped", runtime: "Pi", model: AGENT === "pay" ? "openrouter/~anthropic/claude-haiku-latest" : null, detail: null };
+    if (AGENT) return { state: "stopped", runtime: "Pi", model: null, detail: null };
     return {
       state: "not_configured",
       runtime: null,
@@ -816,11 +818,25 @@ export const mockBridge = {
   },
   async piProviderSave(): Promise<import("./types").PiProvider[]> { throw new Error("Providers require the desktop application."); },
   async piEndpointSave(): Promise<import("./types").PiProvider[]> { throw new Error("Providers require the desktop application."); },
-  async payConnect(): Promise<void> { throw new Error("Connecting an account requires the desktop application."); },
-  async payCancel(): Promise<void> {},
-  async payUsage(): Promise<import("./types").PayUsage | null> {
-    return AGENT === "pay" ? { spent: 0.42, left: 4.58, hasCredit: params.get("credit") !== "0" } : null;
+  async swoopAiStatus(): Promise<import("./types").SwoopAiStatus> {
+    const { model, thinking } = settings.swoop;
+    return { model: model ?? (AGENT ? "claude-code/sonnet" : null), thinking: thinking ?? (AGENT ? "low" : null) };
   },
+  async swoopAiSources(): Promise<import("./types").AiSource[]> {
+    const on = (id: string) => settings.swoop.apps.includes(id) || Boolean(AGENT);
+    const levels = ["low", "medium", "high", "xhigh", "max"];
+    const list = (source: string, models: [string, string | null][], steps = levels) => models.map(([id, detail]) => ({ id: `${source}/${id}`, detail, levels: steps }));
+    return [
+      { id: "claude-code", name: "Claude Code", state: on("claude-code") ? "connected" : "off", app: true, fromEnv: false, site: null, models: on("claude-code") ? list("claude-code", [["fable", "The most capable"], ["opus", "For hard work"], ["sonnet", "Good at most things"], ["haiku", "The fastest"]]) : [] },
+      { id: "codex", name: "Codex", state: on("codex") ? "connected" : "sign_in", app: true, fromEnv: false, site: null, models: on("codex") ? list("codex", [["gpt-6.3-astra", "Our most capable and intuitive model."], ["gpt-6.2-sol", "Fast, go-to model for coding and everyday work."], ["gpt-6-luna", "Fast and affordable model for easier tasks."]], [...levels, "ultra"]) : [] },
+      { id: "gemini-cli", name: "Gemini CLI", state: "not_installed", app: true, fromEnv: false, site: "https://geminicli.com", models: [] },
+      { id: "opencode", name: "OpenCode Zen", state: "connected", app: false, fromEnv: true, site: null, models: list("opencode", [["beam-free", null], ["claude-haiku-5-5", null], ["glm-5.2", null]], ["off", "minimal", "low", "medium", "high"]) },
+    ];
+  },
+  async swoopAiConnect(id: string, on: boolean): Promise<void> {
+    settings = { ...settings, swoop: { ...settings.swoop, apps: on ? [...settings.swoop.apps, id] : settings.swoop.apps.filter((one) => one !== id), model: on ? settings.swoop.model ?? `${id}/sonnet` : null, thinking: "low" } };
+  },
+  async swoopAiSignIn(): Promise<void> {},
   async piProviderRemove(): Promise<import("./types").PiProvider[]> { throw new Error("Providers require the desktop application."); },
   async agentDelete(): Promise<void> {},
   async agentRename(): Promise<void> {},

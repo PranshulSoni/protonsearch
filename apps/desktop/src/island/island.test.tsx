@@ -595,7 +595,7 @@ geometry.mockRestore();
 
   it("goes back to the Swoop chat when Escape closes the results it asked for", async () => {
     // The preview starts without the Swoop card and an agent; this test turns them on.
-    vi.spyOn(api, "agentStatus").mockResolvedValueOnce({ state: "running", runtime: "pi", model: null, detail: null });
+    vi.spyOn(api, "swoopAiStatus").mockResolvedValueOnce({ model: "codex/gpt-6-luna", thinking: "low" });
     const base = await api.getSettings();
     const island = base.launcher.island;
     const settingsSpy = vi.spyOn(api, "getSettings").mockResolvedValue({

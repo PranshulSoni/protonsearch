@@ -78,6 +78,7 @@ fn run_request(run_id: &str) -> AgentRunRequest {
         model: None,
         max_steps: Some(8),
         thinking: None,
+        swoop: false,
     }
 }
 
