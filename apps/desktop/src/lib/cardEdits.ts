@@ -18,7 +18,7 @@ export const CARD_PARTS: Record<string, Record<string, string>> = {
   browser: { search: "Search box", filters: "Filters", list: "Pages" },
   git: { filters: "Project and branch", list: "Commits" },
   agent: { add: "Message box", working: "Working", recent: "Recent" },
-  proton: { suggestions: "Suggestions" },
+  proton: { greeting: "Greeting", suggestions: "Suggestions" },
 };
 
 /** The accents in island-tw.css (dark), where a card has its own. */

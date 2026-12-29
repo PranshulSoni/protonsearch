@@ -332,6 +332,8 @@ Plain HTML already looks right: `button`, `input`, `select`, `textarea`, `progre
 | `<input type="checkbox" class="switch">` | An on/off setting in a list |
 | `<input type="range">` | A level, such as volume |
 
+**Liquid glass:** add `glass` to a `button`, `toggle`, `segmented`, `tile`, `list`, `art`, `switch` or range: `<button class="glass">Pause</button>`, `<div class="segmented glass">`. It is the island's own glass, in dark and light, and works with `primary` and `tint`. Use it for the controls people touch, or for one group of tiles; when everything is glass, nothing stands out. For a block of your own, use `class="glass"` with your `border-radius`, or `box-shadow: var(--glass-edge)` for only the edge. Never add `backdrop-filter`: there is nothing behind a card to blur, and it makes the island slow.
+
 **Showing data**
 
 ```html
@@ -374,7 +376,7 @@ Swoop's rules, drawn from Apple's Human Interface Guidelines (widgets, Live Acti
 
 5. **Three levels of text, no more:** large for the answer, 14 px for content, 12 px for the rest. Use size, weight and `--fg-2` for importance, not colour. Nothing under 11 px.
 6. **Space in steps of 4:** 4 or 8 px inside a group, 12 px between groups. Things that belong together sit closer together; use space, not lines or boxes, to separate them. Line everything up on the same left edge.
-7. **The same look as every other card.** Blocks of `var(--raised)` on the island, no outlines, no boxes in boxes, no shadows. Inner corners are rounder than sharp and never rounder than what they sit in.
+7. **The same look as every other card.** Blocks of `var(--raised)` on the island, or the kit's `glass`; no outlines, no boxes in boxes, no shadows of your own. Inner corners are rounder than sharp and never rounder than what they sit in.
 8. **Swoop's colours and one accent,** on what matters most only. Every other colour must mean something, and never alone: add a word, sign or icon. The card must work in light and dark, so never hard-code text or background colours. No gradients or glows as decoration, and icons from the kit, not emoji.
 9. **Contrast:** at least 4.5:1 for text and 3:1 for large text, icons and chart marks.
 10. **Charts:** bars to compare amounts, starting at 0; a line for a trend; a ring for part of a whole. One series, few labels, and the latest value written out next to it.

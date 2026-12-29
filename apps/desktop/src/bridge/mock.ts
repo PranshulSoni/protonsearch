@@ -129,6 +129,29 @@ let settings: Settings = {
   resultLimit: 30,
 };
 
+/** ?agent=on shows the agent cards set up, with a chat; ?agent=pay on pay as you go (&credit=0: none added yet). */
+const AGENT = params.get("agent");
+
+function sampleTasks(): import("./types").AgentTask[] {
+  const now = Date.now();
+  const task = (id: string, minutes: number, title: string, rest: Partial<import("./types").AgentTask>): import("./types").AgentTask => ({
+    id, runtime: "pi", runtimeVersion: null, parentId: null, title, promptSummary: title, state: "completed",
+    progress: { kind: "indeterminate", fraction: null }, createdAt: now - minutes * 60_000, startedAt: now - minutes * 60_000,
+    endedAt: now - minutes * 60_000 + 9_000, updatedAt: now - minutes * 60_000, log: [], error: null,
+    permissions: { requested: [], granted: [], denied: [], pending: null, readOnly: false }, writeAccess: true,
+    controls: { canCancel: false, canPause: false, canResume: false, canRetry: false }, restarts: [], model: null, ...rest,
+  });
+  const step = (message: string) => ({ at: now, level: "info" as const, message });
+  return [
+    task("chat-1", 4, "Which trip plan is newest?", {
+      log: [step("tool: find · Documents"), step("tool: read · Documents/Trip plan.docx")],
+      answer: "**Trip plan.docx** in Documents, changed yesterday at 18:20.\n\nIt has three stops:\n\n1. Lisbon, 4 days\n2. Porto, 2 days\n3. Madeira, 5 days",
+    }),
+    task("chat-2", 90, "Make the Media card green", { answer: "Done. The Media card is green now." }),
+    task("chat-3", 1500, "Compare these two phone plans", { state: "failed", error: { code: "provider_error", message: '402 {"error":{"message":"This request requires more credits"}}' } }),
+  ];
+}
+
 const sample: SearchResult[] = [
   {
     id: "file:arch-notes",
@@ -492,6 +515,9 @@ export const mockBridge = {
     return settings;
   },
   async indexCommand(_command: IndexCommand): Promise<void> {},
+  async pickFiles(): Promise<string[]> {
+    return [USER + "\\Documents\\Trip plan.docx"];
+  },
   async pickFolder(): Promise<string | null> {
     return "C:\\Users\\You\\Projects";
   },
@@ -716,7 +742,7 @@ export const mockBridge = {
   async perfMark(): Promise<void> {},
 
   async agentTasks(): Promise<import("./types").AgentTask[]> {
-    return [];
+    return AGENT ? sampleTasks() : [];
   },
 
   async agentTaskTree(): Promise<import("./types").AgentTaskNode[]> {
@@ -743,6 +769,7 @@ export const mockBridge = {
   },
 
   async agentStatus(): Promise<import("./types").AgentStatus> {
+    if (AGENT) return { state: "stopped", runtime: "Pi", model: AGENT === "pay" ? "openrouter/~anthropic/claude-haiku-latest" : null, detail: null };
     return {
       state: "not_configured",
       runtime: null,
@@ -765,6 +792,11 @@ export const mockBridge = {
   },
   async piProviderSave(): Promise<import("./types").PiProvider[]> { throw new Error("Providers require the desktop application."); },
   async piEndpointSave(): Promise<import("./types").PiProvider[]> { throw new Error("Providers require the desktop application."); },
+  async payConnect(): Promise<void> { throw new Error("Connecting an account requires the desktop application."); },
+  async payCancel(): Promise<void> {},
+  async payUsage(): Promise<import("./types").PayUsage | null> {
+    return AGENT === "pay" ? { spent: 0.42, left: 4.58, hasCredit: params.get("credit") !== "0" } : null;
+  },
   async piProviderRemove(): Promise<import("./types").PiProvider[]> { throw new Error("Providers require the desktop application."); },
   async agentDelete(): Promise<void> {},
   async agentRename(): Promise<void> {},

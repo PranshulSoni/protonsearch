@@ -62,6 +62,7 @@ let root: Root | null = null;
 let host: HTMLDivElement | null = null;
 
 beforeAll(() => {
+  Element.prototype.scrollIntoView = () => undefined; // jsdom has none
   vi.stubGlobal("ResizeObserver", class {
     observe() {}
     unobserve() {}
@@ -102,10 +103,10 @@ function setInput(input: HTMLInputElement, value: string) {
 }
 
 describe("AgentsCard", () => {
-  it("says so when no agent is configured and hides the composer", async () => {
-    const el = await mount(<AgentsCard status={null} tasks={[]} onPause={vi.fn()} onResume={vi.fn()} />);
-    expect(el.textContent).toContain("No agent installed.");
-    expect(el.textContent).toContain("Install agent");
+  it("offers the ways to get an AI when none is set up, and hides the composer", async () => {
+    const el = await mount(<AgentsCard status={{ ...RUNNING, state: "not_configured" }} tasks={[]} onPause={vi.fn()} onResume={vi.fn()} />);
+    expect(el.textContent).toContain("Pay as you go");
+    expect(el.textContent).toContain("Use my own API key");
     expect(el.querySelector("form")).toBeNull();
   });
 
@@ -123,7 +124,7 @@ describe("AgentsCard", () => {
     );
     await act(async () => setInput(el.querySelector<HTMLInputElement>('input[aria-label="Give an agent a task"]')!, "Summarize notes"));
     await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!.click());
-    expect(api.agentStart).toHaveBeenCalledWith({ runId: "run-1", prompt: "Summarize notes", model: "opencode-go/deepseek-v4.1-flash", thinking: null }, null);
+    expect(api.agentStart).toHaveBeenCalledWith({ runId: "run-1", prompt: "Summarize notes", model: null, thinking: null }, null);
     expect(onChanged).toHaveBeenCalled();
   });
 
@@ -149,11 +150,11 @@ describe("AgentsCard", () => {
     const followUp = task({ id: "t3", parentId: "t2", promptSummary: "And now?", state: "completed", answer: "All done.", createdAt: 5 });
     const el = await mount(<AgentsCard status={RUNNING} tasks={[FAILED, followUp]} onPause={vi.fn()} onResume={vi.fn()} />);
     await act(async () => buttonWith(el, "Index docs")!.click());
-    expect(el.textContent).toContain("Rate limited");
+    expect(el.textContent).toContain("The AI is busy.");
     expect(el.textContent).toContain("All done.");
     await act(async () => setInput(el.querySelector<HTMLInputElement>('input[aria-label="Reply…"]')!, "Try again"));
     await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label="Send"]')!.click());
-    expect(api.agentStart).toHaveBeenCalledWith({ runId: "run-1", prompt: "Try again", model: "opencode-go/deepseek-v4.1-flash", thinking: null }, "t2");
+    expect(api.agentStart).toHaveBeenCalledWith({ runId: "run-1", prompt: "Try again", model: null, thinking: null }, "t2");
     await act(async () => el.querySelector<HTMLButtonElement>('button[aria-label="Delete agent"]')!.click());
     expect(api.agentDelete).toHaveBeenCalledWith("t2");
   });
@@ -166,7 +167,7 @@ describe("AgentsCard", () => {
     const el = await mount(<AgentsCard status={RUNNING} tasks={[]} onPause={vi.fn()} onResume={vi.fn()} />);
     const options = () => el.querySelector<HTMLButtonElement>('button[aria-label="Options"]')!;
     const key = (input: HTMLInputElement, name: string) => input.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
-    expect(options().title).toContain("deepseek-v4.1-flash");
+    expect(options().title).toContain("Default");
     await act(async () => options().click());
     await act(async () => buttonWith(el.querySelector('[aria-label="Thinking"]')!, "High")!.click());
     const filter = el.querySelector<HTMLInputElement>('input[aria-label="Filter models"]')!;

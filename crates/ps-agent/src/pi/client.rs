@@ -36,7 +36,8 @@ pub const MAX_LINE_BYTES: usize = 4 * 1024 * 1024;
 const STDERR_TAIL_LINES: usize = 200;
 const STDERR_LINE_CHARS: usize = 500;
 const WATCHDOG_TICK: Duration = Duration::from_millis(100);
-const CANCEL_GRACE: Duration = Duration::from_secs(2);
+/// Short: Pi has no window to be asked nicely through, so it always ends the hard way.
+const CANCEL_GRACE: Duration = Duration::from_millis(300);
 
 struct ActiveRun {
     run_id: String,
@@ -375,7 +376,7 @@ What you remember about the user:
         Ok(())
     }
 
-    /// Cancel the active run: graceful tree terminate, forced after 2 s.
+    /// Cancel the active run: graceful tree terminate, then forced.
     pub fn cancel(&self) -> Result<(), AgentError> {
         if let Some(pid) = self.shared.mark_kill(None, PiKillReason::Cancelled) {
             thread::spawn(move || terminate_process_tree(pid, CANCEL_GRACE));

@@ -10,6 +10,7 @@ mod cli;
 mod connect;
 mod mcp;
 mod updater;
+mod pay_as_you_go;
 mod plugin_log;
 mod plugin_net;
 mod plugin_program;
@@ -856,7 +857,7 @@ fn build_island_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
                 .try_state::<AppState>()
                 .map(|state| state.engine.settings().launcher.island.hide_on_focus_loss)
                 .unwrap_or(true);
-            if hide {
+            if hide && !PICKING.load(Ordering::SeqCst) {
                 // Animated like every other dismissal instead of vanishing.
                 dismiss_island(&island_for_focus);
             }
@@ -1121,38 +1122,65 @@ async fn install_tesseract_ocr(state: tauri::State<'_, AppState>) -> Result<Sett
 /// Native Windows folder picker owned by the settings window. None when cancelled.
 #[tauri::command]
 async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
+    Ok(pick(&app, "main", true).await?.pop())
+}
+
+/// While the file picker is open, the island stays although it lost the focus.
+static PICKING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Files for a message to the agent. Empty when cancelled.
+#[tauri::command]
+async fn pick_files(app: AppHandle) -> Result<Vec<String>, String> {
+    // One at a time: a second click would open another picker behind the first.
+    if PICKING.swap(true, Ordering::SeqCst) {
+        return Ok(Vec::new());
+    }
+    let picked = pick(&app, ISLAND_LABEL, false).await;
+    if let Some(island) = app.get_webview_window(ISLAND_LABEL) {
+        let _ = island.set_focus();
+    }
+    PICKING.store(false, Ordering::SeqCst);
+    picked
+}
+
+async fn pick(app: &AppHandle, owner: &str, folder: bool) -> Result<Vec<String>, String> {
     let owner = app
-        .get_webview_window("main")
+        .get_webview_window(owner)
         .and_then(|w| w.hwnd().ok())
         .map(|h| h.0 as isize)
         .unwrap_or(0);
-    run_blocking(move || unsafe {
+    // Its own thread: the picker needs a single-threaded one, and those in the pool may already be set up otherwise.
+    let picker = std::thread::spawn(move || unsafe {
         use windows::Win32::Foundation::HWND;
         use windows::Win32::System::Com::{
             CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER,
             COINIT_APARTMENTTHREADED,
         };
         use windows::Win32::UI::Shell::{
-            FileOpenDialog, IFileOpenDialog, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, SIGDN_FILESYSPATH,
+            FileOpenDialog, IFileOpenDialog, FOS_ALLOWMULTISELECT, FOS_FORCEFILESYSTEM, FOS_PICKFOLDERS, SIGDN_FILESYSPATH,
         };
         let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
-        let result = (|| -> windows::core::Result<Option<String>> {
+        let result = (|| -> windows::core::Result<Vec<String>> {
             let dialog: IFileOpenDialog = CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER)?;
-            dialog.SetOptions(dialog.GetOptions()? | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM)?;
+            dialog.SetOptions(dialog.GetOptions()? | FOS_FORCEFILESYSTEM | if folder { FOS_PICKFOLDERS } else { FOS_ALLOWMULTISELECT })?;
             if dialog.Show(HWND(owner as _)).is_err() {
-                return Ok(None); // cancelled
+                return Ok(Vec::new()); // cancelled
             }
-            let raw = dialog.GetResult()?.GetDisplayName(SIGDN_FILESYSPATH)?;
-            let path = raw.to_string().ok();
-            CoTaskMemFree(Some(raw.0 as _));
-            Ok(path)
+            let items = dialog.GetResults()?;
+            let mut paths = Vec::new();
+            for index in 0..items.GetCount()? {
+                let raw = items.GetItemAt(index)?.GetDisplayName(SIGDN_FILESYSPATH)?;
+                paths.extend(raw.to_string().ok());
+                CoTaskMemFree(Some(raw.0 as _));
+            }
+            Ok(paths)
         })();
         if init {
             CoUninitialize();
         }
         result.map_err(|e| e.to_string())
-    })
-    .await?
+    });
+    run_blocking(move || picker.join().unwrap_or_else(|_| Err("The file picker stopped.".into()))).await?
 }
 
 /// Opens Windows language settings, where the OCR language for Windows OCR is added.
@@ -1425,7 +1453,7 @@ fn probe_agent_status(state: &AppState) -> AgentStatus {
     AgentStatus {
         state: match status.state {
             "running" => AgentState::Running,
-            "not_installed" => AgentState::NotConfigured,
+            "not_installed" | "needs_authentication" => AgentState::NotConfigured,
             "version_mismatch" | "error" => AgentState::Error,
             _ => AgentState::Stopped,
         },
@@ -1491,18 +1519,76 @@ fn pi_providers() -> Result<Vec<PiProvider>, String> {
 }
 
 #[tauri::command]
-fn pi_provider_save(provider: String, api_key: String) -> Result<Vec<PiProvider>, String> {
-    providers::save_key(&providers::agent_dir()?, &provider, &api_key)
+async fn pi_provider_save(app: AppHandle, provider: String, api_key: String) -> Result<Vec<PiProvider>, String> {
+    run_blocking(move || {
+        let list = providers::save_key(&providers::agent_dir()?, &provider, &api_key)?;
+        run_agents_on(&app, &provider, None)?;
+        Ok(list)
+    }).await?
+}
+
+/// Turns agents on after an AI account was added. A model the user already has an account for
+/// stays; otherwise they run on this provider.
+fn run_agents_on(app: &AppHandle, provider: &str, model: Option<String>) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let mut agent = state.engine.settings().agent;
+    agent.enabled = true;
+    let current = agent.provider.clone().unwrap_or_else(|| {
+        let model = agent.model.as_deref().unwrap_or(ps_agent::pi::DEFAULT_PI_MODEL);
+        model.split('/').next().unwrap_or_default().to_string()
+    });
+    if !providers::connected(&providers::agent_dir()?, &current)? {
+        let quick = |id: &str| ["flash", "haiku", "luna", "mini", "small"].iter().any(|name| id.contains(name)) && !id.contains(':');
+        // The list is sorted, so the last quick one is about the newest.
+        let model = model.or_else(|| {
+            let config = PiAgentConfig::from_settings(&agent, &state.data_dir).ok()?;
+            let models: Vec<String> = ps_agent::pi::list_pi_models(&config).into_iter().filter(|one| one.provider == provider).map(|one| one.id).collect();
+            models.iter().rfind(|id| quick(id)).or(models.first()).map(|id| format!("{provider}/{id}"))
+        });
+        if model.is_some() {
+            agent.provider = None;
+            agent.model = model;
+        }
+    }
+    let settings = state.engine.update_settings(SettingsPatch { agent: Some(agent), ..Default::default() }).map_err(|error| error.to_string())?;
+    let _ = app.emit("settings:changed", settings);
+    Ok(())
 }
 
 #[tauri::command]
-fn pi_endpoint_save(name: String, base_url: String, api_key: String, models: Vec<String>) -> Result<Vec<PiProvider>, String> {
-    providers::save_endpoint(&providers::agent_dir()?, &name, &base_url, &api_key, &models)
+async fn pi_endpoint_save(app: AppHandle, name: String, base_url: String, api_key: String, models: Vec<String>) -> Result<Vec<PiProvider>, String> {
+    run_blocking(move || {
+        let list = providers::save_endpoint(&providers::agent_dir()?, &name, &base_url, &api_key, &models)?;
+        if let Some(one) = list.iter().find(|one| one.custom && one.name == name.trim()) {
+            run_agents_on(&app, &one.id, one.models.first().map(|model| format!("{}/{model}", one.id)))?;
+        }
+        Ok(list)
+    }).await?
 }
 
 #[tauri::command]
 fn pi_provider_remove(provider: String) -> Result<Vec<PiProvider>, String> {
     providers::remove(&providers::agent_dir()?, &provider)
+}
+
+/// Signs in to the user's own OpenRouter account in their browser, and lets agents run on it.
+#[tauri::command]
+async fn pay_connect(app: AppHandle) -> Result<(), String> {
+    run_blocking(move || {
+        let key = pay_as_you_go::sign_in(|url| ps_windows::open_url(url).map_err(|error| error.to_string()))?;
+        providers::save_key(&providers::agent_dir()?, pay_as_you_go::PROVIDER, &key)?;
+        run_agents_on(&app, pay_as_you_go::PROVIDER, Some(pay_as_you_go::MODEL.into()))?;
+        Ok(())
+    }).await?
+}
+
+#[tauri::command]
+fn pay_cancel() { pay_as_you_go::cancel(); }
+
+/// None when OpenRouter isn't connected.
+#[tauri::command]
+async fn pay_usage() -> Result<Option<pay_as_you_go::Usage>, String> {
+    run_blocking(|| providers::key(&providers::agent_dir()?, pay_as_you_go::PROVIDER)?.map(|key| pay_as_you_go::usage(&key)).transpose()).await?
 }
 
 #[tauri::command]
@@ -1639,6 +1725,11 @@ fn agent_start_blocking(
         let task_id = task.id.clone();
         let client = PiAgentClient::spawn(config, move |event: &AgentEvent| {
             let _ = tasks.apply_event(&task_id, event);
+            // The answer as it is written; a tool step starts it over (null).
+            if let AgentEvent::Progress { message, .. } = event {
+                let step = ["tool: ", "provider retry ", "compacting context", "context compacted"].iter().any(|start| message.starts_with(start));
+                let _ = handle.emit("agent:text", serde_json::json!({ "id": task_id, "text": (!step).then_some(message) }));
+            }
             let _ = handle.emit("agent:event", event);
         })
         .map_err(|_| {
@@ -3077,6 +3168,7 @@ fn main() {
             install_tesseract_ocr,
             open_windows_language_settings,
             pick_folder,
+            pick_files,
             update_check,
             update_install,
             plugins_list,
@@ -3127,6 +3219,9 @@ fn main() {
             pi_provider_save,
             pi_endpoint_save,
             pi_provider_remove,
+            pay_connect,
+            pay_cancel,
+            pay_usage,
             agent_tasks,
             agent_delete,
             agent_rename,

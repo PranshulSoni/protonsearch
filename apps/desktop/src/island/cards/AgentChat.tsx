@@ -1,14 +1,15 @@
 // A conversation with an agent: the Swoop card and the Agents card both show one.
 
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Brain, ChevronRight, FilePen, Globe, SquareTerminal } from "lucide-react";
+import { Brain, Check, ChevronRight, Copy, FilePen, Globe, RefreshCw, SquareTerminal } from "lucide-react";
 import { api } from "../../bridge/api";
 import type { AgentTask, PluginInfo } from "../../bridge/types";
-import { autoRunnable, describePai, parsePai, runPaiAction, runPaiActions, type PaiAction } from "../../app/paiActions";
+import { autoRunnable, describePai, onPai, parsePai, runPaiAction, runPaiActions, type PaiAction } from "../../app/paiActions";
+import { addCredit } from "../../app/payAsYouGo";
 import { canDo } from "../../app/views/pluginLook";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { GROUP, PLAIN_BUTTON, PRIMARY_BUTTON, ROW_TITLE } from "./CardChrome";
+import { GROUP, ICON_BUTTON, PLAIN_BUTTON, PRIMARY_BUTTON, ROW_TITLE } from "./CardChrome";
 // Markdown pulls in react-markdown + KaTeX; load it only when an answer is shown.
 const Markdown = lazy(() => import("./Markdown").then((m) => ({ default: m.Markdown })));
 
@@ -182,8 +183,86 @@ function AddCard({ action, onFailed }: { action: PaiAction; onFailed: (reason: s
 export const access = ({ manifest }: PluginInfo) =>
   manifest.run?.length ? "Runs its own program with full access to your PC." : canDo(manifest.permissions);
 
+/** What an agent is doing right now, from its last tool step. */
+export function doing(task: AgentTask): string {
+  const last = task.log.filter((entry) => entry.message.startsWith("tool: ")).pop();
+  if (!last) return "Thinking";
+  const [tool, ...rest] = last.message.slice("tool: ".length).split(" · ");
+  const detail = rest.join(" ");
+  if (/duckduckgo|bing\.com\/search|google\.com\/search/i.test(detail)) return "Searching the web";
+  const file = detail.split(/[\\/]/).pop() ?? "";
+  const verb: Record<string, string> = { read: "Reading", edit: "Editing", write: "Writing", ls: "Looking in", find: "Looking for files", grep: "Searching files" };
+  return tool === "powershell" || tool === "bash" ? "Running a command" : `${verb[tool] ?? "Using " + tool}${["read", "edit", "write", "ls"].includes(tool) ? " " + file : ""}`;
+}
+
+/** The answer while it is being written. Actions for the app, and a last line that may become one, stay hidden. */
+function useLiveAnswer(id: string, on: boolean): string {
+  const [text, setText] = useState("");
+  useEffect(() => {
+    if (!on) return;
+    let all = "";
+    let timer = 0;
+    const off = onPai<{ id: string; text: string | null }>("agent:text", (part) => {
+      if (part.id !== id) return;
+      all = part.text === null ? "" : all + part.text;
+      // Drawing every word on its own would be wasted work.
+      timer ||= window.setTimeout(() => {
+        timer = 0;
+        const speech = parsePai(all).speech.replace(/(^|\n)[ \t]*`{0,3}@[^\n]*$/, "").trimEnd();
+        // Bold that is still being written would show its stars.
+        setText(speech.split("**").length % 2 ? speech : `${speech}**`);
+      }, 80);
+    });
+    return () => {
+      off();
+      window.clearTimeout(timer);
+      setText("");
+    };
+  }, [id, on]);
+  return text;
+}
+
+/** An AI company's error in plain words, and what fixes it. */
+export function plainError(message: string): { text: string; fix?: "credit" | "ai" } {
+  if (message === "run cancelled by the host") return { text: "Stopped." };
+  if (/\b402\b|more credits|insufficient (credits|balance|funds)|key limit exceeded/i.test(message)) return { text: "You're out of credit.", fix: "credit" };
+  if (/\b401\b|no api key|invalid api key|unauthorized|authentication/i.test(message)) return { text: "Your AI account didn't accept Swoop. Connect it again.", fix: "ai" };
+  if (/\b429\b|rate.?limit|too many requests|overloaded/i.test(message)) return { text: "The AI is busy. Try again in a moment." };
+  return { text: message };
+}
+
+function AnswerButtons({ speech, onRetry }: { speech: string; onRetry?: () => void }) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    if (!copied) return;
+    const timer = window.setTimeout(() => setCopied(false), 1500);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+  const button = cn(ICON_BUTTON, "size-7");
+  return (
+    <div className="-mt-1 -ml-1.5 flex">
+      {speech ? (
+        <button
+          type="button"
+          aria-label={copied ? "Copied" : "Copy answer"}
+          title={copied ? "Copied" : "Copy"}
+          onClick={() => void api.openResult({ type: "copy_text", text: speech }).then((outcome) => setCopied(outcome.ok))}
+          className={button}
+        >
+          {copied ? <Check size={14} aria-hidden="true" className="text-ok" /> : <Copy size={14} aria-hidden="true" />}
+        </button>
+      ) : null}
+      {onRetry ? (
+        <button type="button" aria-label="Try again" title="Try again" onClick={onRetry} className={button}>
+          <RefreshCw size={14} aria-hidden="true" />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
 /** One exchange: the message, what the agent did, then its answer or error. */
-function Turn({ task, readOutside, onReply }: { task: AgentTask; readOutside: boolean; onReply: (text: string) => void }) {
+function Turn({ task, readOutside, onReply, onRetry }: { task: AgentTask; readOutside: boolean; onReply: (text: string) => void; onRetry?: () => void }) {
   const { speech, actions } = parsePai(task.answer ?? "");
   const [failed, setFailed] = useState<string | null>(null);
   // A run that just finished acts on the app once; older history only offers its chips.
@@ -194,6 +273,8 @@ function Turn({ task, readOutside, onReply }: { task: AgentTask; readOutside: bo
   }, [task.id, task.state, task.endedAt, actions.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const working = task.state === "running" || task.state === "queued";
   useSeconds(working);
+  const live = useLiveAnswer(task.id, working);
+  const problem = task.error && !task.answer ? plainError(task.error.message) : null;
   const steps = toolSteps(task);
   const list = steps.length ? (
     <ol aria-label="Steps" className="flex flex-col gap-1.5 text-[12px] text-fg-3">
@@ -213,9 +294,15 @@ function Turn({ task, readOutside, onReply }: { task: AgentTask; readOutside: bo
         <>
           <p role="status" className="flex items-center gap-2 text-[13px] text-fg-2">
             <span aria-hidden="true" className="size-3.5 animate-spin rounded-full border-2 border-hi/25 border-t-hi motion-reduce:animate-none" />
-            Working for {took(task)}
+            <span className="min-w-0 truncate">{live ? "Writing" : doing(task)}</span>
+            <span className="shrink-0 tabular-nums text-fg-3">{took(task)}</span>
           </p>
           {list}
+          {live ? (
+            <Suspense fallback={<p className="whitespace-pre-wrap">{live}</p>}>
+              <Markdown text={live} />
+            </Suspense>
+          ) : null}
         </>
       ) : list ? (
         <details className="group/steps text-[12px] text-fg-3">
@@ -266,9 +353,21 @@ function Turn({ task, readOutside, onReply }: { task: AgentTask; readOutside: bo
           ) : null}
         </p>
       ) : null}
-      {task.answer ? null : task.error ? (
-        <p className="whitespace-pre-wrap text-[13px] text-danger">{task.error.message}</p>
+      {problem ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <p title={task.error?.message} className={cn("min-w-0 whitespace-pre-wrap text-[13px]", task.state === "cancelled" ? "text-fg-3" : "text-danger")}>{problem.text}</p>
+          {problem.fix ? (
+            <button
+              type="button"
+              onClick={() => void (problem.fix === "credit" ? addCredit() : runPaiAction({ do: "app", page: "plugin:agents" })).catch((reason) => setFailed(String(reason)))}
+              className={cn(PLAIN_BUTTON, "h-7 px-3 text-[12px]")}
+            >
+              {problem.fix === "credit" ? "Add credit" : "Open accounts"}
+            </button>
+          ) : null}
+        </div>
       ) : null}
+      {working ? null : <AnswerButtons speech={speech} onRetry={onRetry} />}
     </div>
   );
 }
@@ -277,7 +376,16 @@ function Turn({ task, readOutside, onReply }: { task: AgentTask; readOutside: bo
  * The conversation, kept scrolled to the bottom: always after a new message, and
  * while new steps or answers arrive if the reader is already at the bottom.
  */
-export function ChatLog({ thread, onReply }: { thread: AgentTask[]; onReply: (text: string) => void }) {
+export function ChatLog({
+  thread,
+  onReply,
+  onRetry,
+}: {
+  thread: AgentTask[];
+  onReply: (text: string) => void;
+  /** Sends the last message again. */
+  onRetry?: () => void;
+}) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const turns = useRef(thread.length);
@@ -306,7 +414,7 @@ export function ChatLog({ thread, onReply }: { thread: AgentTask[]; onReply: (te
       <ScrollArea className="min-h-0 flex-1">
         <div role="log" aria-label="Conversation" className="flex flex-col gap-4">
           {thread.map((task, index) => (
-            <Turn key={task.id} task={task} readOutside={thread.slice(0, index + 1).some(readsOutside)} onReply={onReply} />
+            <Turn key={task.id} task={task} readOutside={thread.slice(0, index + 1).some(readsOutside)} onReply={onReply} onRetry={index === thread.length - 1 ? onRetry : undefined} />
           ))}
         </div>
       </ScrollArea>

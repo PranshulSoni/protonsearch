@@ -1036,6 +1036,25 @@ html[data-window="island"] #root {
     .ps-liquid-btn:hover { transform: none; }
   }
 
+  /* The same glass for a block: "glass" in the plugins' kit (src-tauri/plugins/card-kit.html). */
+  .ps-glass {
+    background: rgb(255 255 255 / 0.08);
+    box-shadow:
+      inset 1px 1px 0 -0.25px rgb(255 255 255 / 0.42),
+      inset -1px -1px 0 -0.25px rgb(255 255 255 / 0.2),
+      inset 0 0 0 0.5px rgb(255 255 255 / 0.08),
+      inset 0 0 12px rgb(255 255 255 / 0.05),
+      0 2px 8px rgb(0 0 0 / 0.25);
+  }
+  .island-surface--light .ps-glass {
+    background: rgb(255 255 255 / 0.62);
+    box-shadow:
+      inset 1px 1px 0 -0.25px rgb(255 255 255 / 0.95),
+      inset -1px -1px 0 -0.25px rgb(255 255 255 / 0.7),
+      inset 0 0 0 0.5px rgb(0 0 0 / 0.1),
+      0 2px 8px rgb(0 0 0 / 0.08);
+  }
+
 
   .island-surface--glass .ps-glass-pill {
     background: rgba(255, 255, 255, 0.1) !important;

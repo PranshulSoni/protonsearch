@@ -61,7 +61,11 @@ export function useIslandBootstrap(): IslandBootstrap & { refresh: () => void } 
     let disposed = false;
     let off: (() => void) | undefined;
     void import("@tauri-apps/api/event")
-      .then(({ listen }) => listen<Settings>("settings:changed", (event) => setSettings(event.payload)))
+      .then(({ listen }) => listen<Settings>("settings:changed", (event) => {
+        setSettings(event.payload);
+        // An AI account or another model may have come with it.
+        void api.agentStatus().then(setAgentStatus, () => undefined);
+      }))
       .then((unlisten) => {
         if (disposed) unlisten();
         else off = unlisten;

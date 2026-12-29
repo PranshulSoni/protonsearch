@@ -1,16 +1,18 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, Check, ChevronLeft, Pause, Pencil, Play, SlidersHorizontal, Square, Trash2, X } from "lucide-react";
 import { api } from "../../bridge/api";
 import type { AgentModel, AgentStatus, AgentTask, AgentTaskState } from "../../bridge/types";
-import { buildAgentRunRequest, createAgentRunId, DEFAULT_AGENT_MODEL, THINKING_LEVELS } from "../../app/agentRun";
+import { buildAgentRunRequest, createAgentRunId, THINKING_LEVELS } from "../../app/agentRun";
 import { parsePai } from "../../app/paiActions";
 import { cn } from "@/lib/utils";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { relativeTime } from "../islandData";
 import { AnimatedTabs } from "../ui/AnimatedTabs";
-import { ChatLog, threadOf, took, useSeconds } from "./AgentChat";
+import { AiSetup } from "./AiSetup";
+import { ChatLog, doing, plainError, threadOf, took, useSeconds } from "./AgentChat";
 import { CARD, CardEmpty, CardError, CardHeader, FIELD, GLASS_ICON, GROUP, ICON_BUTTON, INPUT, PRIMARY_BUTTON, ROW, ROW_DETAIL, ROW_TITLE } from "./CardChrome";
 import { Pane } from "./controlsShared";
+import { ModelList } from "./ModelList";
 
 const STATE: Record<AgentTaskState, string> = {
   queued: "Working",
@@ -48,10 +50,6 @@ function StateIcon({ state }: { state: AgentTaskState }) {
   );
 }
 
-function sameModel(a: AgentModel | null, b: AgentModel | null): boolean {
-  return a?.provider === b?.provider && a?.id === b?.id;
-}
-
 const THINKING = ["", ...THINKING_LEVELS].map((level) => ({ id: level as string, label: level ? level[0].toUpperCase() + level.slice(1) : "Auto" }));
 
 /** The message box. Model and thinking level are behind its one options button. */
@@ -76,32 +74,6 @@ function Composer({
 }) {
   const [text, setText] = useState("");
   const [options, setOptions] = useState(false);
-  // The model list's filter, and the highlighted row that Enter picks.
-  const [filter, setFilter] = useState("");
-  const [active, setActive] = useState(0);
-  const listRef = useRef<HTMLDivElement>(null);
-  const query = filter.trim().toLowerCase();
-  const rows = [null, ...models].filter((option) =>
-    option ? `${option.provider}/${option.id}`.toLowerCase().includes(query) : "default".includes(query),
-  );
-  const highlighted = Math.min(active, rows.length - 1);
-  useEffect(() => {
-    listRef.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: "nearest" });
-  }, [highlighted]);
-  const pick = (index: number) => {
-    if (index < 0 || index >= rows.length) return;
-    onModel(rows[index]);
-    setOptions(false);
-  };
-  const listKeys = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      event.preventDefault();
-      setActive(Math.min(Math.max(highlighted + (event.key === "ArrowDown" ? 1 : -1), 0), rows.length - 1));
-    } else if (event.key === "Enter") {
-      event.preventDefault();
-      pick(highlighted);
-    }
-  };
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     const value = text.trim();
@@ -122,11 +94,7 @@ function Composer({
           aria-label="Options"
           aria-expanded={options}
           title={`Model: ${model?.id ?? "Default"}. Thinking: ${THINKING.find((level) => level.id === thinking)?.label}.`}
-          onClick={() => {
-            setFilter("");
-            setActive(0);
-            setOptions((open) => !open);
-          }}
+          onClick={() => setOptions((open) => !open)}
           className={cn(ICON_BUTTON, "aria-expanded:bg-active aria-expanded:text-fg")}
         >
           <SlidersHorizontal size={16} aria-hidden="true" />
@@ -151,59 +119,23 @@ function Composer({
           className={cn(GROUP, "flex flex-col gap-2 p-2")}
         >
           <AnimatedTabs tabs={THINKING} value={thinking} onChange={onThinking} label="Thinking" />
-          <input
-            aria-label="Filter models"
-            autoFocus
-            value={filter}
-            onChange={(event) => {
-              setFilter(event.target.value);
-              setActive(0);
-            }}
-            onKeyDown={listKeys}
+          <ModelList
+            models={models}
+            value={model && `${model.provider}/${model.id}`}
             placeholder={`Model: ${model?.id ?? "Default"}`}
-            className={cn(INPUT, "h-8 shrink-0 px-2 text-[13px]")}
+            withDefault
+            onPick={(next) => {
+              onModel(next);
+              setOptions(false);
+            }}
           />
-          <div ref={listRef} role="listbox" aria-label="Models" className="flex max-h-32 min-h-0 flex-col gap-0.5 overflow-y-auto">
-            {rows.map((option, index) => {
-              const selected = sameModel(option, model);
-              return (
-                <button
-                  key={option ? `${option.provider}/${option.id}` : "default"}
-                  type="button"
-                  role="option"
-                  aria-selected={selected}
-                  data-active={index === highlighted}
-                  onMouseEnter={() => setActive(index)}
-                  onClick={() => pick(index)}
-                  className="flex shrink-0 items-center gap-2 rounded-[14px] px-2.5 py-1.5 text-left text-[13px] text-fg outline-none aria-selected:text-hi data-[active=true]:bg-hover"
-                >
-                  <span className="min-w-0 flex-1 truncate">{option?.id ?? "Default"}</span>
-                  {option ? <span className="shrink-0 text-fg-3">{option.provider}</span> : null}
-                  <Check size={13} strokeWidth={2} aria-hidden="true" className={selected ? "shrink-0" : "invisible shrink-0"} />
-                </button>
-              );
-            })}
-            {rows.length === 0 ? <p className="px-2.5 py-1.5 text-[12px] text-fg-3">No matching models.</p> : null}
-          </div>
         </div>
       ) : null}
     </div>
   );
 }
 
-/** What an agent is doing right now, from its last tool step. */
-function doing(task: AgentTask): string {
-  const last = task.log.filter((entry) => entry.message.startsWith("tool: ")).pop();
-  if (!last) return "Thinking";
-  const [tool, ...rest] = last.message.slice("tool: ".length).split(" · ");
-  const detail = rest.join(" ");
-  if (/duckduckgo|bing\.com\/search|google\.com\/search/i.test(detail)) return "Searching the web";
-  const file = detail.split(/[\\/]/).pop() ?? "";
-  const verb: Record<string, string> = { read: "Reading", edit: "Editing", write: "Writing", ls: "Looking in", find: "Looking for files", grep: "Searching files" };
-  return tool === "powershell" || tool === "bash" ? "Running a command" : `${verb[tool] ?? "Using " + tool}${["read", "edit", "write", "ls"].includes(tool) ? " " + file : ""}`;
-}
-
-function AgentRow({ thread, onOpen, onDelete, onStop }: { thread: AgentTask[]; onOpen: () => void; onDelete: () => void; onStop: () => void }) {
+export function AgentRow({ thread, onOpen, onDelete, onStop }: { thread: AgentTask[]; onOpen: () => void; onDelete: () => void; onStop: () => void }) {
   const root = thread[0];
   const last = thread[thread.length - 1];
   const working = isWorking(last);
@@ -215,7 +147,7 @@ function AgentRow({ thread, onOpen, onDelete, onStop }: { thread: AgentTask[]; o
         <span className="min-w-0 flex-1">
           <span className={ROW_TITLE}>{root.title}</span>
           <span className={cn(ROW_DETAIL, !working && last.state === "failed" && "text-danger")}>
-            {working ? doing(last) : (last.answer && parsePai(last.answer).speech.replace(/[*_`#]/g, "")) || last.error?.message || last.promptSummary}
+            {working ? doing(last) : (last.answer && parsePai(last.answer).speech.replace(/[*_`#]/g, "")) || (last.error && plainError(last.error.message).text) || last.promptSummary}
           </span>
         </span>
         <span className={cn("shrink-0 text-[12px] tabular-nums text-fg-3", !working && "group-hover:hidden group-focus-within:hidden")}>
@@ -264,10 +196,8 @@ export function AgentsCard({
   const renameEnded = useRef(true);
   // Models Pi can run, read when the card opens.
   const [models, setModels] = useState<AgentModel[]>([]);
-  const [model, setModel] = useState<AgentModel | null>(() => {
-    const [provider, id] = DEFAULT_AGENT_MODEL.split("/");
-    return { provider, id };
-  });
+  // Null is the default model in settings.
+  const [model, setModel] = useState<AgentModel | null>(null);
   // "" leaves the level to settings.
   const [thinking, setThinking] = useState("");
   useEffect(() => {
@@ -284,7 +214,7 @@ export function AgentsCard({
       current = false;
     };
   }, []);
-  const configured = status != null && status.state !== "not_configured";
+  const configured = status?.state !== "not_configured";
   const roots = tasks.filter((task) => !task.parentId);
   const open = roots.find((task) => task.id === openId) ?? null;
 
@@ -320,25 +250,8 @@ export function AgentsCard({
   if (!configured) {
     return (
       <div className={CARD}>
-        <CardHeader logo="agents" title="Agents" subtitle="Not configured" />
-        <CardEmpty title="No agent installed." hint="Install Pi, then add an AI provider on the Agents plugin's page." />
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            setBusy(true);
-            setError(null);
-            api
-              .piInstallPlan()
-              .then((plan) => api.piInstall(plan.version, true))
-              .then(() => onChanged?.(), (reason) => setError(String(reason)))
-              .finally(() => setBusy(false));
-          }}
-          className={cn(PRIMARY_BUTTON, "mb-3 self-center")}
-        >
-          {busy ? "Installing…" : "Install agent"}
-        </button>
-        {errorLine}
+        <CardHeader logo="agents" title="Agents" subtitle="Choose how they get their AI" />
+        <AiSetup onConnected={() => onChanged?.()} />
       </div>
     );
   }

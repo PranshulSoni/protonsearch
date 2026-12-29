@@ -3,7 +3,7 @@
 <style>
   /* Swoop's look for every plugin card. Added in front of card.html; documented in plugin-store/AUTHORING.md.
      --round and --font come from the user's own look for the card. */
-  :root { --fg: #f5f5f7; --fg-2: #b4b4ba; --fg-3: #929298; --raised: #1c1c1e; --hover: #2a2a2d; --line: #38383a; --accent: var(--swoop-accent, #4ea1ff); --bad: light-dark(#c0271d, #ff6b61); --good: light-dark(#17733a, #30d158); --warn: light-dark(#8a5300, #ffb340); --on-accent: oklch(from var(--accent) calc((0.68 - l) * 1000) 0 0); --tint: color-mix(in oklab, var(--accent) 18%, var(--raised)); --round: 1; --pill: 999px; background: transparent; }
+  :root { --fg: #f5f5f7; --fg-2: #b4b4ba; --fg-3: #929298; --raised: #1c1c1e; --hover: #2a2a2d; --line: #38383a; --accent: var(--swoop-accent, #4ea1ff); --bad: light-dark(#c0271d, #ff6b61); --good: light-dark(#17733a, #30d158); --warn: light-dark(#8a5300, #ffb340); --on-accent: oklch(from var(--accent) calc((0.68 - l) * 1000) 0 0); --tint: color-mix(in oklab, var(--accent) 18%, var(--raised)); --glass-edge: inset 1px 1px 0 -0.25px light-dark(rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.42)), inset -1px -1px 0 -0.25px light-dark(rgb(255 255 255 / 0.7), rgb(255 255 255 / 0.2)), inset 0 0 0 0.5px light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.08)), inset 0 0 12px light-dark(rgb(255 255 255 / 0.16), rgb(255 255 255 / 0.05)), 0 2px 8px light-dark(rgb(0 0 0 / 0.08), rgb(0 0 0 / 0.25)); --round: 1; --pill: 999px; background: transparent; }
   * { box-sizing: border-box; }
   html { scrollbar-width: none; }
   body { display: flow-root; margin: 0; padding: 2px; color: var(--fg); font: 14px/1.4 var(--font, "Inter Variable", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif); overflow-wrap: break-word; }
@@ -87,6 +87,24 @@
   .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; transition: transform 160ms ease-out; }
   .switch:checked { background: var(--accent); }
   .switch:checked::after { transform: translateX(18px); }
+
+  /* Liquid glass: add "glass" to a button, tile, list, segmented, toggle, art, switch or slider. No blur
+     or gradient, so it stays cheap to draw and its text can be checked for contrast. */
+  .glass { --lens: light-dark(rgb(255 255 255 / 0.62), rgb(255 255 255 / 0.08)); background: var(--lens); box-shadow: var(--glass-edge); }
+  button.glass { transition: transform 240ms cubic-bezier(0.3, 1.5, 0.6, 1), background 120ms; }
+  button.glass:hover:not(:disabled) { transform: scale(1.03); }
+  button.glass:active:not(:disabled) { transform: scale(0.96); }
+  button.glass:hover:not(.primary, [aria-pressed="true"]) { background: light-dark(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.13)); }
+  .tile.tint.glass { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+  .segmented.glass > button:is([aria-pressed="true"], [aria-selected="true"]) { background: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.14)); box-shadow: var(--glass-edge); }
+  .switch.glass { background: light-dark(var(--line), rgb(255 255 255 / 0.12)); }
+  .switch.glass:checked { background: var(--accent); }
+  .switch.glass::after { width: 24px; background: light-dark(#fff, rgb(255 255 255 / 0.82)); box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.9), 0 1px 5px rgb(0 0 0 / 0.35); border-radius: 999px; }
+  .switch.glass:checked::after { transform: translateX(14px); }
+  input[type="range"].glass { appearance: none; height: 28px; background: none; box-shadow: none; }
+  input[type="range"].glass::-webkit-slider-runnable-track { height: 6px; border-radius: 999px; background: var(--line); }
+  input[type="range"].glass::-webkit-slider-thumb { appearance: none; width: 34px; height: 22px; margin-top: -8px; border-radius: 999px; background: light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.3)); box-shadow: var(--glass-edge); transition: scale 180ms cubic-bezier(0.3, 1.5, 0.6, 1); }
+  input[type="range"].glass:active::-webkit-slider-thumb { scale: 1.18 0.94; }
 
   /* Progress, charts and states */
   progress { appearance: none; display: block; width: 100%; height: 6px; border: 0; border-radius: 999px; background: var(--line); overflow: hidden; }

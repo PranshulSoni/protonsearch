@@ -10,6 +10,7 @@ import type {
   AgentStatus,
   PiInstallStatus,
   PiInstallPlan,
+  PayUsage,
   PiProvider,
   AgentTask,
   AgentTaskNode,
@@ -68,6 +69,11 @@ type Bridge = {
   piProviderSave(provider: string, apiKey: string): Promise<PiProvider[]>;
   piEndpointSave(name: string, baseUrl: string, apiKey: string, models: string[]): Promise<PiProvider[]>;
   piProviderRemove(provider: string): Promise<PiProvider[]>;
+  /** Signs in to the user's own OpenRouter account in the browser; resolves when they allowed it. */
+  payConnect(): Promise<void>;
+  payCancel(): Promise<void>;
+  /** What Swoop spent there; null when it isn't connected. */
+  payUsage(): Promise<PayUsage | null>;
   listMonitors(): Promise<MonitorInfo[]>;
   showIsland(): Promise<void>;
   hideIsland(): Promise<void>;
@@ -96,6 +102,8 @@ type Bridge = {
   openWindowsLanguageSettings(): Promise<void>;
   /** Native folder picker; null when cancelled. */
   pickFolder(): Promise<string | null>;
+  /** Files for a message to the agent; empty when cancelled. */
+  pickFiles(): Promise<string[]>;
   indexCommand(command: IndexCommand): Promise<void>;
   setLauncherGeometry(height: number, preview: boolean): Promise<void>;
   getPreview(resultId: string, maxChars?: number): Promise<PreviewPayload>;
@@ -255,6 +263,9 @@ const tauriBridge: Bridge = {
   piEndpointSave: (name, baseUrl, apiKey, models) =>
     invoke<PiProvider[]>("pi_endpoint_save", { name, baseUrl, apiKey, models }),
   piProviderRemove: (provider) => invoke<PiProvider[]>("pi_provider_remove", { provider }),
+  payConnect: () => invoke<void>("pay_connect"),
+  payCancel: () => invoke<void>("pay_cancel"),
+  payUsage: () => invoke<PayUsage | null>("pay_usage"),
   agentStart: (request, parentId, context) => invoke<void>("agent_start", { request, parentId: parentId ?? null, context: context ?? null }),
   agentDelete: (taskId) => invoke<void>("agent_delete", { taskId }),
   agentRename: (taskId, title) => invoke<void>("agent_rename", { taskId, title }),
@@ -276,6 +287,7 @@ const tauriBridge: Bridge = {
   installTesseractOcr: () => invoke<Settings>("install_tesseract_ocr"),
   openWindowsLanguageSettings: () => invoke<void>("open_windows_language_settings"),
   pickFolder: () => invoke<string | null>("pick_folder"),
+  pickFiles: () => invoke<string[]>("pick_files"),
   indexCommand: (command) => invoke<void>("index_command", { command }),
   setLauncherGeometry: (height, preview) =>
     invoke<void>("set_launcher_geometry", { height, preview }),

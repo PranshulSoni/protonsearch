@@ -469,6 +469,13 @@ pub fn install_language(name: &str) -> Result<(), String> {
     no_window(&mut command);
     let output = command.output().map_err(|_| "Windows' installer (winget) isn't on this PC. Get App Installer from the Microsoft Store.")?;
     if if name == "Python" { python().is_some() } else { node().is_some() } {
+        // Windows gives a new PATH only to programs started later, and Swoop's agent needs Node too.
+        if let Some(folder) = node().filter(|_| name == "Node").as_deref().and_then(Path::parent) {
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            if let Ok(joined) = std::env::join_paths(std::iter::once(folder.to_path_buf()).chain(std::env::split_paths(&path))) {
+                std::env::set_var("PATH", joined);
+            }
+        }
         return Ok(());
     }
     let text = String::from_utf8_lossy(&output.stdout).into_owned();

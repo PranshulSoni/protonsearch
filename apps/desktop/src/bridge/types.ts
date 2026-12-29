@@ -876,6 +876,13 @@ export interface AgentModel {
   id: string;
 }
 
+/** Dollars Swoop's OpenRouter key spent this month, and what is left under its limit (null without one). */
+export interface PayUsage {
+  spent: number;
+  left: number | null;
+  hasCredit: boolean;
+}
+
 /** A provider Pi can use, from its auth.json (keys) or models.json (endpoints). Never holds a key. */
 export interface PiProvider {
   id: string;

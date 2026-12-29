@@ -22,9 +22,12 @@ fn authentication_configured(provider: Option<&str>) -> bool {
             && std::env::var_os(name).is_some_and(|value| !value.is_empty())) {
         return true;
     }
-    let home = std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME"));
-    let Some(home) = home else { return false; };
-    let path = std::path::PathBuf::from(home).join(".pi/agent/auth.json");
+    let Ok(dir) = super::providers::agent_dir() else { return false; };
+    // An endpoint of the user's own, such as LM Studio.
+    if super::providers::list(&dir).is_ok_and(|list| list.iter().any(|one| one.custom && provider.is_none_or(|provider| provider == one.id))) {
+        return true;
+    }
+    let path = dir.join("auth.json");
     let Ok(metadata) = std::fs::metadata(&path) else { return false; };
     if metadata.len() > 1024 * 1024 { return false; }
     let Ok(bytes) = std::fs::read(path) else { return false; };

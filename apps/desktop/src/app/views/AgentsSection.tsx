@@ -5,12 +5,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { useApp } from "../../App";
 import { api } from "../../bridge/api";
-import type { AgentModel, AgentSettings, PiProvider } from "../../bridge/types";
+import type { AgentModel, AgentSettings, PayUsage, PiProvider } from "../../bridge/types";
 import { Select } from "@/components/ui/select";
 import { Dot, Panel, Switch } from "../ui";
 import { PiSetup } from "./PiSetup";
 import { PrefRow } from "./PrefRow";
 import { DEFAULT_AGENT_MODEL } from "../agentRun";
+import { addCredit, cancelPay, connectPay, dollars, usePayStep } from "../payAsYouGo";
 
 /** The add choice for an OpenAI-compatible endpoint. */
 const ENDPOINT = "endpoint";
@@ -82,6 +83,13 @@ function Providers({ onChanged }: { onChanged: () => void }) {
   const [choice, setChoice] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const payStep = usePayStep();
+  const [usage, setUsage] = useState<PayUsage | null>(null);
+  const paying = providers.some((provider) => provider.id === "openrouter" && (provider.saved || provider.fromEnv));
+  useEffect(() => {
+    if (paying) api.payUsage().then(setUsage, () => setUsage(null));
+    else setUsage(null);
+  }, [paying]);
 
   useEffect(() => {
     api.piProviders().then(setProviders, (reason) => setError(String(reason)));
@@ -95,7 +103,7 @@ function Providers({ onChanged }: { onChanged: () => void }) {
       onChanged();
       return true;
     } catch (reason) {
-      setError(String(reason));
+      setError(reason instanceof Error ? reason.message : String(reason));
       return false;
     } finally {
       setBusy(false);
@@ -108,8 +116,55 @@ function Providers({ onChanged }: { onChanged: () => void }) {
   return (
     <Panel id="workflows-providers" title="AI providers">
       <div className="prefs-rows">
+        {providers.length && !paying ? (
+          <PrefRow
+            title="Pay as you go"
+            description={
+              payStep === "preparing"
+                ? "Getting things ready. The first time can take a few minutes."
+                : payStep === "browser"
+                  ? "Finish in your browser: sign in to OpenRouter and allow Swoop."
+                  : "Add a few dollars and use any AI. No subscription. You pay OpenRouter, not Swoop."
+            }
+          >
+            {payStep ? (
+              <button type="button" className="btn" onClick={() => void cancelPay()}>
+                Cancel
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={busy}
+                onClick={() => void apply(async () => {
+                  await connectPay();
+                  return api.piProviders();
+                })}
+              >
+                Connect
+              </button>
+            )}
+          </PrefRow>
+        ) : null}
         {listed.map((provider) => (
-          <PrefRow key={provider.id} title={provider.name} description={provider.custom ? provider.baseUrl ?? undefined : undefined}>
+          <PrefRow
+            key={provider.id}
+            title={provider.name}
+            description={
+              provider.custom
+                ? provider.baseUrl ?? undefined
+                : provider.id === "openrouter" && usage
+                  ? usage.hasCredit
+                    ? `${dollars(usage.spent)} this month${usage.left === null ? "" : `, ${dollars(usage.left)} left of Swoop's limit`}`
+                    : "Add credit to start."
+                  : undefined
+            }
+          >
+            {provider.id === "openrouter" ? (
+              <button type="button" className="btn" onClick={() => void addCredit().catch((reason) => setError(String(reason)))}>
+                Add credit
+              </button>
+            ) : null}
             <span className="provider-status">
               <Dot tone="ok" />
               {provider.fromEnv && !provider.saved ? "Connected (environment)" : "Connected"}

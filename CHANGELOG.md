@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- New Swoop card: a bigger message box that grows as you type, files, ideas to start from, all your chats, and the AI of your choice. Answers appear while they are written, and you can copy them or try again.
+- Pay as you go: no API key or subscription needed. Connect your own OpenRouter account in the browser, add a few dollars there and set the most Swoop may spend. The card shows what it spent and offers Fast, Smart and Best.
+- A key you add now works at once: agents turn on and use it. Errors from an AI company are said in plain words, with the button that fixes them.
+- Liquid glass for plugin cards: `class="glass"` on buttons, tiles, lists, tabs, switches and sliders.
 - Donna and her voice are gone. The Swoop card is a typed agent that can use the whole app, make new cards and edit existing ones.
 - New card: one page that finds the AI apps on your PC and connects each with a click, tests the connection and says when the app has found Swoop. A card they make pops up on the island with an Add card button.
 - Swoop takes a picture of every card an AI makes, checks its design in dark and light, and shows it to the AI, which has to fix what is wrong.

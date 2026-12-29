@@ -1,6 +1,6 @@
 //! Providers Pi can use, kept in Pi's own config folder: API keys in `auth.json`,
 //! OpenAI-compatible endpoints in `models.json`. Pi reads both, so
-//! `pi --list-models` lists their models. Keys are written, never read back.
+//! `pi --list-models` lists their models. Keys never reach the app's pages.
 
 use std::fs;
 use std::io::{ErrorKind, Write};
@@ -90,6 +90,21 @@ pub fn list(dir: &Path) -> Result<Vec<PiProvider>, String> {
         });
     }
     Ok(providers)
+}
+
+/// Whether Pi holds any credential for a provider, sign-ins made in Pi itself included.
+pub fn connected(dir: &Path, id: &str) -> Result<bool, String> {
+    Ok(read(&dir.join(AUTH))?.contains_key(id) || list(dir)?.iter().any(|provider| provider.id == id && (provider.saved || provider.from_env)))
+}
+
+/// A built-in provider's key, saved or from the environment, for asking it about spending.
+pub fn key(dir: &Path, id: &str) -> Result<Option<String>, String> {
+    let auth = read(&dir.join(AUTH))?;
+    let saved = auth.get(id).and_then(|entry| entry.get("key")).and_then(Value::as_str);
+    // Undoes `literal`.
+    let saved = saved.map(|key| key.strip_prefix("$!").map(|rest| format!("!{rest}")).unwrap_or_else(|| key.to_string()).replace("$$", "$"));
+    let env = || BUILTIN_PROVIDERS.iter().find(|(builtin, ..)| *builtin == id).and_then(|(_, _, name)| std::env::var(name).ok());
+    Ok(saved.or_else(env).filter(|key| !key.is_empty()))
 }
 
 /// Stores the API key of a built-in provider in `auth.json`.
@@ -247,6 +262,9 @@ mod tests {
         assert_eq!(auth["openai"], json!({ "type": "api_key", "key": "sk-a$$b" }));
         assert_eq!(auth["github-copilot"]["refresh"], "r", "other credentials stay");
         assert!(listed.iter().any(|provider| provider.id == "openai" && provider.saved));
+        assert_eq!(key(&dir, "openai").unwrap().as_deref(), Some("sk-a$b"));
+        assert_eq!(key(&dir, "github-copilot").unwrap(), None);
+        assert!(connected(&dir, "github-copilot").unwrap() && connected(&dir, "my-lm-studio").unwrap() && !connected(&dir, "nobody").unwrap());
         let endpoint = listed.iter().find(|provider| provider.custom).unwrap();
         assert_eq!((endpoint.id.as_str(), endpoint.models.as_slice()), ("my-lm-studio", ["qwen".to_string()].as_slice()));
         assert_eq!(literal("!cmd"), "$!cmd");
