@@ -64,7 +64,7 @@ describe("Plugins page", () => {
       plugin("clock", "World Clock", false, { card: "card.html" }),
     ]);
     await show();
-    const names = () => [...container.querySelectorAll<HTMLButtonElement>(".plugin-grid .plugin-open")];
+    const names = () => [...container.querySelectorAll<HTMLButtonElement>("[aria-label=\"On your island\"] .plugin-open")];
     // Git is off, so it isn't among the island's cards.
     expect(names().map((b) => b.textContent)).toEqual(["Swoop", "World Clock"]);
     await act(async () => names()[1].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", altKey: true, bubbles: true })));
@@ -108,7 +108,7 @@ describe("Plugins page", () => {
       plugin("my-chat", "My Chat", false, { card: "card.html", replaces: "swoop" }),
     ]);
     await show();
-    expect([...container.querySelectorAll(".plugin-grid .plugin-open")].map((b) => b.textContent)).toEqual(["My Chat"]);
+    expect([...container.querySelectorAll("[aria-label=\"On your island\"] .plugin-open")].map((b) => b.textContent)).toEqual(["My Chat"]);
     expect(container.querySelector('[aria-label="Off"]')!.textContent).toContain("My Chat is shown instead.");
   });
 

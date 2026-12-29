@@ -170,8 +170,8 @@
 /* One plugin: its island card on its own backdrop, name and switch below. */
 .plugin-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(280px, 24vw, 460px)), 1fr));
-  gap: clamp(28px, 2.6vw, 44px) clamp(18px, 1.8vw, 32px);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, clamp(200px, 16vw, 280px)), 1fr));
+  gap: clamp(22px, 2vw, 32px) clamp(14px, 1.4vw, 22px);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -193,7 +193,7 @@
 }
 
 .plugin-hint {
-  margin: 0 0 14px;
+  margin: 0;
   color: var(--ps-ink-2);
   font-size: var(--ps-text-small);
 }
@@ -204,6 +204,35 @@
 }
 
 .plugin-card.is-dragging .plugin-photo {
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.3);
+}
+
+/* Off: still there, but quiet, until you point at it. */
+.plugin-card .plugin-photo,
+.plugin-card .plugin-logo,
+.plugin-card .plugin-name {
+  transition: opacity 200ms, filter 200ms;
+}
+
+.plugin-card.is-off .plugin-photo {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+
+.plugin-card.is-off .plugin-logo {
+  opacity: 0.6;
+}
+
+.plugin-card.is-off .plugin-name {
+  color: var(--ps-ink-2);
+}
+
+.plugin-card.is-off:is(:hover, :focus-within) .plugin-photo {
+  filter: none;
+  opacity: 1;
+}
+
+.plugin-photo {
   box-shadow: 0 24px 48px rgba(0, 0, 0, 0.3);
 }
 
@@ -231,9 +260,9 @@
   container-type: inline-size;
   position: relative;
   aspect-ratio: 16 / 9;
-  margin-bottom: 12px;
+  margin-bottom: 10px;
   overflow: hidden;
-  border-radius: clamp(16px, 1.3vw, 24px);
+  border-radius: clamp(14px, 1.1vw, 20px);
   /* A hint of the plugin's colour, so a page of them stays calm. */
   background: color-mix(in oklab, var(--tint) 16%, var(--ps-surface));
 }
@@ -296,7 +325,7 @@
 .plugin-card-head {
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 9px;
 }
 
 .plugin-card-text {
@@ -338,8 +367,8 @@
   min-width: 0;
   overflow: hidden;
   color: var(--ps-ink);
-  font-size: calc(var(--ps-text-body) + 1px);
-  font-weight: 650;
+  font-size: var(--ps-text-body);
+  font-weight: 620;
   letter-spacing: -0.01em;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -407,6 +436,16 @@
   outline-offset: 2px;
 }
 
+/* The switch in proportion to the card; its touch area stays. */
+.plugin-card-head {
+  min-height: 32px;
+}
+
+.plugin-card .switch-track {
+  margin: 0 -4px;
+  transform: scale(0.8);
+}
+
 .plugin-card .switch,
 .plugin-card .confirm-bar {
   position: relative;
@@ -417,8 +456,23 @@
   margin-top: clamp(40px, 4vw, 64px);
 }
 
-.plugin-group > .plugin-group-title {
+.plugin-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px var(--space-4);
   margin-bottom: 14px;
+}
+
+.plugin-group-head .plugin-group-title {
+  margin: 0;
+}
+
+.plugin-group-title span {
+  margin-left: 4px;
+  color: var(--ps-ink-2);
+  font-weight: 500;
 }
 
 .config-range {

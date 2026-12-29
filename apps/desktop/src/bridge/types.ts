@@ -596,8 +596,6 @@ export interface ControlsStatus {
   energySaver: ControlCapability;
   notifications: ControlCapability;
   toastCapability: ControlCapability;
-  notificationUnread: number;
-  notificationItems: AppNotification[];
 }
 
 /** Changes to one of Swoop's own cards (see src-tauri/src/plugins.rs). Missing means as designed. */

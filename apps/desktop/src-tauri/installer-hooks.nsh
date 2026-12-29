@@ -23,3 +23,8 @@
     RMDir "$LOCALAPPDATA\ProtonSearch"
   v2_done:
 !macroend
+
+; Takes the `swoop` command out of the user's PATH (an update puts it back at the next start).
+!macro NSIS_HOOK_PREUNINSTALL
+  nsExec::Exec '"$INSTDIR\Swoop.exe" --remove-cli'
+!macroend

@@ -147,12 +147,12 @@ export default function PluginsView({ open, onNavigate }: { open: string | null;
     );
   }
 
-  const card = (plugin: PluginInfo, photo: boolean) => {
+  const card = (plugin: PluginInfo) => {
     const { manifest } = plugin;
     const stand = standIn(plugin);
     return (
       <>
-        {photo ? <PluginPhoto manifest={manifest} /> : null}
+        <PluginPhoto manifest={manifest} />
         <div className="plugin-card-head">
           <PluginLogo manifest={manifest} />
           <div className="plugin-card-text">
@@ -175,14 +175,22 @@ export default function PluginsView({ open, onNavigate }: { open: string | null;
       </>
     );
   };
-  const rows = (list: PluginInfo[], title: string) =>
+  const title = (text: string, count: number, hint?: string) => (
+    <div className="plugin-group-head">
+      <h2 className="plugin-group-title">
+        {text} <span>{count}</span>
+      </h2>
+      {hint ? <p className="plugin-hint">{hint}</p> : null}
+    </div>
+  );
+  const group = (list: PluginInfo[], text: string) =>
     list.length ? (
       <section className="plugin-group">
-        <h2 className="plugin-group-title">{title}</h2>
-        <ul className="plugin-rows" aria-label={title}>
+        {title(text, list.length)}
+        <ul className="plugin-grid" aria-label={text}>
           {list.map((plugin) => (
-            <li key={plugin.manifest.id} className="plugin-card plugin-card--row" aria-label={plugin.manifest.name}>
-              {card(plugin, false)}
+            <li key={plugin.manifest.id} className={"plugin-card" + (isOn(plugin) && !standIn(plugin) ? "" : " is-off")} aria-label={plugin.manifest.name}>
+              {card(plugin)}
             </li>
           ))}
         </ul>
@@ -201,7 +209,7 @@ export default function PluginsView({ open, onNavigate }: { open: string | null;
       {messages}
       {shown.length ? (
         <section className="plugin-group">
-          {shown.length > 1 ? <p className="plugin-hint">Drag a card to change its place on the island.</p> : null}
+          {title("On your island", shown.length, shown.length > 1 ? "Drag to change the order" : undefined)}
           <ReorderGrid
             ids={[...byCard.keys()]}
             label="On your island"
@@ -209,12 +217,12 @@ export default function PluginsView({ open, onNavigate }: { open: string | null;
             itemClassName="plugin-card is-movable"
             itemLabel={(id) => byCard.get(id)!.manifest.name}
             onOrder={setOrder}
-            render={(id) => card(byCard.get(id)!, true)}
+            render={(id) => card(byCard.get(id)!)}
           />
         </section>
       ) : null}
-      {rows(off, "Off")}
-      {rows(inSearch, "In Search")}
+      {group(off, "Off")}
+      {group(inSearch, "In Search")}
     </div>
   );
 }

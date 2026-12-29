@@ -14,7 +14,7 @@ import PluginsView from "./views/PluginsView";
 import PreferencesView from "./views/PreferencesView";
 import { pluginOf, SECTION_TITLES, sectionOf, type Page, type Section } from "./sections";
 import { takeOnboardingCrossfade } from "./transition";
-import { onPai, PAI_NAVIGATE_EVENT } from "./paiActions";
+import { onPai, PAI_NAVIGATE_EVENT, takeWaitingPage } from "./paiActions";
 import { Icon, IndexProgress, isIndexBusy } from "./ui";
 import "./desktop.css";
 
@@ -81,6 +81,11 @@ export default function DesktopApp() {
 
   // Swoop's agent can open any page of the app.
   useEffect(() => onPai<Page>(PAI_NAVIGATE_EVENT, navigate), []);
+  // What was asked for while this window was still opening.
+  useEffect(() => {
+    const page = takeWaitingPage();
+    if (page) navigate(page as Page);
+  }, []);
 
   const onNavKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
     let next: number | null = null;

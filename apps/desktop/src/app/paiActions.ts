@@ -166,6 +166,15 @@ const PAGE_ALIASES: Record<string, string> = {
   todo: "plugin:reminders",
 };
 
+const WAITING_PAGE = "swoop.page.waiting";
+
+/** The page to open on, when one was asked for just before the app window was there. */
+export function takeWaitingPage(): string | null {
+  const [page, at] = JSON.parse(localStorage.getItem(WAITING_PAGE) ?? "[null,0]") as [string | null, number];
+  localStorage.removeItem(WAITING_PAGE);
+  return Date.now() - at < 15_000 ? page : null;
+}
+
 /** Runs one action. Unknown or invalid actions are ignored. */
 export async function runPaiAction(action: PaiAction): Promise<void> {
   switch (action.do) {
@@ -177,6 +186,8 @@ export async function runPaiAction(action: PaiAction): Promise<void> {
     case "app": {
       const name = PAGE_ALIASES[String(action.page)] ?? String(action.page);
       const page = /^plugin:[\w.-]+$/.test(name) ? name : oneOf(name, PAGES);
+      // Both ways: a window that is only now opening doesn't hear the broadcast.
+      if (page) localStorage.setItem(WAITING_PAGE, JSON.stringify([page, Date.now()]));
       await api.showMain();
       if (page) await broadcast(PAI_NAVIGATE_EVENT, page);
       return;

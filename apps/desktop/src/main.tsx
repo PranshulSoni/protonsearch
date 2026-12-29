@@ -71,6 +71,10 @@ if (isTauriRuntime()) {
     true,
   );
 }
+// The `swoop` command line runs its commands in a window that is there anyway.
+if (isTauriRuntime()) {
+  (window as unknown as { __swoopCli: (id: number) => void }).__swoopCli = (id) => void import("./app/cli").then((cli) => cli.answer(id));
+}
 document.documentElement.dataset.window = view;
 document.documentElement.dataset.theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 document.documentElement.dataset.density = "comfortable";

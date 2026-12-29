@@ -575,17 +575,6 @@ export const mockBridge = {
       energySaver: { supported: true, reason: null },
       notifications: { supported: true, reason: null },
       toastCapability: { supported: false, reason: "Windows toast notifications need an app identity." },
-      notificationUnread: 1,
-      notificationItems: [
-        {
-          id: "1",
-          title: "Swoop is ready",
-          body: "Your index is warm. Press Alt+Space to search.",
-          source: "Swoop",
-          createdAt: Date.now(),
-          read: false,
-        },
-      ],
     };
   },
 

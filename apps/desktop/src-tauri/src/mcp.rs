@@ -43,7 +43,7 @@ fn handle(data_dir: &Path, message: &Value) -> Option<Value> {
                 "protocolVersion": if VERSIONS.contains(&asked) { asked } else { VERSIONS[0] },
                 "capabilities": {"tools": {}},
                 "serverInfo": {"name": "swoop", "version": env!("CARGO_PKG_VERSION")},
-                "instructions": "Swoop is the user's Windows Dynamic Island and launcher. You extend it with plugins: Swoop provides the frame, the UI kit and the rules, you build everything else. Call plugin_guide first and follow its UI rules, then create_plugin. Swoop checks the plugin, takes its picture and shows it to you: look at it, and if it is refused, or could look better, fix it and send it again. When a plugin doesn't work, plugin_status says why.",
+                "instructions": "Swoop is the user's Windows Dynamic Island and launcher. You extend it with plugins: Swoop provides the frame, the UI kit and the rules, you build everything else. Call plugin_guide first and follow its UI rules, then create_plugin. Swoop checks the plugin, takes its picture and shows it to you: look at it, and if it is refused, or could look better, fix it and send it again. When a plugin doesn't work, plugin_status says why. Everything else in Swoop (cards, settings, search, reminders, sound...) has a command: run `swoop help` in a terminal.",
             })
         }
         "ping" => json!({}),
@@ -135,7 +135,7 @@ fn tools() -> Value {
     ]})
 }
 
-fn call(data_dir: &Path, tool: &str, args: &Value) -> Result<String, String> {
+pub fn call(data_dir: &Path, tool: &str, args: &Value) -> Result<String, String> {
     match tool {
         "plugin_guide" => Ok(ps_agent::PLUGIN_GUIDE.into()),
         "edit_card" => {
@@ -163,7 +163,7 @@ fn call(data_dir: &Path, tool: &str, args: &Value) -> Result<String, String> {
 }
 
 /// Saves a plugin and answers with its picture.
-fn create(data_dir: &Path, args: &Value) -> Result<shot::Answer, shot::Answer> {
+pub fn create(data_dir: &Path, args: &Value) -> Result<shot::Answer, shot::Answer> {
     // The first start decides which built-in plugins are on; don't get ahead of it.
     if !data_dir.join("index.db").exists() {
         return Err("Swoop hasn't been set up on this PC yet. Ask the user to open it once, then try again.".to_string().into());

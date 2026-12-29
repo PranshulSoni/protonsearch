@@ -151,7 +151,7 @@ fn photograph(window: &WebviewWindow, waiting: &mpsc::Receiver<String>) -> Resul
     Ok(Shot { photo: format!("data:image/webp;base64,{image}"), problems })
 }
 
-fn devtools(window: &WebviewWindow, method: &'static str, params: &'static str) -> Result<String, String> {
+pub fn devtools(window: &WebviewWindow, method: &'static str, params: &'static str) -> Result<String, String> {
     let (send, receive) = mpsc::channel();
     window
         .with_webview(move |webview| unsafe {

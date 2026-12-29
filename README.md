@@ -142,6 +142,21 @@ New plugins arrive switched off, and the island asks before adding one. After th
 
 More plugins arrive through the built-in **Plugin Store**, where you can pick a version or try betas, and publish your own. Every package is checked against its published SHA-256 before it installs, and plugins only get the permissions they declare.
 
+## Command line
+
+Swoop puts a `swoop` command in your PATH the first time it starts. It does what the app does, so you, a script or an AI agent never need to click:
+
+```powershell
+swoop search holiday photos
+swoop show media
+swoop plugins off weather
+swoop cards edit weather name="My sky" accent=#ff8800
+swoop remind Call Sam due=2027-01-31 time=09:00
+swoop look app window.png
+```
+
+`swoop help` lists every command. Add `--json` for JSON; the exit code is 0 when it worked, and errors say what to do. `swoop call` lists and runs every function Swoop has. Commands that give a plugin access or delete something need `--yes`. It only works for you, on this PC.
+
 ## Speed
 
 Swoop has its own search engine, written in Rust, and it is built for speed first.

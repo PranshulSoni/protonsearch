@@ -120,8 +120,6 @@ function status(overrides: Partial<ControlsStatus> = {}): ControlsStatus {
     energySaver: capability(),
     notifications: capability(),
     toastCapability: capability(),
-    notificationUnread: 0,
-    notificationItems: [],
     ...overrides,
   };
 }

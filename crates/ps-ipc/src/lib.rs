@@ -1257,10 +1257,6 @@ pub struct ControlsStatus {
     pub energy_saver: ControlCapability,
     pub notifications: ControlCapability,
     pub toast_capability: ControlCapability,
-    #[serde(default)]
-    pub notification_unread: u64,
-    #[serde(default)]
-    pub notification_items: Vec<AppNotification>,
 }
 
 /// Actions accepted by the media/controls commands (validated server-side).

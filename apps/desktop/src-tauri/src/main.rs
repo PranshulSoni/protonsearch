@@ -6,6 +6,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod cli;
 mod connect;
 mod mcp;
 mod updater;
@@ -1724,9 +1725,8 @@ fn settings_page_from_id(page: &str) -> Option<ps_windows::SettingsPage> {
 /// cards render. Honest: unavailable features carry a reason + allow-listed
 /// Windows settings fallback, never fake state.
 #[tauri::command]
-async fn get_controls_status(state: tauri::State<'_, AppState>) -> Result<ps_ipc::ControlsStatus, String> {
-    let data_dir = state.data_dir.clone();
-    run_native(move || build_controls_status(&data_dir)).await
+async fn get_controls_status() -> Result<ps_ipc::ControlsStatus, String> {
+    run_native(build_controls_status).await
 }
 
 fn media_info(session: ps_windows::MediaSession) -> ps_ipc::MediaSessionInfo {
@@ -1796,7 +1796,7 @@ async fn get_media_session() -> Result<Option<ps_ipc::MediaSessionInfo>, String>
     .await?
 }
 
-fn build_controls_status(data_dir: &std::path::Path) -> ps_ipc::ControlsStatus {
+fn build_controls_status() -> ps_ipc::ControlsStatus {
     // probes are bounded internally; one probe supplies both the capability
     // matrix and the live state (probing twice doubles the IPC latency).
     let native = ps_windows::controls_status();
@@ -1806,8 +1806,6 @@ fn build_controls_status(data_dir: &std::path::Path) -> ps_ipc::ControlsStatus {
     let audio = ps_windows::audio_state().ok();
     let media = ps_windows::media_session();
     let battery = ps_windows::battery();
-    let notification_items = notification_feed(&data_dir.join("index.db"), 20);
-    let notification_unread = notification_items.iter().filter(|item| !item.read).count() as u64;
     let brightness_monitors = native
         .brightness
         .as_ref()
@@ -1898,8 +1896,6 @@ fn build_controls_status(data_dir: &std::path::Path) -> ps_ipc::ControlsStatus {
         energy_saver: map_capability(&caps.energy_saver),
         notifications: map_capability(&caps.local_notifications),
         toast_capability: map_capability(&caps.toast_notifications),
-        notification_unread,
-        notification_items,
     }
 }
 
@@ -2848,10 +2844,17 @@ fn main() {
         mcp::serve(&data_dir, std::io::stdin().lock(), std::io::stdout().lock());
         return;
     }
+    if std::env::args().any(|arg| arg == "--remove-cli") {
+        cli::remove(&ps_core::paths::v2_data_dir());
+        return;
+    }
     tauri::Builder::default()
         .register_uri_scheme_protocol("pscard", |ctx, request| plugin_card_response(ctx.app_handle(), request.uri().path()))
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-dispatch_window_action(app, show_primary_launcher);
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            // Started quietly while already open (by the command line, or at sign-in): show nothing.
+            if !args.iter().any(|arg| arg == AUTOSTART_ARG) {
+                dispatch_window_action(app, show_primary_launcher);
+            }
         }))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
@@ -2954,6 +2957,7 @@ dispatch_window_action(app, show_primary_launcher);
                     let _ = program_app.emit("plugin:program", serde_json::json!({ "id": id, "event": event, "data": data }));
                 }),
             );
+            cli::listen(app.handle().clone(), &data_dir);
             app.manage(AppState {
                 programs,
                 engine: engine.clone(),
@@ -3176,6 +3180,10 @@ dispatch_window_action(app, show_primary_launcher);
             opensky_annotate,
             opensky_clear_overlay,
             opensky_snapshot,
+            cli::cli_take,
+            cli::cli_done,
+            cli::cli_tool,
+            cli::cli_look,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Swoop")

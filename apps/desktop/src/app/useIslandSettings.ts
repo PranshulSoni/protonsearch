@@ -42,6 +42,15 @@ export function useIslandSettings(onSaved: (ok: boolean) => void) {
     [updateSettings, launcherMode, onSaved],
   );
 
+  // Changed somewhere else: on the island, by an agent or from the command line.
+  useEffect(() => {
+    if (saveQueued.current) return;
+    const next = normalizeIslandSettings(settings.launcher.island);
+    islandRef.current = next;
+    confirmedRef.current = next;
+    setIsland(next);
+  }, [settings.launcher.island]);
+
   // The island window reads this cache for its first frame (see lib/islandLook).
   useEffect(() => {
     writeIslandLook(lookFrom(island, settings.theme));
