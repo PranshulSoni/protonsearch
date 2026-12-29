@@ -95,8 +95,11 @@ export function describePai(action: PaiAction): string {
       return "Launcher" + (action.query ? ": “" + v("query") + "”" : "");
     case "plugin":
       return "Plugin: " + v("command");
-    case "create_plugin":
-      return "Add " + String((action.manifest as { name?: unknown } | undefined)?.name ?? v("folder").split(/[\\/]/).filter(Boolean).pop() ?? "");
+    case "create_plugin": {
+      // Only its folder is known until it is added: "water-tracker" is "Water tracker".
+      const folder = v("folder").split(/[\\/]/).filter(Boolean).pop() ?? "";
+      return "Add " + String((action.manifest as { name?: unknown } | undefined)?.name ?? (folder.charAt(0).toUpperCase() + folder.slice(1)).replace(/-/g, " "));
+    }
     default:
       return action.do;
   }

@@ -133,7 +133,7 @@ Swoop is built to grow. Every plugin can be turned on or off, and its settings l
 Swoop gives every plugin its frame, look and rules, and the agent builds the rest. Plugins can call web APIs, talk to devices on your network, save data, and add cards to the island or results to the launcher.
 
 - **In Swoop:** open the Swoop card and describe what you want, such as "make a card that flips a coin". When it finishes, click **Add card**.
-- **In the AI app you already use:** open **Plugins > New card** and click **Connect**. Swoop finds Claude, Claude Code, Codex, Cursor, VS Code (Copilot), Gemini CLI, Antigravity, Windsurf and OpenCode on your PC and adds itself, tests the connection and tells you when the app has found it. Then ask for a card there; it pops up on your island with an **Add card** button.
+- **In the AI app you already use:** open **Plugins > New card**, choose **Use MCP plugin** and click **Connect**. Swoop finds Claude, Claude Code, Codex, Cursor, VS Code (Copilot), Gemini CLI, Antigravity, Windsurf and OpenCode on your PC and adds itself, tests the connection and tells you when the app has found it. Then ask for a card there; it pops up on your island with an **Add card** button.
 - **In any other MCP client:** click **Copy setup** on the same page, or add a stdio server that runs `Swoop.exe` with the argument `--mcp`:
 
 ```json

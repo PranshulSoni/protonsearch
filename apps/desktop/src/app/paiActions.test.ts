@@ -29,7 +29,7 @@ describe("create_plugin action", () => {
     expect(actions).toEqual([plugin]);
     expect(describePai(actions[0])).toBe("Add Hi");
     expect(autoRunnable(actions, false)).toEqual([]);
-    expect(describePai({ do: "create_plugin", folder: "C:\\work\\my-pc" })).toBe("Add my-pc");
+    expect(describePai({ do: "create_plugin", folder: "C:\\work\\my-pc" })).toBe("Add My pc");
   });
 
   it("says so when the code arrives cut off", () => {

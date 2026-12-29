@@ -4,7 +4,7 @@
 
 - The island lives on any edge or corner: pull it off the top and it becomes a small tab that grows out of the nearest side, slides along it and opens its cards from there. Drop it at the top middle and it is the notch again. Or choose Free orb in Appearance: a ball that stays wherever you drop it, on any screen.
 - The Windows key can open Swoop instead of the Start menu: turn it on in setup or Settings, or press it when you change the shortcut. Win+E, Win+D and the rest still work.
-- Themes: twelve looks for the whole island, its cards and the app window. Describe your own ("rainy Tokyo at night, pink neon") and the AI makes it, or pick the colours, pattern, font and corners yourself. AI apps can make them too, and so can `swoop themes`. Text stays readable in any colours.
+- Themes: twelve looks for the whole island, its cards and the app window. Describe your own ("rainy Tokyo at night, pink neon") at the top of Appearance and the AI makes it. AI apps can make them too, and so can `swoop themes`. Text stays readable in any colours.
 - New Swoop card: a bigger message box that grows as you type, files, ideas to start from, all your chats, and the AI of your choice. Answers appear while they are written, and you can copy them or try again.
 - Swoop's AI has its own connections: use Claude Code, Codex or Gemini CLI with the plan you already have, one click each, or your own API key. Models are sorted by where they come from, with a search, and you choose how much each one thinks.
 - Agents and Swoop are apart now. Agents work on tasks and can't change Swoop; Swoop's own AI does that, on a model of its own, also with agents turned off.
@@ -13,7 +13,7 @@
 - A key you add now works at once: agents turn on and use it. Errors from an AI company are said in plain words, with the button that fixes them.
 - Liquid glass for plugin cards: `class="glass"` on buttons, tiles, lists, tabs, switches and sliders.
 - Donna and her voice are gone. The Swoop card is a typed agent that can use the whole app, make new cards and edit existing ones.
-- New card: one page that finds the AI apps on your PC and connects each with a click, tests the connection and says when the app has found Swoop. A card they make pops up on the island with an Add card button.
+- New card: describe it to Swoop's AI, or use the MCP plugin with your own AI app. Swoop finds the AI apps on your PC, connects each with a click, tests the connection and says when the app has found Swoop. A card they make pops up on the island with an Add card button.
 - Swoop takes a picture of every card an AI makes, checks its design in dark and light, and shows it to the AI, which has to fix what is wrong.
 - Publish a plugin you made to the Plugin Store, or keep it on your PC. Swoop checks it, packs it and opens the page to send it for review.
 - Plugin versions: pick any version in the Store, go back to an older one, and choose per plugin whether you want betas. Installs show each step.

@@ -1,0 +1,117 @@
+/* Making a card or a theme with an AI: two ways, then the one that is picked. */
+.panel-hint + .make {
+  margin-top: var(--space-4);
+}
+
+.make-ways {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+  gap: var(--space-3);
+}
+
+.make-way {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--ps-surface-soft);
+  color: var(--ps-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.make-way[aria-checked="true"] {
+  outline: 2px solid var(--ps-ink);
+  outline-offset: -2px;
+}
+
+.make-logos {
+  display: flex;
+  flex: none;
+}
+
+.make-logos img {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+
+/* Brand marks sit on white, overlapping like a small stack. */
+.make-logos img:not(:only-child) {
+  padding: 6px;
+  background: #fff;
+  box-shadow: 0 0 0 2px var(--ps-surface-soft);
+}
+
+.make-logos img + img {
+  margin-left: -7px;
+}
+
+.make-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  font-weight: var(--ps-fw-semibold);
+}
+
+.make-copy small {
+  color: var(--ps-ink-2);
+  font-size: var(--ps-text-meta);
+  font-weight: 400;
+}
+
+.make-ask {
+  margin-top: var(--space-4);
+}
+
+.make-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.make-line .input {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.make-ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.make-idea {
+  padding: 6px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ps-surface-soft);
+  color: var(--ps-ink-2);
+  font: inherit;
+  font-size: var(--ps-text-small);
+  cursor: pointer;
+}
+
+.make-idea:hover {
+  color: var(--ps-ink);
+}
+
+.make-note {
+  margin: 0;
+  color: var(--ps-ink-2);
+  font-size: var(--ps-text-small);
+  text-wrap: pretty;
+}
+
+.make-ideas + .make-note {
+  margin-top: var(--space-3);
+}
+
+.make-note + .connect-apps {
+  margin-top: var(--space-2);
+}
