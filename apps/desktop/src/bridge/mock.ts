@@ -604,7 +604,10 @@ export const mockBridge = {
       charging: false,
       brightnessCapability: { supported: true, reason: null },
       brightnessPercent: 80,
-      brightnessMonitors: [{ index: 0, name: "Built-in display", current: 80, minimum: 0, maximum: 100, method: "dxva2" }],
+      brightnessMonitors: [
+        { index: 0, name: "Built-in", current: 80, minimum: 0, maximum: 100, method: "panel" },
+        { index: 1, name: "DELL U2723QE", current: 55, minimum: 0, maximum: 100, method: "dxva2" },
+      ],
       wifi: { supported: true, reason: null },
       wifiEnabled: true,
       wifiNetworks: [

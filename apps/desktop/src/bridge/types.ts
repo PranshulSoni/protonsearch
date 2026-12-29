@@ -568,7 +568,7 @@ export interface BrightnessMonitorInfo {
   current: number;
   minimum: number;
   maximum: number;
-  method: "dxva2" | "ddc_ci";
+  method: "dxva2" | "ddc_ci" | "panel";
 }
 
 export interface BluetoothDeviceInfo {

@@ -15,6 +15,7 @@ import {
   Lock,
   Mic,
   MicOff,
+  Monitor,
   MonitorUp,
   Moon,
   Plane,
@@ -34,9 +35,9 @@ import { cn } from "@/lib/utils";
 import { runPaiAction } from "../../app/paiActions";
 import { TallSlider } from "../ui/Slider";
 import { CARD, CardError, CardHeader, GLASS_BUTTON, GROUP, PLAIN_BUTTON, ROW, ROW_DETAIL, ROW_TITLE, RowIcon } from "./CardChrome";
-import { AudioOutputList, CardFrame, DrillHeader, Pane, activeOutput } from "./controlsShared";
+import { CardFrame, DeviceList, DrillHeader, Pane, activeOutput } from "./controlsShared";
 
-type View = "main" | "wifi" | "bluetooth" | "output";
+type View = "main" | "wifi" | "bluetooth" | "output" | "screen";
 type ControlKey = "wifi" | "bluetooth" | "mute" | "volume" | "brightness" | "output" | "dark" | "mic" | "awake";
 /** Values shown ahead of the engine until the status refresh after the action lands. */
 type Optimistic = { wifi?: boolean; bluetooth?: boolean; muted?: boolean; output?: string; dark?: boolean; micMuted?: boolean; awake?: boolean };
@@ -46,6 +47,9 @@ function without(current: Optimistic, shown: Optimistic): Optimistic {
   for (const name of Object.keys(shown) as (keyof Optimistic)[]) delete next[name];
   return next;
 }
+
+/** The screen the brightness slider changes, by name. */
+const SCREEN = "swoop.brightness.screen";
 
 const openSettings = (page: string) => {
   void api.openSettings(page).catch(() => undefined);
@@ -177,7 +181,12 @@ export function ControlsCard({
 }) {
   const [view, setView] = useState<View>("main");
   const [volume, setVolume] = useState(status?.volumePercent ?? 0);
-  const [brightness, setBrightness] = useState(status?.brightnessPercent ?? 0);
+  const [screenName, setScreenName] = useState(() => localStorage.getItem(SCREEN));
+  const screens = status?.brightnessMonitors ?? [];
+  // The main screen comes first.
+  const screen = screens.find((one) => one.name === screenName) ?? screens[0];
+  const screenBrightness = screen?.current ?? status?.brightnessPercent ?? 0;
+  const [brightness, setBrightness] = useState(screenBrightness);
   const [busy, setBusy] = useState<ReadonlySet<ControlKey>>(() => new Set<ControlKey>());
   const [optimistic, setOptimistic] = useState<Optimistic>({});
   const [failure, setFailure] = useState<{ message: string; page: string } | null>(null);
@@ -189,8 +198,8 @@ export function ControlsCard({
     setVolume(status?.volumePercent ?? 0);
   }, [status?.volumePercent]);
   useEffect(() => {
-    setBrightness(status?.brightnessPercent ?? 0);
-  }, [status?.brightnessPercent]);
+    setBrightness(screenBrightness);
+  }, [screenBrightness, screen?.name]);
 
   if (pending && !status) {
     return (
@@ -265,7 +274,7 @@ export function ControlsCard({
         // Location-consent failures from the Wi-Fi toggle point at the privacy page.
         const consent = page === "wifi" && /location|permission|consent|denied/i.test(message);
         setVolume(status.volumePercent ?? 0);
-        setBrightness(status.brightnessPercent ?? 0);
+        setBrightness(screenBrightness);
         setFailure({ message: message || `Couldn't change ${label}.`, page: consent ? "privacy_location" : page });
       },
     );
@@ -274,7 +283,7 @@ export function ControlsCard({
     if (volume !== status.volumePercent) run("volume", "volume", () => api.setVolume(volume));
   };
   const commitBrightness = () => {
-    if (brightness !== status.brightnessPercent) run("brightness", "brightness", () => api.setBrightness(brightness));
+    if (brightness !== screenBrightness) run("brightness", "brightness", () => api.setBrightness(brightness, screen?.index));
   };
   const back = () => setView("main");
 
@@ -361,12 +370,33 @@ export function ControlsCard({
     <Pane key="output" onEscape={back}>
       <DrillHeader title="Audio output" onBack={back} />
       <ScrollArea className="min-h-0 flex-1">
-        <AudioOutputList
-          outputs={outputs}
+        <DeviceList
+          label="Audio output"
+          icon={Speaker}
+          devices={outputs}
           defaultId={outputId}
           onSelect={(deviceId) => {
             setView("main");
             run("output", "audio output", () => api.setAudioOutput(deviceId), "display", { output: deviceId });
+          }}
+        />
+      </ScrollArea>
+    </Pane>
+  );
+
+  const screenPane = (
+    <Pane key="screen" onEscape={back}>
+      <DrillHeader title="Choose a screen" onBack={back} />
+      <ScrollArea className="min-h-0 flex-1">
+        <DeviceList
+          label="Screen"
+          icon={Monitor}
+          devices={screens.map(({ name }) => ({ id: name, name, isDefault: false }))}
+          defaultId={screen?.name ?? null}
+          onSelect={(name) => {
+            localStorage.setItem(SCREEN, name);
+            setScreenName(name);
+            setView("main");
           }}
         />
       </ScrollArea>
@@ -453,9 +483,22 @@ export function ControlsCard({
                     onChange={setBrightness}
                     disabled={status.brightnessPercent == null || busy.has("brightness")}
                   >
-                    <span className="grid size-8 place-items-center">
-                      <Sun size={21} aria-hidden="true" />
-                    </span>
+                    {screen && screens.length > 1 ? (
+                      <button
+                        type="button"
+                        aria-label={`Screen: ${screen.name}`}
+                        title="Choose the screen"
+                        onClick={() => setView("screen")}
+                        className="pointer-events-auto flex w-[60px] flex-col items-center gap-0.5 rounded-[14px] outline-none focus-visible:ring-2 focus-visible:ring-hi"
+                      >
+                        <Sun size={21} aria-hidden="true" />
+                        <span className="w-full truncate text-center text-[11px] font-medium leading-4">{screen.name}</span>
+                      </button>
+                    ) : (
+                      <span className="grid size-8 place-items-center">
+                        <Sun size={21} aria-hidden="true" />
+                      </span>
+                    )}
                   </TallSlider>
                 </div>
               ) : null}
@@ -545,7 +588,7 @@ export function ControlsCard({
         />
       ) : null}
       <AnimatePresence mode="wait" initial={false}>
-        {view === "wifi" ? networksPane : view === "bluetooth" ? devicesPane : view === "output" ? outputPane : mainPane}
+        {view === "wifi" ? networksPane : view === "bluetooth" ? devicesPane : view === "output" ? outputPane : view === "screen" ? screenPane : mainPane}
       </AnimatePresence>
     </div>
   );

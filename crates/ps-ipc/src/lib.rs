@@ -1246,6 +1246,7 @@ pub struct AppNotification {
 pub enum BrightnessMethod {
     Dxva2,
     DdcCi,
+    Panel,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

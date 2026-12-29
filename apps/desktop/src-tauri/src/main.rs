@@ -2011,6 +2011,7 @@ fn build_controls_status() -> ps_ipc::ControlsStatus {
                     method: match monitor.method {
                         ps_windows::BrightnessMethod::Dxva2 => ps_ipc::BrightnessMethod::Dxva2,
                         ps_windows::BrightnessMethod::DdcCi => ps_ipc::BrightnessMethod::DdcCi,
+                        ps_windows::BrightnessMethod::Panel => ps_ipc::BrightnessMethod::Panel,
                     },
                 })
                 .collect::<Vec<_>>()
@@ -2629,10 +2630,11 @@ async fn control_set_muted(muted: bool) -> Result<(), String> {
     .await?
 }
 
+/// One monitor by its index in the controls status, or every one.
 #[tauri::command]
-async fn control_set_brightness(percent: u8) -> Result<(), String> {
+async fn control_set_brightness(percent: u8, monitor: Option<usize>) -> Result<(), String> {
     run_native(move || {
-        ps_windows::set_brightness(percent.min(100))
+        ps_windows::set_brightness(percent.min(100), monitor)
             .map_err(|_| "Couldn't change the display brightness on this monitor.".to_string())
     })
     .await?

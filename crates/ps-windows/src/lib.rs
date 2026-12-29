@@ -899,7 +899,7 @@ pub fn brightness_monitors() -> Vec<String> {
     }
 }
 
-/// Current brightness (0..=100) of the first brightness-capable monitor.
+/// Current brightness (0..=100) of the main monitor, or the first one that can change.
 pub fn get_brightness() -> anyhow::Result<u8> {
     #[cfg(windows)]
     {
@@ -911,15 +911,15 @@ pub fn get_brightness() -> anyhow::Result<u8> {
     }
 }
 
-/// Set brightness (0..=100) on every brightness-capable monitor.
-pub fn set_brightness(percent: u8) -> anyhow::Result<()> {
+/// Set brightness (0..=100) on the monitor with this index in `list_brightness_monitors`, or on every one.
+pub fn set_brightness(percent: u8, monitor: Option<usize>) -> anyhow::Result<()> {
     #[cfg(windows)]
     {
-        imp::brightness::set_brightness(percent)
+        imp::brightness::set_brightness(percent, monitor)
     }
     #[cfg(not(windows))]
     {
-        let _ = percent;
+        let _ = (percent, monitor);
         anyhow::bail!("brightness is only supported on Windows")
     }
 }
@@ -1100,6 +1100,8 @@ pub enum BrightnessMethod {
     Dxva2,
     /// DDC/CI fallback (external monitors).
     DdcCi,
+    /// A built-in screen's backlight.
+    Panel,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -1268,7 +1270,7 @@ pub fn list_bluetooth_devices() -> anyhow::Result<Vec<BluetoothDeviceInfo>> {
     }
 }
 
-/// Per-monitor brightness details incl. control method (Dxva2 or DDC/CI).
+/// Per-monitor brightness details incl. control method, the main monitor first.
 pub fn list_brightness_monitors() -> Vec<BrightnessMonitorInfo> {
     #[cfg(windows)]
     {

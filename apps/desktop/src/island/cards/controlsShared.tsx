@@ -1,6 +1,6 @@
 import type { KeyboardEvent, ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { Check, ChevronLeft, Speaker } from "lucide-react";
+import { Check, ChevronLeft, type LucideIcon } from "lucide-react";
 import type { AudioDeviceInfo } from "../../bridge/types";
 import { cn } from "@/lib/utils";
 import { CARD, CardHeader, GLASS_ICON, GROUP, ROW, ROW_TITLE, RowIcon } from "./CardChrome";
@@ -63,32 +63,37 @@ export function activeOutput(outputs: AudioDeviceInfo[], defaultId: string | nul
   return outputs.find((output) => output.id === defaultId || output.isDefault) ?? outputs[0] ?? null;
 }
 
-export function AudioOutputList({
-  outputs,
+/** One of the audio outputs, or one of the screens. */
+export function DeviceList({
+  label,
+  icon: Icon,
+  devices,
   defaultId,
   onSelect,
 }: {
-  outputs: AudioDeviceInfo[];
+  label: string;
+  icon: LucideIcon;
+  devices: AudioDeviceInfo[];
   defaultId: string | null;
   onSelect: (deviceId: string) => void;
 }) {
   return (
-    <div role="radiogroup" aria-label="Audio output" className={cn(GROUP, "flex flex-col gap-0.5")}>
-      {outputs.map((output) => {
-        const active = output.id === defaultId || output.isDefault;
+    <div role="radiogroup" aria-label={label} className={cn(GROUP, "flex flex-col gap-0.5")}>
+      {devices.map((device) => {
+        const active = device.id === defaultId || device.isDefault;
         return (
           <button
-            key={output.id}
+            key={device.id}
             type="button"
             role="radio"
             aria-checked={active}
-            onClick={() => onSelect(output.id)}
+            onClick={() => onSelect(device.id)}
             className={cn(ROW, "hover:bg-hover")}
           >
             <RowIcon>
-              <Speaker size={16} aria-hidden="true" />
+              <Icon size={16} aria-hidden="true" />
             </RowIcon>
-            <span className={cn(ROW_TITLE, "min-w-0 flex-1")}>{output.name}</span>
+            <span className={cn(ROW_TITLE, "min-w-0 flex-1")}>{device.name}</span>
             {active ? <Check size={17} strokeWidth={2.5} aria-hidden="true" className="shrink-0 text-hi" /> : null}
           </button>
         );

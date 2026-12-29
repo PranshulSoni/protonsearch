@@ -163,6 +163,29 @@ describe("ControlsCard", () => {
     await waitUntil(() => find('[role="switch"][aria-label="Wi-Fi"]') !== null);
   });
 
+  it("changes the brightness of the screen that is chosen, and remembers it", async () => {
+    localStorage.clear();
+    const setBrightness = vi.spyOn(api, "setBrightness").mockResolvedValue(undefined);
+    const monitor = { minimum: 0, maximum: 100, method: "panel" as const };
+    const two = status({ brightnessMonitors: [{ ...monitor, index: 0, name: "Built-in", current: 70 }, { ...monitor, index: 1, name: "DELL", current: 30 }] });
+    const card = (key: string) => <ControlsCard key={key} status={two} pending={false} error={null} refresh={vi.fn()} />;
+    const slider = () => find<HTMLInputElement>('input[aria-label="Brightness"]')!;
+    await render(card("a"));
+    await dragRange(slider(), 60);
+    await release(slider());
+    expect(setBrightness).toHaveBeenLastCalledWith(60, 0);
+    await press(find<HTMLButtonElement>('button[aria-label="Screen: Built-in"]')!);
+    await waitUntil(() => find('[role="radiogroup"][aria-label="Screen"]') !== null);
+    await press(buttonWithText("DELL")!);
+    await waitUntil(() => slider()?.value === "30");
+    await render(card("b"));
+    expect(slider().value).toBe("30");
+    await dragRange(slider(), 45);
+    await release(slider());
+    expect(setBrightness).toHaveBeenLastCalledWith(45, 1);
+    localStorage.clear();
+  });
+
   it("hides brightness when the display can't change it", async () => {
     await render(
       <ControlsCard

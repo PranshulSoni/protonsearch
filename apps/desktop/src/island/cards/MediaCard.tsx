@@ -7,7 +7,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import { Slider } from "../ui/Slider";
 import { CARD, CardEmpty, CardError, ICON_BUTTON, PLAIN_BUTTON } from "./CardChrome";
-import { AudioOutputList, CardFrame, DrillHeader, Pane, activeOutput } from "./controlsShared";
+import { CardFrame, DeviceList, DrillHeader, Pane, activeOutput } from "./controlsShared";
 
 function formatTime(ms: number | null): string {
   if (ms == null || !Number.isFinite(ms)) return "—";
@@ -151,8 +151,10 @@ export function MediaCard({
           <Pane key="outputs" onEscape={() => setOutputsOpen(false)}>
             <DrillHeader title="Audio output" onBack={() => setOutputsOpen(false)} />
             <ScrollArea className="min-h-0 flex-1">
-              <AudioOutputList
-                outputs={outputs}
+              <DeviceList
+                label="Audio output"
+                icon={Speaker}
+                devices={outputs}
                 defaultId={status.defaultAudioId}
                 onSelect={(deviceId) => {
                   setOutputsOpen(false);

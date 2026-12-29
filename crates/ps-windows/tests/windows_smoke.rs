@@ -359,7 +359,7 @@ fn brightness_roundtrip_when_supported() {
     assert!(!monitors.is_empty());
     let current = ps_windows::get_brightness().expect("current brightness");
     assert!(current <= 100);
-    ps_windows::set_brightness(current).expect("restore brightness");
+    ps_windows::set_brightness(current, Some(0)).expect("restore brightness");
     let after = ps_windows::get_brightness().expect("brightness after");
     let delta = (i16::from(after) - i16::from(current)).abs();
     assert!(
@@ -557,7 +557,7 @@ fn brightness_controls_report_method_or_honest_fallback() {
         );
     }
     let current = ps_windows::get_brightness().expect("current brightness");
-    ps_windows::set_brightness(current).expect("restore brightness");
+    ps_windows::set_brightness(current, Some(0)).expect("restore brightness");
 }
 
 #[test]

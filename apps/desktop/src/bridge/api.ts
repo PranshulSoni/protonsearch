@@ -116,7 +116,8 @@ type Bridge = {
   getControlsStatus(): Promise<ControlsStatus>;
   setVolume(percent: number): Promise<void>;
   setMuted(muted: boolean): Promise<void>;
-  setBrightness(percent: number): Promise<void>;
+  /** One screen by its index in `brightnessMonitors`, or every one. */
+  setBrightness(percent: number, monitor?: number): Promise<void>;
   setAudioOutput(deviceId: string): Promise<void>;
   setWifi(enabled: boolean): Promise<void>;
   setBluetooth(enabled: boolean): Promise<void>;
@@ -225,7 +226,7 @@ const tauriBridge: Bridge = {
   getControlsStatus: () => invoke<ControlsStatus>("get_controls_status"),
   setVolume: (percent) => invoke<void>("control_set_volume", { percent }),
   setMuted: (muted) => invoke<void>("control_set_muted", { muted }),
-  setBrightness: (percent) => invoke<void>("control_set_brightness", { percent }),
+  setBrightness: (percent, monitor) => invoke<void>("control_set_brightness", { percent, monitor }),
   setAudioOutput: (deviceId) => invoke<void>("control_set_audio_output", { deviceId }),
   setWifi: (enabled) => invoke<void>("control_set_wifi", { enabled }),
   setBluetooth: (enabled) => invoke<void>("control_set_bluetooth", { enabled }),
