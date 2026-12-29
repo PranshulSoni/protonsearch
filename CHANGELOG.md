@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Publish your own plugin to the Plugin Store from a page that shows it as others will see it: name, description, category, logo and picture, each checked before it is sent.
+- Your account: click your name at the top right for your name and all the plugins you made, with where each one is: only on this PC, waiting for review, or in the Store.
+- A card's colour now works on every card: also the switches, sliders and buttons of Media, Quick Settings, Weather, Git, Clipboard, Notes and Unit Converter.
+- A large card makes the island grow with it, so nothing is cut off. A new name also shows on Calendar, Weather and Search, and Unit Converter's card follows its decimal places.
 - Swoop's AI and agents now work with everything their app has: Claude Code, Codex and Gemini CLI keep their own instructions, web search, page reading, helpers and your skills. A follow-up to Claude Code goes on in the same session, so it still knows its files and steps. Runs may take up to an hour.
 - Cards made by Swoop's AI are designed around their subject, with real data that was looked up and tried first. The guide shows how to make something special: scenes, globes, dials, cards to swipe.
 - Paste anything into the Swoop and Agents message box with Ctrl+V: screenshots, pictures and any files or folders copied in Explorer. Pictures show small, and files can be sent without words.

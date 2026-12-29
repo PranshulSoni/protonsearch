@@ -66,9 +66,9 @@ export function clampIslandWidth(nominal: number, stageWidth: number): number {
  * Surface width the native window is sized for: the widest card. It stays
  * constant so a card switch never moves or re-centres the window sideways.
  */
-export function islandWindowWidth(stageWidth: number): number {
+export function islandWindowWidth(stageWidth: number, growth = 1): number {
   return clampIslandWidth(
-    Math.max(SEARCH_EXPANDED_WIDTH, ...Object.values(NOMINAL_WIDTH)),
+    Math.max(SEARCH_EXPANDED_WIDTH, ...Object.values(NOMINAL_WIDTH)) * growth,
     stageWidth,
   );
 }
@@ -97,8 +97,10 @@ export function islandCardDims(input: {
   searchMatches?: number;
   /** Group labels among the shown search rows (see expandedSearchHeight). */
   searchLabels?: number;
+  /** Above 1 for a card the user made larger (cardGrowth). */
+  growth?: number;
 }): IslandCardDims {
-  const { card, stageWidth, compact } = input;
+  const { card, stageWidth, compact, growth = 1 } = input;
   if (card === "search" && compact) {
     return { width: clampIslandWidth(340, stageWidth), height: 54, radius: 999 };
   }
@@ -107,8 +109,8 @@ export function islandCardDims(input: {
   const height =
     card === "search" ? expandedSearchHeight(input.searchMatches ?? 0, input.searchLabels ?? 1) : (HEIGHTS[card] ?? 380);
   return {
-    width: clampIslandWidth(baseWidth, stageWidth),
-    height: Math.min(MAX_ISLAND_HEIGHT, height),
+    width: clampIslandWidth(baseWidth * growth, stageWidth),
+    height: Math.min(MAX_ISLAND_HEIGHT, height) * growth,
     radius: 38,
   };
 }

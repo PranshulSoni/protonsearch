@@ -11,7 +11,7 @@ import { PrefRow } from "./PrefRow";
 import { ConfigFields } from "./ConfigFields";
 import { CardShortcut, NATIVE_PLUGIN_SETTINGS } from "./PluginSettings";
 import { canDo, ConfirmBar, PluginLogo, PluginPhoto } from "./pluginLook";
-import { PublishPlugin } from "./PublishPlugin";
+import { PublishRow } from "./PublishPlugin";
 import { hasUpdate, StoreInstall, versionName } from "./StoreInstall";
 
 /** An installed Store plugin's version, and the others to choose from. */
@@ -58,6 +58,7 @@ export default function PluginPage({
   onConfig,
   onVersion,
   onRemove,
+  onPublish,
   children,
 }: {
   plugin: PluginInfo;
@@ -72,6 +73,7 @@ export default function PluginPage({
   /** Puts another version of it on. */
   onVersion: (version: string) => Promise<boolean>;
   onRemove: () => void;
+  onPublish: () => void;
   children?: ReactNode;
 }) {
   const { manifest } = plugin;
@@ -111,6 +113,7 @@ export default function PluginPage({
       {manifest.config.length ? <ConfigFields plugin={plugin} onSave={onConfig} /> : null}
       {card ? <CardLook card={card} name={manifest.name} edit={edit} /> : null}
       {plugin.fromStore ? null : <CardVersions plugin={plugin} onUse={onVersion} />}
+      {plugin.builtin || plugin.fromStore ? null : <PublishRow plugin={plugin} onPublish={onPublish} />}
 
       {card || !plugin.builtin ? (
         <details className="more">
@@ -120,7 +123,7 @@ export default function PluginPage({
               <CardShortcut card={card} name={manifest.name} />
             </CardMore>
           ) : null}
-          {plugin.fromStore ? <PluginVersion plugin={plugin} /> : !plugin.builtin ? <PublishPlugin plugin={plugin} /> : null}
+          {plugin.fromStore ? <PluginVersion plugin={plugin} /> : null}
           {plugin.builtin ? null : removing ? (
             <ConfirmBar
               label="Confirm removal"

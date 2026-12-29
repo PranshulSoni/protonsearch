@@ -121,11 +121,17 @@ fn icon_problems(icon: &str) -> Vec<&'static str> {
 
 /// Every rule the plugin breaks, in plain words; empty when it is fine.
 pub fn problems(manifest: &Manifest, files: &BTreeMap<String, String>) -> Vec<&'static str> {
+    let mut found = match &manifest.icon {
+        None => vec!["Add an icon: every plugin has its own logo. See \"Logo\" in plugin_guide."],
+        Some(icon) => icon_problems(icon),
+    };
+    found.extend(content_problems(manifest, files));
+    found
+}
+
+/// The same without its logo, for a logo the user picked.
+pub fn content_problems(manifest: &Manifest, files: &BTreeMap<String, String>) -> Vec<&'static str> {
     let mut found = Vec::new();
-    match &manifest.icon {
-        None => found.push("Add an icon: every plugin has its own logo. See \"Logo\" in plugin_guide."),
-        Some(icon) => found.extend(icon_problems(icon)),
-    }
     if manifest.description.trim().is_empty() || manifest.description.chars().count() > 80 {
         found.push("Write a description of one short line (up to 80 characters) that says what to do.");
     }

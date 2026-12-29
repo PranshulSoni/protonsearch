@@ -53,7 +53,7 @@ const setMockThemes = (next: Themes) => {
 
 let settings: Settings = {
   schemaVersion: 1,
-  userName: MOCK_ONBOARDING ? null : "Pranshul",
+  userName: MOCK_ONBOARDING ? null : "Alex",
   hotkey: "Alt+Space",
   paiHotkey: "Alt+Shift+Space",
   noteHotkey: "Alt+Shift+N",
@@ -350,6 +350,13 @@ function mockPlugins(): import("./types").PluginInfo[] {
     });
 }
 
+
+/** ?account=on shows the account signed in. */
+const mockAccount: import("./types").Account = {
+  person: params.get("account") === "on" ? { login: "alex", name: "Alex", picture: "" } : null,
+  canSignIn: true,
+  sent: {},
+};
 
 export const mockBridge = {
   async search(req: SearchRequest): Promise<SearchResponse> {
@@ -759,7 +766,22 @@ export const mockBridge = {
   },
   async pluginStoreBeta() {},
   async pluginPublish(id: string, form: import("./types").PluginSubmission) {
-    return { file: `C:\\Users\\Alex\\Downloads\\${id}-${form.version}.psplugin.json`, url: "https://github.com/" };
+    mockAccount.sent = { ...mockAccount.sent, [id]: { ...form, url: mockAccount.person ? "https://github.com/" : "" } };
+    return { file: mockAccount.person ? null : `C:\\Users\\Alex\\Downloads\\${id}-${form.version}.psplugin.json`, url: "https://github.com/" };
+  },
+  async account() {
+    return { ...mockAccount };
+  },
+  async accountSignIn() {
+    setTimeout(() => {
+      mockAccount.person = { login: "alex", name: "Alex", picture: "" };
+      window.dispatchEvent(new CustomEvent("account:changed", { detail: null }));
+    }, 6000);
+    return { code: "WDJB-MJHT", url: "https://github.com/login/device" };
+  },
+  async accountSignOut() {
+    mockAccount.person = null;
+    return { ...mockAccount };
   },
   async pluginUninstall(_id: string): Promise<import("./types").PluginInfo[]> {
     throw new Error("Built-in plugins can be turned off but not removed.");

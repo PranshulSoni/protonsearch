@@ -42,7 +42,7 @@ function Picker({
       onClick={onClick}
       className={cn(PLAIN_BUTTON, "h-9 min-w-0 shrink justify-start", className)}
     >
-      <Icon size={15} aria-hidden="true" className="shrink-0 text-fg-3" />
+      <Icon size={15} aria-hidden="true" data-accent="text" className="shrink-0 text-fg-3" />
       <span className="min-w-0 flex-1 truncate text-left">{value}</span>
       <ChevronDown size={14} aria-hidden="true" className="shrink-0 text-fg-3" />
     </button>
@@ -245,7 +245,7 @@ export function GitCard({
                       className={ROW}
                     >
                       <RowIcon>
-                        <GitCommitHorizontal size={18} aria-hidden="true" />
+                        <GitCommitHorizontal size={18} aria-hidden="true" data-accent="text" />
                       </RowIcon>
                       <span className="min-w-0 flex-1">
                         <span className={ROW_TITLE}>{result.title}</span>

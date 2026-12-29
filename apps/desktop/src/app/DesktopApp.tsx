@@ -6,16 +6,19 @@ import { useEffect, useRef, useState } from "react";
 import { Palette, Puzzle, Settings as SettingsIcon, Store, type LucideIcon } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useApp } from "../App";
+import { api } from "../bridge/api";
 import { Wordmark } from "../components/Logo";
+import AccountView, { Avatar } from "./views/AccountView";
 import AppearanceView from "./views/AppearanceView";
 import PluginStoreView from "./views/PluginStoreView";
 import ConnectView from "./views/ConnectView";
 import PluginsView from "./views/PluginsView";
 import PreferencesView from "./views/PreferencesView";
-import { pluginOf, SECTION_TITLES, sectionOf, type Page, type Section } from "./sections";
+import PublishPlugin from "./views/PublishPlugin";
+import { pluginOf, publishOf, SECTION_TITLES, sectionOf, type Page, type Section } from "./sections";
 import { takeOnboardingCrossfade } from "./transition";
 import { onPai, PAI_NAVIGATE_EVENT, takeWaitingPage } from "./paiActions";
-import { Icon, IndexProgress, isIndexBusy } from "./ui";
+import { IndexProgress, isIndexBusy } from "./ui";
 import "./desktop.css";
 
 interface NavItem {
@@ -35,6 +38,7 @@ export default function DesktopApp() {
   const { settings, status } = useApp();
   const [page, setPage] = useState<Page>("plugins");
   const section = sectionOf(page);
+  const publishing = publishOf(page);
   const [navFocus, setNavFocus] = useState(0);
   // 160 ms fade/raise when the main window is shown (app start, tray "Open
   // Swoop", launcher footer). Route changes never replay it.
@@ -44,7 +48,13 @@ export default function DesktopApp() {
   const reduceMotion = useReducedMotion();
 
   const userName = settings.userName?.trim() || null;
-  const initial = userName ? userName.charAt(0).toUpperCase() : null;
+  const [picture, setPicture] = useState<string>();
+  useEffect(() => {
+    const load = () => void api.account().then((account) => setPicture(account.person?.picture), () => undefined);
+    load();
+    return onPai("account:changed", load);
+    // Signing out happens on the account page.
+  }, [page]);
 
   useEffect(() => {
     if (!opening) return;
@@ -156,12 +166,10 @@ export default function DesktopApp() {
             ))}
           </ul>
         </nav>
-        <div className="userfoot">
-          <span className="user-name">{userName ?? "This PC"}</span>
-          <span className="avatar" aria-hidden="true">
-            {initial ?? <Icon name="person" size={16} />}
-          </span>
-        </div>
+        <button type="button" className="userfoot" aria-label="Account" aria-current={section === "account" ? "page" : undefined} onClick={() => navigate("account")}>
+          <span className="user-name">{userName ?? "Account"}</span>
+          <Avatar name={userName} picture={picture} />
+        </button>
       </header>
 
       <main id="main" className="app-main" tabIndex={-1} ref={mainRef}>
@@ -174,9 +182,11 @@ export default function DesktopApp() {
           transition={{ duration: 0.2, ease: "easeOut" }}
         >
           {page === "connect" ? <ConnectView onBack={() => navigate("plugins")} /> : null}
-          {section === "plugins" && page !== "connect" ? <PluginsView open={pluginOf(page)} onNavigate={navigate} /> : null}
+          {publishing ? <PublishPlugin id={publishing} onNavigate={navigate} /> : null}
+          {section === "account" ? <AccountView onNavigate={navigate} /> : null}
+          {section === "plugins" && page !== "connect" && !publishing ? <PluginsView open={pluginOf(page)} onNavigate={navigate} /> : null}
           {section === "appearance" ? <AppearanceView /> : null}
-          {section === "plugin-store" ? <PluginStoreView onOpen={(id) => navigate(`plugin:${id}`)} /> : null}
+          {section === "plugin-store" ? <PluginStoreView onOpen={(id) => navigate(`plugin:${id}`)} onPublish={() => navigate("account")} /> : null}
           {section === "preferences" ? <PreferencesView /> : null}
         </motion.div>
       </main>

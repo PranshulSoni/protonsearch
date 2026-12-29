@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { ConfigField, PluginInfo } from "../../bridge/types";
 import { SegmentedControl, Switch } from "../ui";
+import { Colour } from "./CardEditor";
 import { PrefRow } from "./PrefRow";
 
 type Save = (values: Record<string, unknown>) => Promise<boolean>;
@@ -123,7 +124,7 @@ function Control({ field, value, save }: { field: ConfigField; value: unknown; s
         />
       );
     case "color":
-      return <input key={text} type="color" className="card-colour" aria-label={label} defaultValue={text} onBlur={onBlur((raw) => raw)} />;
+      return <Colour label={label} value={text} onSave={(next) => void save(next)} />;
     case "date":
     case "time":
       return <input {...common} key={text} type={type} defaultValue={text} onBlur={onBlur((raw) => raw)} />;

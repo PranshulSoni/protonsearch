@@ -43,6 +43,7 @@ export function AnimatedTabs<T extends string>({
             type="button"
             role="radio"
             aria-checked={active}
+            data-accent={active ? "text" : undefined}
             className={cn(
               "relative h-7 min-w-0 flex-1 px-2 text-[13px] font-medium text-fg-2 outline-none hover:text-fg focus-visible:ring-2 focus-visible:ring-hi",
               itemClassName,

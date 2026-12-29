@@ -11,7 +11,7 @@ import { MadeAlert } from "./cards/MadeAlert";
 import { UpdateAlert } from "./cards/UpdateAlert";
 import type { TodoItem } from "../lib/todoStore";
 import { mergeOrder, placeOf, replacedCard, sortByOrder } from "../app/islandLogic";
-import { CardEditContext, useCardEdits, useCardEditStyles } from "../lib/cardEdits";
+import { CardEditContext, cardGrowth, useCardEdits, useCardEditStyles } from "../lib/cardEdits";
 import { onPai, PAI_ISLAND_EVENT, type PaiAction } from "../app/paiActions";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { LayoutGrid } from "lucide-react";
@@ -264,8 +264,10 @@ export default function IslandView() {
     () => groupResultsInRankOrder(searchState.results, ISLAND_VISIBLE_ROWS).length,
     [searchState.results],
   );
+  const growth = cardGrowth(edits[activeCard]);
   const dims = islandCardDims({
     card: activeCard,
+    growth,
     variant,
     stageWidth,
     compact,
@@ -293,7 +295,7 @@ export default function IslandView() {
   const measured = natural[activeCard];
   const fitted =
     activeCard !== "search" && measured != null
-      ? Math.max(140, Math.min(MAX_ISLAND_HEIGHT, measured + 33)) // 33 = dots footer + borders
+      ? Math.max(140, Math.min(MAX_ISLAND_HEIGHT * growth, measured + 33)) // 33 = dots footer + borders
       : null;
   const surfaceDims = alertItem
     ? { ...dims, width: Math.min(440, dims.width), height: 72, radius: 36 }
@@ -322,13 +324,18 @@ export default function IslandView() {
     const observer = new MutationObserver(measure);
     // "open" catches <details> toggles, which change no children; "height" a plugin card's frame.
     observer.observe(slot, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["open", "height"] });
-    return () => observer.disconnect();
-  }, [activeCard]);
+    // Again once a change to its look is in the page (useCardEditStyles).
+    const frame = requestAnimationFrame(measure);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+    };
+  }, [activeCard, edits]);
   // The native window keeps one width (the widest card); only its height follows
   // the card. Changing the width also re-centres the window, and that move lands
   // a frame apart from the resize: the whole island visibly jumped sideways at the
   // start of a card switch and again when the size settled afterwards.
-  const windowWidth = islandWindowWidth(stageWidth);
+  const windowWidth = islandWindowWidth(stageWidth, Math.max(1, ...Object.values(edits).map(cardGrowth)));
   const lastGeometryKeyRef = useRef("");
   const geometryHeightRef = useRef(surfaceDims.height);
   const geometrySettleTimerRef = useRef<number | null>(null);
@@ -863,7 +870,7 @@ export default function IslandView() {
             onFocus={() => undefined}
             inputRef={inputRef}
             flashId={flashId}
-            placeholder={compact ? "Search" : "Search files, folders, apps…"}
+            placeholder={compact ? edits.search?.name || "Search" : "Search files, folders, apps…"}
           />
         );
       case "clipboard":

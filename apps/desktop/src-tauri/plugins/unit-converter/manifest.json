@@ -15,7 +15,10 @@
       "key": "decimals",
       "label": "Decimal places",
       "type": "number",
-      "default": 4
+      "default": 4,
+      "min": 0,
+      "max": 10,
+      "step": 1
     }
   ],
   "stage": "release"

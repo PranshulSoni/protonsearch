@@ -211,6 +211,7 @@ export function WeatherCard() {
         ) : (
           <>
             <div
+              data-accent="fill"
               className="flex flex-1 flex-col justify-between rounded-[20px] px-4 pt-3 pb-3 text-white"
               style={{ background: `linear-gradient(170deg, ${SKY[now.sky][forecast.day ? 0 : 1]})` }}
             >

@@ -41,6 +41,8 @@ export const CARD_FONTS: Record<string, string> = {
 };
 
 const CARD_SIZES: Record<string, number> = { small: 0.9, large: 1.1, larger: 1.2 };
+/** How much bigger the island gets for a card, so a large one still fits. */
+export const cardGrowth = (edit?: CardEdit) => Math.max(1, CARD_SIZES[edit?.size ?? ""] ?? 1);
 
 /** The hidden parts and extra styles, which for a plugin apply inside its frame. */
 export function cardInnerCss(edit: CardEdit): string {
@@ -51,7 +53,12 @@ export function cardInnerCss(edit: CardEdit): string {
 export function cardEditCss(card: string, edit: CardEdit): string {
   const slot = `.island-card-slot[data-card="${card}"]`;
   const rules: string[] = [];
-  if (edit.accent) rules.push(`:scope { --ps-hi: ${edit.accent}; --ps-on-hi: ${textOn(edit.accent)} }`);
+  if (edit.accent) {
+    const on = textOn(edit.accent);
+    rules.push(`:scope { --ps-hi: ${edit.accent}; --ps-on-hi: ${on}; --ps-toggle: ${edit.accent}; --ps-on-toggle: ${on} }`);
+    // Neutral as designed, in the card's colour once the user picks one.
+    rules.push(`[data-accent="fill"] { background: ${edit.accent}; color: ${on} }`, `[data-over] { color: ${on} }`, `[data-accent="text"], .ps-liquid-btn { color: ${edit.accent} }`);
+  }
   if (edit.background) rules.push(`:scope { background: linear-gradient(color-mix(in oklab, ${edit.background} 42%, transparent), transparent 85%) }`);
   if (edit.font) rules.push(`:scope { font-family: ${CARD_FONTS[edit.font]} }`);
   if (edit.size) rules.push(`:scope > * { zoom: ${CARD_SIZES[edit.size]} }`);

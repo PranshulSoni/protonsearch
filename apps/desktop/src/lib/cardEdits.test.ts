@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { cardEditCss, cardInnerCss } from "./cardEdits";
+import { islandCardDims, islandWindowWidth } from "../island/islandDims";
+import { cardEditCss, cardGrowth, cardInnerCss } from "./cardEdits";
 
 describe("cardEditCss", () => {
   it("keeps the styles inside their card and picks a readable text colour for the accent", () => {
@@ -9,6 +10,16 @@ describe("cardEditCss", () => {
     expect(css).toContain('[data-part="details"] { display: none }');
     expect(css).toContain("h2 { font-size: 20px }");
     expect(cardEditCss("weather", { accent: "#1a3a8a" })).toContain("--ps-on-hi: #ffffff");
+    // Switches, sliders and buttons that are neutral as designed take it too.
+    expect(css).toContain("--ps-toggle: #ffd400");
+    expect(css).toContain('[data-accent="fill"] { background: #ffd400');
+  });
+
+  it("makes the island grow with a larger card", () => {
+    const calendar = (growth?: number) => islandCardDims({ card: "calendar", stageWidth: 900, compact: false, growth });
+    expect(calendar(cardGrowth({ size: "large" })).width).toBeCloseTo(calendar().width * 1.1);
+    expect(islandWindowWidth(900, cardGrowth({ size: "large" }))).toBeCloseTo(islandWindowWidth(900) * 1.1);
+    expect(cardGrowth({ size: "small" })).toBe(1);
   });
 
   it("leaves a plugin's own content to its frame", () => {

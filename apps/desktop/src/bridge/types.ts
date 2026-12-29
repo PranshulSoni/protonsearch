@@ -416,10 +416,27 @@ export interface PluginStoreListing {
 
 /** What the user fills in to publish a plugin (see src-tauri/src/plugin_store.rs). */
 export interface PluginSubmission {
+  name: string;
+  description: string;
+  /** Instead of the plugin's own: a square PNG, and a 16:9 WebP. */
+  icon: string | null;
+  photo: string | null;
   author: string;
   category: string;
   version: string;
   notes: string;
+}
+
+/** What the user filled in when they last published a plugin. `url` is its review, empty when they sent it themselves. */
+export interface SentPlugin extends Omit<PluginSubmission, "author" | "notes"> {
+  url: string;
+}
+
+export interface Account {
+  /** Their GitHub account, while signed in. */
+  person: { login: string; name: string; picture: string } | null;
+  canSignIn: boolean;
+  sent: Record<string, SentPlugin>;
 }
 
 export interface PluginInfo {

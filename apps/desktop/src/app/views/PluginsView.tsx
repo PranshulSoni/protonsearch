@@ -134,6 +134,7 @@ export default function PluginsView({ open, onNavigate }: { open: string | null;
         card={card}
         onBack={() => onNavigate("plugins")}
         onConfig={(values) => run(() => api.pluginSetConfig(plugin.manifest.id, values))}
+        onPublish={() => onNavigate(`publish:${plugin.manifest.id}`)}
         onVersion={(version) => run(() => switchVersion(plugin.manifest.id, version, true))}
         onRemove={async () => {
           const { id } = plugin.manifest;

@@ -205,6 +205,7 @@ export function MediaCard({
                     type="button"
                     aria-label={playing ? "Pause" : "Play"}
                     title={playing ? "Pause" : "Play"}
+                    data-accent="fill"
                     onClick={togglePlay}
                     className={cn(TRANSPORT, "size-12 bg-fg text-surface hover:bg-fg hover:text-surface")}
                   >

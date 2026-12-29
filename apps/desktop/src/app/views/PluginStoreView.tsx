@@ -8,7 +8,7 @@ import "./settings.css";
 
 const GITHUB = "https://github.com/PranshulSoni/protonsearch/tree/main/plugin-store";
 
-export default function PluginStoreView({ onOpen }: { onOpen: (id: string) => void }) {
+export default function PluginStoreView({ onOpen, onPublish }: { onOpen: (id: string) => void; onPublish: () => void }) {
   const [listings, setListings] = useState<PluginStoreListing[] | null>(null);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
@@ -85,6 +85,9 @@ export default function PluginStoreView({ onOpen }: { onOpen: (id: string) => vo
         ) : null}
         <button type="button" className="btn btn-ghost" onClick={() => void api.openResult({ type: "open_url", url: GITHUB }).catch(() => undefined)}>
           See on GitHub
+        </button>
+        <button type="button" className="btn" onClick={onPublish}>
+          Publish yours
         </button>
       </div>
       {error ? (

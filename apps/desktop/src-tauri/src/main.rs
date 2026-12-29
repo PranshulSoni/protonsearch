@@ -6,6 +6,7 @@
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod account;
 mod cli;
 mod connect;
 mod mcp;
@@ -328,7 +329,8 @@ fn place_island(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
     let max_surface_h = (mh / scale / zoom - 16.0).max(40.0);
     let surface_w = width.clamp(240.0, max_surface_w);
     let surface_h = height.clamp(40.0, max_surface_h);
-    let room_h = ISLAND_MAX_HEIGHT.clamp(40.0, max_surface_h);
+    // A card the user made larger may need more.
+    let room_h = ISLAND_MAX_HEIGHT.max(height).clamp(40.0, max_surface_h);
     let pw = surface_w * zoom * scale;
     let ph = room_h * zoom * scale;
     let (fx, fy) = match placement.anchor {
@@ -2533,12 +2535,44 @@ fn plugin_store_beta(state: tauri::State<'_, AppState>, id: String, on: bool) ->
     plugins::set_beta(&state.data_dir, &id, on)
 }
 
-/// Checks a plugin the user made and puts its package in Downloads, ready to send for review.
+/// Checks a plugin the user made and sends it for review, or puts its package in Downloads.
 #[tauri::command(async)]
-fn plugin_publish(state: tauri::State<'_, AppState>, id: String, form: plugin_store::Submission) -> Result<plugin_store::Prepared, String> {
+fn plugin_publish(state: tauri::State<'_, AppState>, id: String, form: plugin_store::Submission) -> Result<plugin_store::Published, String> {
     let home = std::env::var_os("USERPROFILE").map(PathBuf::from).ok_or("Windows didn't say where your folders are.")?;
     let downloads = home.join("Downloads");
-    plugin_store::prepare(&state.data_dir, if downloads.is_dir() { &downloads } else { &home }, &id, &form)
+    plugin_store::publish(&state.data_dir, if downloads.is_dir() { &downloads } else { &home }, &id, &form)
+}
+
+/// The sign-in the app waits for; another one, or signing out, ends it.
+static SIGN_IN: AtomicUsize = AtomicUsize::new(0);
+
+#[tauri::command(async)]
+fn account(state: tauri::State<'_, AppState>) -> account::Account {
+    account::get(&state.data_dir)
+}
+
+/// Starts signing in to GitHub: gives the code to type, and "account:changed" follows with an
+/// error, or without one once the user is signed in.
+#[tauri::command(async)]
+fn account_sign_in(app: AppHandle, state: tauri::State<'_, AppState>) -> Result<account::Code, String> {
+    let github = account::GitHub::default();
+    let code = github.code()?;
+    let (data_dir, waiting) = (state.data_dir.clone(), code.clone());
+    let turn = SIGN_IN.fetch_add(1, Ordering::SeqCst) + 1;
+    std::thread::spawn(move || {
+        let stop = || SIGN_IN.load(Ordering::SeqCst) != turn;
+        let error = github.wait(&data_dir, &waiting, &stop).err();
+        if !stop() {
+            let _ = app.emit("account:changed", error);
+        }
+    });
+    Ok(code)
+}
+
+#[tauri::command(async)]
+fn account_sign_out(state: tauri::State<'_, AppState>) -> Result<account::Account, String> {
+    SIGN_IN.fetch_add(1, Ordering::SeqCst);
+    account::sign_out(&state.data_dir)
 }
 
 #[tauri::command(async)]
@@ -3431,6 +3465,9 @@ fn main() {
             plugin_store_install,
             plugin_store_beta,
             plugin_publish,
+            account,
+            account_sign_in,
+            account_sign_out,
             plugin_uninstall,
             plugin_create,
             plugin_draft,

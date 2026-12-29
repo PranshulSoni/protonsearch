@@ -9,7 +9,7 @@ import { SegmentedControl, Switch } from "../ui";
 import { PrefRow } from "./PrefRow";
 
 /** A colour that saves a moment after the last change, not on every step of a drag. */
-function Colour({ label, value, onSave }: { label: string; value: string; onSave: (value: string) => void }) {
+export function Colour({ label, value, onSave }: { label: string; value: string; onSave: (value: string) => void }) {
   const timer = useRef(0);
   useEffect(() => () => window.clearTimeout(timer.current), []);
   return (

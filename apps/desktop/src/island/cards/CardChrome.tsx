@@ -40,16 +40,17 @@ export function CardHeader({
   title: string;
   subtitle?: string;
   end?: ReactNode;
-  /** The title is content (a month, a city), so renaming the card leaves it. */
+  /** The title is content (a month, a city), so a new name for the card goes under it. */
   ownTitle?: boolean;
 }) {
   const { name } = useContext(CardEditContext);
+  const under = (ownTitle && name) || subtitle;
   return (
     <header data-part="header" className="flex min-h-9 min-w-0 items-center gap-3">
       <img src={ART[`../../assets/plugins/${logo}.svg`]} alt="" className="size-9 shrink-0" />
       <div className="min-w-0 flex-1">
         <h2 className="truncate text-[16px] font-semibold leading-5 tracking-[-0.015em] text-fg">{(!ownTitle && name) || title}</h2>
-        {subtitle ? <p className="truncate text-[12px] leading-4 text-fg-3">{subtitle}</p> : null}
+        {under ? <p className="truncate text-[12px] leading-4 text-fg-3">{under}</p> : null}
       </div>
       {end}
     </header>

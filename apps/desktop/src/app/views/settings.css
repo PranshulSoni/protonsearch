@@ -619,6 +619,54 @@
   background: var(--ps-surface);
 }
 
+.publish-sent .plugin-logo {
+  width: 64px;
+  height: 64px;
+  margin-bottom: var(--space-4);
+  border-radius: 15px;
+}
+
+.publish-preview ~ :is(.plugin-desc, .page-actions, .state) {
+  margin-top: var(--space-4);
+}
+
+.publish-pick {
+  position: relative;
+  cursor: pointer;
+}
+
+.publish-pick:focus-within {
+  outline: 2px solid var(--ps-accent);
+  outline-offset: 2px;
+}
+
+.account-head .avatar {
+  width: 56px;
+  height: 56px;
+  font-size: 24px;
+}
+
+.account-code {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  user-select: all;
+}
+
+.account-plugins {
+  margin: 0;
+  list-style: none;
+}
+
+/* A whole line of text, under its title. */
+.prefs-row-control:has(.input-wide) {
+  flex: 1 1 100%;
+}
+
+.prefs-row-control .input-wide {
+  width: 100%;
+}
+
 .prefs-row-control .input-version {
   width: 90px;
 }

@@ -144,7 +144,7 @@ function Tile({
       onClick={onClick}
       className="flex min-w-0 flex-col items-center gap-1.5 rounded-[18px] bg-raised px-1 pt-2.5 pb-2 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-hi disabled:opacity-40"
     >
-      <span className={cn(ROUND, on ? "text-white" : "bg-active text-fg")} style={on ? { background: color } : undefined}>
+      <span data-accent={on ? "fill" : undefined} className={cn(ROUND, on ? "text-white" : "bg-active text-fg")} style={on ? { background: color } : undefined}>
         <Icon size={19} aria-hidden="true" />
       </span>
       <span className="w-full truncate text-center text-[12px] leading-4 text-fg-2">{label}</span>

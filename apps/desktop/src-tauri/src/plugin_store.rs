@@ -5,6 +5,7 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::account;
 use crate::plugins::{self, Manifest, PluginInfo};
 
 /// The catalog and every package live in the main branch (plugin-store/), not in
@@ -240,16 +241,31 @@ pub fn install(data_dir: &Path, id: &str, approval: &str, progress: &dyn Fn(&str
 /// What the user filled in to publish a plugin.
 #[derive(Deserialize)]
 pub struct Submission {
+    name: String,
+    description: String,
     author: String,
     category: String,
     version: String,
     notes: String,
+    /// A logo and picture the user picked, instead of the plugin's own: a square PNG, and WebP.
+    icon: Option<String>,
+    photo: Option<String>,
 }
 
-/// A plugin ready to send: the file to attach, and the GitHub page to attach it to.
+/// A checked package.
+struct Ready {
+    file: String,
+    text: String,
+    title: String,
+    about: String,
+    manifest: Manifest,
+}
+
+/// How a plugin went out. Without `file` it is sent and `url` is its review; with it, the user
+/// attaches that file on the page at `url` themselves.
 #[derive(Serialize, Debug)]
-pub struct Prepared {
-    file: std::path::PathBuf,
+pub struct Published {
+    file: Option<std::path::PathBuf>,
     url: String,
 }
 
@@ -271,46 +287,130 @@ fn private(text: &str) -> Option<&'static str> {
         .then_some("It has a path in your own Windows folder in its code. Ask your AI to take it out, then try again.")
 }
 
-/// Checks a plugin and writes the package to `folder`. Nothing is sent: the user attaches the
-/// file on GitHub themselves.
-pub fn prepare(data_dir: &Path, folder: &Path, id: &str, form: &Submission) -> Result<Prepared, String> {
+/// Why a logo the user picked can't be used.
+fn logo_problem(icon: &str) -> Option<&'static str> {
+    use base64::Engine;
+    let bytes = icon.strip_prefix("data:image/png;base64,").and_then(|body| base64::engine::general_purpose::STANDARD.decode(body).ok());
+    let side = |at: usize| bytes.as_ref()?.get(at..at + 4).map(|part| u32::from_be_bytes([part[0], part[1], part[2], part[3]]));
+    match (side(16), side(20)) {
+        (Some(width), Some(height)) if width == height && (128..=1024).contains(&width) && icon.len() <= 400 * 1024 => None,
+        _ => Some("The logo must be a square picture, at least 128 pixels wide."),
+    }
+}
+
+/// One line of the user's own words.
+fn line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ").chars().filter(|c| !c.is_control()).collect()
+}
+
+/// Checks a plugin and makes its package.
+fn prepare(data_dir: &Path, id: &str, form: &Submission) -> Result<Ready, String> {
     let plugin = plugins::list(data_dir).into_iter().find(|plugin| plugin.manifest.id == id).ok_or("Unknown plugin.")?;
     if plugin.builtin || plugin.from_store {
         return Err("Only a plugin you made can be published.".into());
     }
     let (mut manifest, files) = plugins::package(data_dir, id)?;
-    manifest.author = form.author.trim().chars().filter(|c| !c.is_control()).take(40).collect();
+    manifest.name = line(&form.name);
+    manifest.description = line(&form.description);
+    manifest.author = line(&form.author);
     manifest.version = form.version.trim().to_owned();
     let notes: String = form.notes.trim().chars().take(500).collect();
-    if manifest.author.is_empty() {
+    if !(2..=30).contains(&manifest.name.chars().count()) {
+        return Err("Give it a name of 2 to 30 letters.".into());
+    }
+    if !(15..=80).contains(&manifest.description.chars().count()) {
+        return Err("Describe what it does in one line of 15 to 80 letters.".into());
+    }
+    if !(1..=40).contains(&manifest.author.chars().count()) {
         return Err("Add the name people will see as its author.".into());
     }
     if !CATEGORIES.contains(&form.category.as_str()) {
         return Err("Pick a category.".into());
     }
     store_problem(&manifest)?;
+    let mut broken = if let Some(icon) = &form.icon {
+        if let Some(problem) = logo_problem(icon) {
+            return Err(problem.into());
+        }
+        manifest.icon = Some(icon.clone());
+        crate::plugin_rules::content_problems(&manifest, &files)
+    } else {
+        crate::plugin_rules::problems(&manifest, &files)
+    };
+    broken.dedup();
+    if let Some(photo) = &form.photo {
+        if !photo.starts_with("data:image/webp;base64,") || photo.len() > 1200 * 1024 {
+            return Err("The picture couldn't be used. Pick another one.".into());
+        }
+        manifest.photo = Some(photo.clone());
+    }
     if manifest.photo.is_none() {
-        return Err("It has no screenshot yet. Ask your AI to save it again: Swoop takes the screenshot then.".into());
+        return Err("It has no picture yet. Add one of the card.".into());
     }
-    let broken = crate::plugin_rules::problems(&manifest, &files);
     if !broken.is_empty() {
-        return Err(format!("Ask your AI to fix this first: {}", broken.join(" ")));
+        return Err(format!("The card needs a fix first: {}", broken.join(" ")));
     }
-    let shared = serde_json::to_string(&Manifest { icon: None, photo: None, ..manifest.clone() }).map_err(|e| e.to_string())?;
+    let shared = serde_json::to_string(&plain(&manifest)).map_err(|e| e.to_string())?;
     if let Some(problem) = files.values().chain([&shared, &notes]).find_map(|text| private(text)) {
         return Err(problem.into());
     }
-    let package = serde_json::json!({"manifest": manifest, "files": files, "category": form.category, "notes": notes});
-    let file = folder.join(format!("{id}-{}.psplugin.json", manifest.version));
-    std::fs::write(&file, package.to_string()).map_err(|error| format!("Couldn't save the file: {error}"))?;
-    let body = format!(
-        "**Drag `{}` from your Downloads folder into this box, then press Create.**\n\n{}\n\nCategory: {}\n",
-        file.file_name().unwrap_or_default().to_string_lossy(),
-        manifest.description,
-        form.category,
-    );
-    let url = url::Url::parse_with_params(SUBMIT_URL, [("title", format!("Plugin: {} {}", manifest.name, manifest.version)), ("body", body)]);
-    Ok(Prepared { file, url: url.map_err(|e| e.to_string())?.into() })
+    Ok(Ready {
+        file: format!("{id}-{}.psplugin.json", manifest.version),
+        title: format!("Plugin: {} {}", manifest.name, manifest.version),
+        about: format!("{}\n\nBy {}. Category: {}\n\n{notes}", manifest.description, manifest.author, form.category),
+        text: serde_json::json!({"manifest": manifest, "files": files, "category": form.category, "notes": notes}).to_string(),
+        manifest,
+    })
+}
+
+/// Why the Store can't take this version of a plugin beside what it has.
+fn taken(registry: &Registry, manifest: &Manifest) -> Option<String> {
+    let same = |a: &str, b: &str| a.trim().to_lowercase() == b.trim().to_lowercase();
+    for listed in &registry.plugins {
+        if listed.manifest.id != manifest.id {
+            if same(&listed.manifest.name, &manifest.name) {
+                return Some(format!("The Store already has a plugin called {}. Pick another name.", listed.manifest.name));
+            }
+            continue;
+        }
+        if !same(&listed.manifest.author, &manifest.author) {
+            return Some(format!("The Store already has this plugin, by {}.", listed.manifest.author));
+        }
+        if std::iter::once(listed).chain(&listed.versions).any(|one| one.manifest.version == manifest.version) {
+            return Some(format!("Version {} is already in the Store. Use a higher number.", manifest.version));
+        }
+    }
+    None
+}
+
+/// Checks a plugin and sends it for review with the user's GitHub account. Not signed in, its
+/// package goes to `folder` and the user attaches it on GitHub: nothing is sent.
+pub fn publish(data_dir: &Path, folder: &Path, id: &str, form: &Submission) -> Result<Published, String> {
+    let ready = prepare(data_dir, id, form)?;
+    if let Some(problem) = taken(&fetch_registry()?, &ready.manifest) {
+        return Err(problem);
+    }
+    let sent = account::GitHub::default().submit(data_dir, &ready.file, &ready.text, &ready.title, &ready.about)?;
+    let published = match &sent {
+        Some(url) => Published { file: None, url: url.clone() },
+        None => {
+            let file = folder.join(&ready.file);
+            std::fs::write(&file, &ready.text).map_err(|error| format!("Couldn't save the file: {error}"))?;
+            let body = format!("**Drag `{}` from your Downloads folder into this box, then press Create.**\n\n{}", ready.file, ready.about);
+            let url = url::Url::parse_with_params(SUBMIT_URL, [("title", &ready.title), ("body", &body)]).map_err(|e| e.to_string())?;
+            Published { file: Some(file), url: url.into() }
+        }
+    };
+    account::note_sent(data_dir, id, account::Sent {
+        name: ready.manifest.name,
+        description: ready.manifest.description,
+        category: form.category.clone(),
+        version: ready.manifest.version,
+        icon: form.icon.clone(),
+        photo: form.photo.clone(),
+        url: sent.unwrap_or_default(),
+    })?;
+    Ok(published)
 }
 
 #[cfg(test)]
@@ -427,6 +527,67 @@ mod tests {
             let package = store.join("packages").join(url.rsplit('/').next().unwrap());
             release.verify(&std::fs::read(&package).unwrap()).unwrap_or_else(|error| panic!("{}: {error}", package.display()));
         }
+    }
+
+    #[test]
+    fn a_plugin_is_checked_before_it_is_published() {
+        let data = std::env::temp_dir().join(format!("ps-publish-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&data);
+        let folder = plugins::plugins_dir(&data).join("moon");
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("manifest.json"), r#"{"id":"moon","name":"x","version":"1.0.0","apiVersion":1,"card":"card.html","description":"x"}"#).unwrap();
+        std::fs::write(folder.join("card.html"), "<p>Full moon</p>").unwrap();
+        let png = |width: u32, height: u32| {
+            use base64::Engine;
+            let bytes = [&b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"[..], &width.to_be_bytes(), &height.to_be_bytes()].concat();
+            Some(format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+        };
+        let form = || Submission {
+            name: " Moon  Phase ".into(),
+            description: "Shows tonight's moon and when it is full.".into(),
+            author: "Alex".into(),
+            category: "Fun".into(),
+            version: "1.0.0".into(),
+            notes: String::new(),
+            icon: png(256, 256),
+            photo: Some("data:image/webp;base64,AAAA".into()),
+        };
+        let check = |form: Submission| prepare(&data, "moon", &form);
+        // With SWOOP_LIVE=1, against the real catalog too. Not signed in, so nothing is sent.
+        if std::env::var_os("SWOOP_LIVE").is_some() {
+            let out = publish(&data, &data, "moon", &form()).unwrap();
+            assert!(out.file.is_some_and(|file| file.is_file()) && out.url.starts_with(SUBMIT_URL), "{}", out.url);
+            assert!(serde_json::to_string(&account::get(&data)).unwrap().contains("Moon Phase"));
+        }
+        let ready = check(form()).unwrap_or_else(|error| panic!("{error}"));
+        assert_eq!((ready.manifest.name.as_str(), ready.file.as_str()), ("Moon Phase", "moon-1.0.0.psplugin.json"));
+        for (what, wrong) in [
+            ("name", Submission { name: "M".into(), ..form() }),
+            ("Describe", Submission { description: "Moon.".into(), ..form() }),
+            ("author", Submission { author: " ".into(), ..form() }),
+            ("category", Submission { category: "Moons".into(), ..form() }),
+            ("version", Submission { version: "1".into(), ..form() }),
+            ("square", Submission { icon: png(300, 200), ..form() }),
+            ("square", Submission { icon: png(64, 64), ..form() }),
+            ("icon", Submission { icon: None, ..form() }),
+            ("picture", Submission { photo: None, ..form() }),
+            ("secret", Submission { notes: format!("sk-{}", "a1B2".repeat(8)), ..form() }),
+        ] {
+            let error = check(wrong).err().unwrap_or_default();
+            assert!(error.contains(what), "{what}: {error}");
+        }
+
+        let mut listed = release("1.0.0");
+        listed["category"] = "Fun".into();
+        listed["manifest"]["author"] = "Alex".into();
+        let registry = |listed: serde_json::Value| parse_registry(&serde_json::to_vec(&serde_json::json!({"schema_version": 1, "plugins": [listed]})).unwrap()).unwrap();
+        let mine = |id: &str, name: &str, version: &str, author: &str| Manifest { id: id.into(), name: name.into(), version: version.into(), author: author.into(), ..ready.manifest.clone() };
+        let registry = registry(listed);
+        assert!(taken(&registry, &mine("moon", "example", "1.0.0", "Mira")).unwrap().contains("another name"));
+        assert!(taken(&registry, &mine("example", "Example", "1.1.0", "Mira")).unwrap().contains("by Alex"));
+        assert!(taken(&registry, &mine("example", "Example", "1.0.0", "alex")).unwrap().contains("higher number"));
+        assert!(taken(&registry, &mine("example", "Example", "1.1.0", "Alex")).is_none());
+        std::fs::remove_dir_all(&data).unwrap();
     }
 
     #[test]

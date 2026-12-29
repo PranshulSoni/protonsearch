@@ -1,3 +1,4 @@
+<style>#to-name { color: var(--accent) }</style>
 <div class="hero" role="status"><span id="out"></span><span id="to-name"></span></div>
 <div class="row">
   <input id="value" type="number" value="1" aria-label="Value" />
@@ -25,7 +26,7 @@
   function update() {
     const kind = $("kind").value, v = Number($("value").value), a = $("from").value, b = $("to").value;
     const r = kind === "Temperature" ? temp(v, a, b) : (v * KINDS[kind][a]) / KINDS[kind][b];
-    $("out").textContent = Number.isFinite(r) ? String(Number(r.toFixed(4))) : "–";
+    $("out").textContent = Number.isFinite(r) ? String(Number(r.toFixed(Math.max(0, Math.min(10, Number(swoop.config.decimals ?? 4)))))) : "–";
     $("to-name").textContent = b;
   }
   function setKind() {
