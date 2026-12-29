@@ -54,7 +54,7 @@ html[data-window="island"] #root {
   flex: none;
   box-sizing: border-box;
   isolation: isolate;
-  contain: paint;
+  contain: layout paint;
   background: var(--island-panel);
   background-clip: padding-box;
   border: 1px solid var(--island-border);
@@ -93,9 +93,8 @@ html[data-window="island"] #root {
 /* The shadow sits under the silhouette, so it never shows inside its corners. */
 .island-host[data-anchor^="top"] .island-notch {
   border-radius: 0 0 var(--island-r) var(--island-r);
-  box-shadow:
-    0 26px 54px rgba(0, 0, 0, 0.28),
-    0 3px 8px rgba(0, 0, 0, 0.16);
+  /* Kept small: it is drawn again on every frame of the morph, and a wide blur cost 90 MB. */
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
 }
 
 .island-host[data-anchor^="top"] .island-notch:has(.island-surface--hidden) {
@@ -192,6 +191,12 @@ html[data-window="island"] #root {
   height: var(--island-h);
 }
 
+/* The dots' row stays free below a card, or it sits too low and jumps up at the end. */
+.island-surface--expanded.island-surface--opening .island-inner,
+.island-surface--expanded.island-surface--closing .island-inner {
+  margin-bottom: var(--island-dots-h);
+}
+
 .island-surface--opening {
   animation: island-shadow-in 300ms ease-out both;
 }
@@ -254,10 +259,10 @@ html[data-window="island"] #root {
 }
 
 .island-surface--expanded .island-inner {
-  height: calc(100% - var(--island-dots-h));
-  flex: 0 0 calc(100% - var(--island-dots-h));
-  max-height: calc(100% - var(--island-dots-h));
-  /* Laid out once at the final width while the surface springs around it: reflowing on every
+  /* Not a share of the surface: that springs, and this must not. */
+  flex: none;
+  height: calc(var(--island-h) - 2px - var(--island-dots-h));
+  /* Laid out once at the final size while the surface springs around it: reflowing on every
      frame cost time, and a plugin card's frame (another process) held up each one. */
   align-self: center;
   width: calc(var(--island-w) - 2px);
@@ -455,6 +460,42 @@ html[data-window="island"] #root {
 }
 
 /* ---------- Page dots ---------- */
+
+/* More cards than fit: the row slides with the active one, and shrinks where it goes on. */
+.island-dot-button.is-edge .island-dot {
+  width: 3px;
+  height: 3px;
+}
+
+.island-arrange {
+  position: absolute;
+  right: 14px;
+  bottom: 2px;
+  z-index: 4;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ps-fg-3);
+  cursor: pointer;
+  animation: island-fade-in 220ms 200ms both;
+}
+
+.island-arrange:hover {
+  background: var(--ps-hover);
+  color: var(--ps-fg);
+}
+
+.island-arrange:focus-visible {
+  outline: 2px solid var(--island-focus);
+}
+
+.island-surface--closing .island-arrange {
+  animation: island-fade-out 110ms ease-in both;
+}
 
 .island-dots {
   position: absolute;

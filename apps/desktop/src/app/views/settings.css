@@ -188,6 +188,16 @@
   pointer-events: none;
 }
 
+.plugin-card.is-movable {
+  cursor: grab;
+}
+
+.plugin-hint {
+  margin: 0 0 14px;
+  color: var(--ps-ink-2);
+  font-size: var(--ps-text-small);
+}
+
 /* Being dragged: lifted, and out of the way of what's under it. */
 .plugin-card.is-dragging {
   cursor: grabbing;

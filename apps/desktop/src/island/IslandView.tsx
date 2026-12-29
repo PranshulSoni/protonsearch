@@ -14,6 +14,7 @@ import { mergeOrder, placeOf, replacedCard, sortByOrder } from "../app/islandLog
 import { CardEditContext, useCardEdits, useCardEditStyles } from "../lib/cardEdits";
 import { onPai, PAI_ISLAND_EVENT, type PaiAction } from "../app/paiActions";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { LayoutGrid } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion, type Transition } from "motion/react";
 import { api, isTauriRuntime } from "../bridge/api";
 import type { IslandCardId, SearchResult, SearchScope } from "../bridge/types";
@@ -186,9 +187,14 @@ export default function IslandView() {
   const visibilityRef = useRef("shown");
   const renders = (window as unknown as { __islandRenders?: number });
   renders.__islandRenders = (renders.__islandRenders ?? 0) + 1;
-  // Prefetch all card data as soon as the island webview has bootstrap settings,
-  // so a card switch is a render-only change (sources-content perf finding).
-  const controls = useIslandControls(bootstrap.ready, activeCard === "media" && visibility !== "hidden");
+  // Focused loading: only the card on screen is drawn and gets data. Its two neighbours load
+  // their data once the island has settled, so a swipe finds them ready; the rest load nothing.
+  const near = (...ids: IslandCardId[]) => {
+    if (!bootstrap.ready || visibility === "hidden") return false;
+    const at = cards.indexOf(activeCard);
+    return ids.some((id) => id === activeCard || (visibility === "shown" && (id === cards[at - 1] || id === cards[at + 1])));
+  };
+  const controls = useIslandControls(near("media", "controls"), activeCard === "media" && visibility !== "hidden");
 
 
   const inputRef = useRef<HTMLInputElement>(null);
@@ -205,28 +211,15 @@ export default function IslandView() {
   const hideRef = useRef<() => void>(() => undefined);
 
   const [clipboardRevision, setClipboardRevision] = useState(0);
-  const [browserRevision, setBrowserRevision] = useState(0);
-  const [gitRevision, setGitRevision] = useState(0);
-
-  useEffect(() => {
-    if (activeCard === "clipboard") {
-      setClipboardRevision((r) => r + 1);
-    } else if (activeCard === "browser") {
-      setBrowserRevision((r) => r + 1);
-    } else if (activeCard === "git") {
-      setGitRevision((r) => r + 1);
-    }
-  }, [activeCard]);
 
   const searchState = useIslandSearch(
     scope,
     query,
     bootstrap.ready && activeCard === "search",
   );
-  // Warm every card's data in parallel while the compact pill is shown.
-  const clipboardState = useIslandSearch("clipboard", "", bootstrap.ready, clipboardRevision);
-  const browserState = useIslandSearch("browser", "", bootstrap.ready, browserRevision);
-  const gitState = useIslandSearch("git", "", bootstrap.ready, gitRevision);
+  const clipboardState = useIslandSearch("clipboard", "", near("clipboard"), clipboardRevision);
+  const browserState = useIslandSearch("browser", "", near("browser"));
+  const gitState = useIslandSearch("git", "", near("git"));
 
   const stageParam = Number(new URLSearchParams(window.location.search).get("stage") ?? "0");
   const monitor = useMemo(() => {
@@ -283,7 +276,7 @@ export default function IslandView() {
   const surfaceDims = alertItem
     ? { ...dims, width: Math.min(440, dims.width), height: 72, radius: 36 }
     : arranging
-      ? { ...dims, width: Math.min(500, islandWindowWidth(stageWidth)), height: 84 + iconRows * 88, radius: 38 }
+      ? { ...dims, width: Math.min(500, islandWindowWidth(stageWidth)), height: Math.min(MAX_ISLAND_HEIGHT, 84 + iconRows * 88), radius: 38 }
     : fitted == null
       ? dims
       : { ...dims, height: fitted };
@@ -344,9 +337,11 @@ export default function IslandView() {
       geometrySettleTimerRef.current = null;
     }, duration);
   }, [fitWindow]);
+  // Also once it is open: opening reserves a guess, which stays when the height is the same as last time.
+  const settledOpen = visibility === "shown";
   useLayoutEffect(() => {
     armSettle(surfaceDims.height);
-  }, [armSettle, surfaceDims.height]);
+  }, [armSettle, surfaceDims.height, settledOpen]);
 
   useEffect(() => {
     if (searchState.pending || typedAtRef.current === 0) return;
@@ -618,7 +613,6 @@ export default function IslandView() {
         // duplicate island:shown handlers and duplicate island-open perf marks.
         const offShown = await listen<{ peek?: boolean }>("island:shown", ({ payload }) => {
           paiReturnRef.current = false;
-          setClipboardRevision((r) => r + 1);
           if (switchTimerRef.current != null) window.clearTimeout(switchTimerRef.current);
           switchTimerRef.current = null;
           pendingSwitchRef.current = null;
@@ -1052,6 +1046,11 @@ export default function IslandView() {
           </AnimatePresence>
         </div>
         {dots}
+        {showDots && !compact && cards.length > 1 ? (
+          <button type="button" className="island-arrange" aria-label="Arrange cards" title="Arrange cards" onClick={() => setArranging(true)}>
+            <LayoutGrid size={15} aria-hidden="true" />
+          </button>
+        ) : null}
       </motion.div>
       </div>
     </div>

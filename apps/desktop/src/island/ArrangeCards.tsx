@@ -32,7 +32,7 @@ export function ArrangeCards({
       <ReorderGrid
         ids={cards}
         label="Island cards"
-        className="island-icons grid grid-cols-5 gap-y-3"
+        className="island-icons grid min-h-0 flex-1 auto-rows-min grid-cols-5 gap-y-3 overflow-x-hidden overflow-y-auto"
         itemLabel={(id) => islandCardLabel(id as IslandCardId)}
         onOrder={onOrder}
         render={(id) => (

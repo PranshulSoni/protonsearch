@@ -418,6 +418,8 @@ export interface PluginInfo {
   enabled: boolean;
   runnable: boolean;
   issues: string[];
+  /** Its main.js answers searches. */
+  searches?: boolean;
   config: Record<string, unknown>;
 }
 

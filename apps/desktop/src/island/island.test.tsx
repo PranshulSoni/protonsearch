@@ -390,7 +390,7 @@ describe("V9 island surface", () => {
     await settle(400);
     const dots = [...element.querySelectorAll(".island-dot-button")].map((dot) => dot.getAttribute("aria-label"));
     expect(active()).toBe(dots[(dots.indexOf("Go to Agents card") + 3) % dots.length]);
-  });
+  }, 15_000); // It swipes in real time.
 
   it("keeps now-playing live only while the Media card is on screen", async () => {
     const session = {

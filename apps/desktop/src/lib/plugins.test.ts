@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { api } from "../bridge/api";
 import type { PluginInfo } from "../bridge/types";
-import { loadPlugins, pluginHost, prelude, toResults } from "./plugins";
+import { forgetPlugins, pluginHost, prelude, searchPlugins, toResults } from "./plugins";
 import unitConverter from "../../src-tauri/plugins/unit-converter/main.js?raw";
 import googleSearch from "../../src-tauri/plugins/google-search/main.js?raw";
 import googleLens from "../../src-tauri/plugins/google-lens/main.js?raw";
@@ -40,29 +40,34 @@ describe("plugin runtime", () => {
     expect(online.Worker).toBeUndefined();
   });
 
-  it("does not start stale plugin code after a newer load", async () => {
-    const installed = plugin("store-plugin");
+  it("starts only the plugins a search needs, and never old code", async () => {
+    const card = { ...plugin("card-only"), searches: false };
     let finishOld!: (source: string) => void;
     const stale = new Promise<string>((resolve) => { finishOld = resolve; });
-    const source = vi.spyOn(api, "pluginSource").mockReturnValueOnce(stale).mockResolvedValueOnce("// new");
-    const list = vi.spyOn(api, "pluginsList").mockResolvedValue([installed]);
-    const started: string[] = [];
+    const source = vi.spyOn(api, "pluginSource").mockReturnValueOnce(stale).mockResolvedValue("// new");
+    const list = vi.spyOn(api, "pluginsList").mockResolvedValue([plugin("finder"), card]);
+    let started = 0;
+    let stopped = 0;
     vi.stubGlobal("URL", { createObjectURL: () => "blob:plugin", revokeObjectURL: () => undefined });
     vi.stubGlobal("Worker", class {
-      constructor(url: string) { started.push(url); }
-      terminate() {}
+      onmessage?: (event: unknown) => void;
+      constructor() { started += 1; }
+      postMessage({ id }: { id: number }) { this.onmessage?.({ data: { id, results: [{ title: "Found", copy: "x" }] } }); }
+      terminate() { stopped += 1; }
     });
+    forgetPlugins();
     try {
-      const first = loadPlugins();
-      await Promise.resolve();
-      expect(source).toHaveBeenCalledTimes(1);
-      await loadPlugins();
+      const old = searchPlugins("a");
+      await vi.waitFor(() => expect(source).toHaveBeenCalledOnce());
+      forgetPlugins();
+      expect((await searchPlugins("a")).map((r) => r.title)).toEqual(["Found"]);
       finishOld("// old");
-      await first;
-      expect(started).toEqual(["blob:plugin"]);
+      expect(await old).toEqual([]);
+      await searchPlugins("ab");
+      expect([started, source.mock.calls.map(([id]) => id)]).toEqual([1, ["finder", "finder"]]);
+      forgetPlugins();
+      await vi.waitFor(() => expect(stopped).toBe(1));
     } finally {
-      list.mockResolvedValue([]);
-      await loadPlugins();
       source.mockRestore();
       list.mockRestore();
       vi.unstubAllGlobals();

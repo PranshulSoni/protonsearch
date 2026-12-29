@@ -4,6 +4,9 @@ import type { IslandCardId } from "../../bridge/types";
 import { cn } from "@/lib/utils";
 import { islandCardLabel } from "../islandDims";
 
+/** Most dots in the row; with more cards it shows the ones around the active card. */
+const MOST = 15;
+
 const GLIDE: Transition = { type: "spring", stiffness: 420, damping: 34 };
 
 /**
@@ -32,6 +35,8 @@ export function GooeyNav({
   const release = () => window.clearTimeout(hold.current);
   useEffect(() => release, []);
   if (cards.length === 0) return null;
+  const first = Math.max(0, Math.min(cards.indexOf(active) - (MOST >> 1), cards.length - MOST));
+  const shown = cards.slice(first, first + MOST);
   return (
     <nav
       className={"island-dots" + (compact ? " island-dots--compact" : "")}
@@ -67,13 +72,14 @@ export function GooeyNav({
           </filter>
         </defs>
       </svg>
-      {cards.map((card) => {
+      {shown.map((card, index) => {
         const isActive = card === active;
+        const goesOn = (index === 0 && first > 0) || (index === MOST - 1 && first + MOST < cards.length);
         return (
           <button
             key={card}
             type="button"
-            className={"island-dot-button" + (isActive ? " is-active" : "")}
+            className={"island-dot-button" + (isActive ? " is-active" : goesOn ? " is-edge" : "")}
             aria-current={isActive ? "page" : undefined}
             aria-label={"Go to " + islandCardLabel(card) + " card"}
             onClick={() => {

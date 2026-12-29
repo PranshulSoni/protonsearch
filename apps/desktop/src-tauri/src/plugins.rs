@@ -178,8 +178,26 @@ pub struct PluginInfo {
     pub runnable: bool,
     /// Why it can't run, in plain words (empty when runnable).
     pub issues: Vec<String>,
+    /// Its main.js answers searches, so it is needed while the user types.
+    pub searches: bool,
     pub config: BTreeMap<String, serde_json::Value>,
 }
+
+/// How main.js says it answers searches (see plugins.ts and AUTHORING.md).
+const SEARCHES: &str = "onSearch";
+
+/// What a plugin's files say, before the user's choices.
+#[derive(Clone)]
+struct Found {
+    manifest: Manifest,
+    builtin: bool,
+    issues: Vec<String>,
+    searches: bool,
+}
+
+type Stamp = std::time::SystemTime;
+/// Installed plugins as last read, with when their manifest and main.js changed.
+static READ: Mutex<BTreeMap<PathBuf, (Stamp, Option<Stamp>, Found)>> = Mutex::new(BTreeMap::new());
 
 #[derive(Serialize, Deserialize, Default)]
 struct State {
@@ -477,21 +495,39 @@ fn problems(manifest: &Manifest) -> Vec<String> {
 }
 
 /// Every plugin: built-in ones, then installed folders (a folder with a built-in's id is skipped).
+///
+/// Windows, programs and every opening card ask for this, so a plugin's files are read again
+/// only after they changed. The picture is left out: `photo` is the address `photo()` answers.
 pub fn list(data_dir: &Path) -> Vec<PluginInfo> {
     let state = load_state(data_dir);
-    let mut found: Vec<(Manifest, bool, Vec<String>)> = Vec::new();
-    for (text, _) in BUILTIN {
+    let mut found: Vec<Found> = Vec::new();
+    for (text, files) in BUILTIN {
         if let Ok(manifest) = serde_json::from_str::<Manifest>(text) {
-            found.push((manifest, true, Vec::new()));
+            let searches = files.iter().any(|(name, body)| manifest.main.as_deref() == Some(*name) && body.contains(SEARCHES));
+            let issues = problems(&manifest);
+            found.push(Found { manifest, builtin: true, issues, searches });
         }
     }
+    let mut read = READ.lock().unwrap_or_else(|error| error.into_inner());
     if let Ok(entries) = std::fs::read_dir(plugins_dir(data_dir)) {
         for entry in entries.flatten() {
-            let path = entry.path().join("manifest.json");
-            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            let folder = entry.path();
+            let changed = |file: &str| std::fs::metadata(folder.join(file)).and_then(|meta| meta.modified()).ok();
+            let Some(stamp) = changed("manifest.json") else { continue };
+            if let Some((_, _, known)) = read.get(&folder).filter(|(at, main, known)| *at == stamp && *main == known.manifest.main.as_deref().filter(|file| valid_file(file, ".js")).and_then(changed)) {
+                if !found.iter().any(|other| other.manifest.id == known.manifest.id) {
+                    found.push(known.clone());
+                }
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(folder.join("manifest.json")) else { continue };
             match serde_json::from_str::<Manifest>(&text) {
-                Ok(manifest) if found.iter().any(|(m, _, _)| m.id == manifest.id) => {}
-                Ok(manifest) => {
+                Ok(manifest) if found.iter().any(|other| other.manifest.id == manifest.id) => {}
+                Ok(mut manifest) => {
+                    let code = manifest.main.clone().filter(|file| valid_file(file, ".js"));
+                    let main = code.as_deref().and_then(changed);
+                    let searches = code.is_some_and(|file| std::fs::read_to_string(folder.join(file)).is_ok_and(|code| code.contains(SEARCHES)));
+                    let path = folder.clone();
                     let folder = entry.file_name().to_string_lossy().to_string();
                     let mut issues = Vec::new();
                     if manifest.native_card.is_some() {
@@ -500,12 +536,21 @@ pub fn list(data_dir: &Path) -> Vec<PluginInfo> {
                     if folder != manifest.id {
                         issues.push(format!("Folder \"{folder}\" doesn't match the plugin id."));
                     }
-                    found.push((manifest, false, issues));
+                    if issues.is_empty() {
+                        issues = problems(&manifest);
+                    }
+                    if manifest.photo.is_some() {
+                        let version = stamp.duration_since(std::time::UNIX_EPOCH).map_or(0, |at| at.as_millis());
+                        manifest.photo = Some(format!("http://pscard.localhost/{}/photo?{version}", manifest.id));
+                    }
+                    let plugin = Found { manifest, builtin: false, issues, searches };
+                    read.insert(path, (stamp, main, plugin.clone()));
+                    found.push(plugin);
                 }
                 Err(error) => {
                     let folder = entry.file_name().to_string_lossy().to_string();
-                    found.push((
-                        Manifest {
+                    found.push(Found {
+                        manifest: Manifest {
                             id: folder.clone(),
                             name: folder,
                             version: "0".into(),
@@ -528,22 +573,21 @@ pub fn list(data_dir: &Path) -> Vec<PluginInfo> {
                             sample: None,
                             dependencies: BTreeMap::new(),
                         },
-                        false,
-                        vec![format!("manifest.json can't be read: {error}")],
-                    ));
+                        builtin: false,
+                        issues: vec![format!("manifest.json can't be read: {error}")],
+                        searches: false,
+                    });
                 }
             }
         }
     }
+    drop(read);
     let enabled = |id: &str| !state.disabled.iter().any(|d| d == id);
     let versions: BTreeMap<String, (String, bool)> =
-        found.iter().map(|(m, _, _)| (m.id.clone(), (m.version.clone(), enabled(&m.id)))).collect();
+        found.iter().map(|Found { manifest: m, .. }| (m.id.clone(), (m.version.clone(), enabled(&m.id)))).collect();
     found
         .into_iter()
-        .map(|(manifest, builtin, mut issues)| {
-            if issues.is_empty() {
-                issues.extend(problems(&manifest));
-            }
+        .map(|Found { manifest, builtin, mut issues, searches }| {
             for (dep, min) in &manifest.dependencies {
                 match versions.get(dep) {
                     None => issues.push(format!("Needs the \"{dep}\" plugin.")),
@@ -566,9 +610,25 @@ pub fn list(data_dir: &Path) -> Vec<PluginInfo> {
                     }
                 }
             }
-            PluginInfo { enabled: enabled(&manifest.id), runnable: issues.is_empty(), issues, builtin, from_store: state.store.contains(&manifest.id), config, manifest }
+            PluginInfo { enabled: enabled(&manifest.id), runnable: issues.is_empty(), issues, builtin, searches, from_store: state.store.contains(&manifest.id), config, manifest }
         })
         .collect()
+}
+
+/// The picture `list` leaves out: its kind and bytes.
+pub fn photo(data_dir: &Path, id: &str) -> Option<(String, Vec<u8>)> {
+    use base64::Engine;
+    if !valid_id(id) {
+        return None;
+    }
+    let manifest: Manifest = serde_json::from_str(&std::fs::read_to_string(plugins_dir(data_dir).join(id).join("manifest.json")).ok()?).ok()?;
+    let photo = manifest.photo?;
+    let (kind, body) = photo.strip_prefix("data:")?.split_once(',')?;
+    let bytes = match kind.strip_suffix(";base64") {
+        Some(_) => base64::engine::general_purpose::STANDARD.decode(body.trim()).ok()?,
+        None => crate::plugin_rules::svg(&photo)?.into_bytes(),
+    };
+    Some((kind.split(';').next()?.to_owned(), bytes))
 }
 
 /// A plugin's main.js or card.html. Only the files its manifest names can be read.
@@ -597,7 +657,13 @@ pub fn source(data_dir: &Path, id: &str, file: &str) -> Result<String, String> {
 /// A plugin's manifest and all its files, whether or not it is on. For AI agents to read.
 pub fn package(data_dir: &Path, id: &str) -> Result<(Manifest, BTreeMap<String, String>), String> {
     let plugin = list(data_dir).into_iter().find(|p| p.manifest.id == id).ok_or("Unknown plugin.")?;
-    if let Some(issue) = problems(&plugin.manifest).into_iter().next() {
+    let mut manifest = plugin.manifest;
+    if !plugin.builtin {
+        // With its picture.
+        let text = std::fs::read_to_string(plugins_dir(data_dir).join(id).join("manifest.json")).map_err(|e| e.to_string())?;
+        manifest = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    }
+    if let Some(issue) = problems(&manifest).into_iter().next() {
         return Err(issue);
     }
     let files = if plugin.builtin {
@@ -607,14 +673,14 @@ pub fn package(data_dir: &Path, id: &str) -> Result<(Manifest, BTreeMap<String, 
             .flat_map(|(_, files)| files.iter().map(|(name, body)| (name.to_string(), body.to_string())))
             .collect()
     } else {
-        required_files(&plugin.manifest)
+        required_files(&manifest)
             .map(|file| {
                 let body = std::fs::read_to_string(plugins_dir(data_dir).join(id).join(file)).map_err(|e| format!("{file}: {e}"))?;
                 Ok((file.to_owned(), body.trim_start_matches(BOM).to_owned()))
             })
             .collect::<Result<_, String>>()?
     };
-    Ok((plugin.manifest, files))
+    Ok((manifest, files))
 }
 
 /// The rules an agent's plugin breaks, all at once.

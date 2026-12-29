@@ -104,7 +104,7 @@ People can already change every card's name, colour, background, size, font and 
 
 ## main.js: results and commands
 
-Runs in a Web Worker. There is no DOM, `window`, `localStorage`, `indexedDB` or `navigator`; save data with `swoop.storage`. The file runs once per Swoop window, so never act on a timer in it: work when asked.
+Runs in a Web Worker. There is no DOM, `window`, `localStorage`, `indexedDB` or `navigator`; save data with `swoop.storage`. The file runs once per Swoop window, starts when a card or a search first needs it and stops after a few minutes without work, so never act on a timer in it and keep anything that must last in `swoop.storage`: work when asked.
 
 ```js
 swoop.onSearch((query) => {

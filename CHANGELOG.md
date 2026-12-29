@@ -15,6 +15,9 @@
 - A calmer app window: bigger card pictures, one button per page, and the rarer settings under More.
 - New Plugins page. Drag cards to reorder them there, or hold the island's dots and drag in the island.
 - Move the mouse to the top centre of the screen to open the island. It closes when the mouse leaves. Turn it off in Appearance.
+- Focused loading: the card on screen gets everything, the ones beside it are kept ready, and the rest load when you go to them. Hundreds of cards open as smoothly as ten.
+- The island opens and closes without stutter, its text no longer jumps, and clicks next to it reach the app behind. It goes to sleep soon after it closes and gives its memory back.
+- An Arrange cards button on every open card, and a hint on the Plugins page, show how to change the order. The Plugin Store links to its page on GitHub.
 - Smoother: the graphics card draws the app, cards keep their layout while the island changes size, and quick swipes are no longer ignored.
 - Lighter: views load when opened, and the OCR runtime is downloaded with the first OCR pack instead of shipped in the app.
 

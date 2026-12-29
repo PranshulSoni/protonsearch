@@ -11,6 +11,8 @@ import { CardEmpty, PLAIN_BUTTON } from "./CardChrome";
 
 /** Tallest a card's own content may be; past this the frame scrolls. */
 const MAX_CONTENT = 350;
+/** How tall each card was last time, so it opens at its size instead of growing into it. */
+const lastHeight = new Map<string, number>();
 
 interface Look {
   theme: "light" | "dark";
@@ -53,7 +55,7 @@ function readLook(element: Element, edit: CardEdit): Look {
 export function PluginCard({ plugin }: { plugin: PluginInfo | undefined }) {
   const [srcdoc, setSrcdoc] = useState<string | null>(null);
   const [look, setLook] = useState<Look | null>(null);
-  const [height, setHeight] = useState(120);
+  const [height, setHeight] = useState(lastHeight.get(plugin?.manifest.id ?? "") ?? 120);
   const edit = useContext(CardEditContext);
   const wrapRef = useRef<HTMLDivElement>(null);
   const frameRef = useRef<HTMLIFrameElement>(null);
@@ -143,7 +145,11 @@ export function PluginCard({ plugin }: { plugin: PluginInfo | undefined }) {
       const frame = frameRef.current?.contentWindow;
       if (!frame || event.source !== frame || !event.data || typeof event.data !== "object") return;
       const { swoop, op, args } = event.data as { swoop: number; op: string; args?: Record<string, unknown> };
-      if (op === "height") return setHeight(Math.max(40, Math.min(MAX_CONTENT, Math.ceil(Number(args?.px) || 0))));
+      if (op === "height") {
+        const next = Math.max(40, Math.min(MAX_CONTENT, Math.ceil(Number(args?.px) || 0)));
+        lastHeight.set(plugin.manifest.id, next);
+        return setHeight(next);
+      }
       if (op === "error") return void api.pluginLogError(plugin.manifest.id, `Card: ${String(args?.message)}`).catch(() => undefined);
       if (op === "escape") return void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       if (op === "settings") void openPage();

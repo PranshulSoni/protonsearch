@@ -1,5 +1,6 @@
-// Plugin runtime (objective 10). Each enabled plugin with a main.js runs in its own Web
-// Worker: no DOM, no app access and no direct network. What it may ask the app for
+// Plugin runtime (objective 10). A plugin's main.js runs in its own Web Worker, from the
+// first time its card or a search needs it until it has been idle for a while, so
+// hundreds of plugins cost nothing until they are used. In there: no DOM, no app access and no direct network. What it may ask the app for
 // (swoop.fetch with a network permission, swoop.storage) is answered by pluginHost. A search that takes longer than SEARCH_TIMEOUT_MS is
 // dropped, and a plugin that keeps failing is stopped, so a faulty plugin can't hang or
 // crash a window. Results may open an http(s) link, copy text, or run one of the
@@ -13,6 +14,7 @@ const MAX_FAILURES = 3;
 const MAX_RESULTS = 8;
 const COMMAND_TIMEOUT_MS = 2000;
 const CALL_TIMEOUT_MS = 15_000;
+const IDLE_MS = 5 * 60_000;
 const MAX_STORAGE_CHARS = 500_000;
 /** Prefix of the run_workflow id that marks a plugin command: plugin-run:<plugin>:<command>. */
 const RUN_PREFIX = "plugin-run:";
@@ -105,11 +107,16 @@ interface Running {
   failures: number;
   seq: number;
   pending: Map<number, (reply: Reply | null) => void>;
+  usedAt: number;
 }
 
-let running: Running[] = [];
-let loading: Promise<void> | null = null;
-let loadGeneration = 0;
+/** Enabled, runnable plugins with a main.js. Read once, until plugins change. */
+let known: Promise<PluginInfo[]> | null = null;
+const workers = new Map<string, Promise<Running | null>>();
+/** Stopped for failing: not started again until plugins change. */
+const broken = new Set<string>();
+let generation = 0;
+let idleTimer = 0;
 
 /** Turns what a plugin returned into launcher results; anything malformed is dropped. */
 export function toResults(plugin: PluginInfo, raw: unknown[]): SearchResult[] {
@@ -139,25 +146,37 @@ export function toResults(plugin: PluginInfo, raw: unknown[]): SearchResult[] {
   return out;
 }
 
-function stop(entry: Running) {
+function stop(entry: Running, failed = false) {
+  const { id } = entry.plugin.manifest;
   entry.worker.terminate();
   entry.pending.forEach((resolve) => resolve(null));
-  running = running.filter((r) => r !== entry);
+  entry.pending.clear();
+  // A newer worker may have taken its place.
+  void workers.get(id)?.then((current) => {
+    if (current === entry) workers.delete(id);
+  });
+  if (failed) broken.add(id);
+}
+
+async function stopIdle() {
+  for (const entry of await Promise.all(workers.values())) {
+    if (entry && !entry.pending.size && Date.now() - entry.usedAt > IDLE_MS) stop(entry);
+  }
 }
 
 /** Notes an error in main.js for the agent that fixes it. */
 const report = (plugin: PluginInfo, message: string) => void api.pluginLogError(plugin.manifest.id, `main.js: ${message}`).catch(() => undefined);
 
-async function start(plugin: PluginInfo, generation: number): Promise<void> {
-  if (!plugin.manifest.main) return;
-  const code = await api.pluginSource(plugin.manifest.id, plugin.manifest.main);
-  if (generation !== loadGeneration) return;
+async function start(plugin: PluginInfo): Promise<Running | null> {
+  const started = generation;
+  const code = await api.pluginSource(plugin.manifest.id, plugin.manifest.main!);
+  if (started !== generation) return null;
   const before = prelude(plugin) + "\n";
   const preludeLines = before.split("\n").length - 1;
   const url = URL.createObjectURL(new Blob([before, code], { type: "text/javascript" }));
   const worker = new Worker(url);
   URL.revokeObjectURL(url);
-  const entry: Running = { plugin, worker, failures: 0, seq: 0, pending: new Map() };
+  const entry: Running = { plugin, worker, failures: 0, seq: 0, pending: new Map(), usedAt: Date.now() };
   worker.onmessage = (event: MessageEvent<Reply & { id: number; error?: string; host?: number; op?: string; args?: Record<string, unknown> }>) => {
     const { host, op, args } = event.data;
     if (host !== undefined) {
@@ -176,40 +195,68 @@ async function start(plugin: PluginInfo, generation: number): Promise<void> {
       report(plugin, event.data.error);
     }
     resolve?.(event.data.error !== undefined ? null : event.data);
-    if (entry.failures >= MAX_FAILURES) stop(entry);
+    if (entry.failures >= MAX_FAILURES) stop(entry, true);
   };
   // A script error (syntax, top-level throw) stops the plugin; the window carries on.
   worker.onerror = (event) => {
     event.preventDefault();
     report(plugin, `${event.message} (line ${event.lineno - preludeLines})`);
-    stop(entry);
+    stop(entry, true);
   };
-  running.push(entry);
+  idleTimer ||= window.setInterval(() => void stopIdle(), 60_000);
+  return entry;
 }
 
-/** (Re)starts every enabled, runnable plugin that has a main.js. */
-export function loadPlugins(): Promise<void> {
-  const generation = ++loadGeneration;
-  running.forEach(stop);
-  loading = api
-    .pluginsList()
-    .then((list) =>
-      Promise.all(
-        list.filter((p) => p.enabled && p.runnable && p.manifest.main).map((p) => start(p, generation).catch(() => undefined)),
-      ),
-    )
-    .then(() => undefined)
-    .catch(() => undefined);
-  return loading;
+const plugins = () =>
+  (known ??= api.pluginsList().then(
+    (list) => list.filter((p) => p.enabled && p.runnable && p.manifest.main),
+    () => [],
+  ));
+
+/** The plugin's worker, started if it isn't running. */
+function workerOf(plugin: PluginInfo): Promise<Running | null> {
+  const { id } = plugin.manifest;
+  if (broken.has(id)) return Promise.resolve(null);
+  let entry = workers.get(id);
+  if (!entry) {
+    entry = start(plugin).catch(() => null);
+    workers.set(id, entry);
+  }
+  return entry;
+}
+
+async function workerFor(pluginId: string): Promise<Running | null> {
+  const plugin = (await plugins()).find((p) => p.manifest.id === pluginId);
+  return plugin ? workerOf(plugin) : null;
+}
+
+/** Plugins changed: whatever is needed next starts from the new code. */
+export function forgetPlugins(): void {
+  generation += 1;
+  known = null;
+  broken.clear();
+  for (const entry of workers.values()) void entry.then((running) => running && stop(running));
+  workers.clear();
+}
+
+/** What the plugins that answer searches (and pass `wanted`) say about a text. */
+async function askAll(query: string, wanted: (plugin: PluginInfo) => boolean = () => true): Promise<SearchResult[]> {
+  const asked = (await plugins()).filter((p) => p.searches !== false && wanted(p));
+  const lists = await Promise.all(asked.map(async (p) => {
+    const entry = await workerOf(p);
+    return entry ? ask(entry, query) : [];
+  }));
+  return lists.flat();
 }
 
 function ask(entry: Running, query: string): Promise<SearchResult[]> {
+  entry.usedAt = Date.now();
   return new Promise((resolve) => {
     const id = ++entry.seq;
     const timer = window.setTimeout(() => {
       entry.pending.delete(id);
       entry.failures += 1;
-      if (entry.failures >= MAX_FAILURES) stop(entry);
+      if (entry.failures >= MAX_FAILURES) stop(entry, true);
       resolve([]);
     }, SEARCH_TIMEOUT_MS);
     entry.pending.set(id, (reply) => {
@@ -220,21 +267,17 @@ function ask(entry: Running, query: string): Promise<SearchResult[]> {
   });
 }
 
-/** Results from every running plugin for a query (each limited to SEARCH_TIMEOUT_MS). */
+/** Results from every plugin that answers searches (each limited to SEARCH_TIMEOUT_MS). */
 export async function searchPlugins(query: string): Promise<SearchResult[]> {
   if (!query.trim()) return [];
-  if (!loading) void loadPlugins();
-  await loading;
-  const lists = await Promise.all(running.map((entry) => ask(entry, query)));
-  return lists.flat().sort((a, b) => b.score - a.score);
+  return (await askAll(query)).sort((a, b) => b.score - a.score);
 }
 
 /** Runs a plugin command and turns its answer into an app action or a message. */
 async function runCommand(pluginId: string, commandId: string): Promise<OpenOutcome> {
-  if (!loading) void loadPlugins();
-  await loading;
-  const entry = running.find((r) => r.plugin.manifest.id === pluginId);
+  const entry = await workerFor(pluginId);
   if (!entry) return { ok: false, message: "That plugin isn't running." };
+  entry.usedAt = Date.now();
   const answer = await new Promise<Record<string, unknown> | null>((resolve) => {
     const id = ++entry.seq;
     const timer = window.setTimeout(() => {
@@ -302,10 +345,9 @@ export async function pluginHost(plugin: PluginInfo, op: string, args: Record<st
 
 /** A card's swoop.call, answered by its main.js. */
 async function callPlugin(pluginId: string, name: string, args: unknown): Promise<unknown> {
-  if (!loading) void loadPlugins();
-  await loading;
-  const entry = running.find((r) => r.plugin.manifest.id === pluginId);
+  const entry = await workerFor(pluginId);
   if (!entry) throw new Error("This plugin's main.js isn't running.");
+  entry.usedAt = Date.now();
   const reply = await new Promise<Reply | null>((resolve) => {
     const id = ++entry.seq;
     const timer = window.setTimeout(() => {
@@ -334,12 +376,7 @@ export function openWithPlugins(action: ActionSpec): Promise<OpenOutcome> {
 
 /** For Swoop's agent: results from plugins with the "pai" permission, as text lines. */
 export async function pluginContextForPai(prompt: string): Promise<string> {
-  if (!loading) void loadPlugins();
-  await loading;
-  const allowed = running.filter((entry) => entry.plugin.manifest.permissions.includes("pai"));
-  const lists = await Promise.all(allowed.map((entry) => ask(entry, prompt)));
-  return lists
-    .flat()
+  return (await askAll(prompt, (plugin) => plugin.manifest.permissions.includes("pai")))
     .map((r) => {
       const run = r.action.type === "run_workflow" && r.action.id.startsWith(RUN_PREFIX) ? ` (plugin command id: ${r.action.id})` : "";
       return `- ${r.meta?.label ?? "Plugin"}: ${r.title}${r.subtitle ? ` · ${r.subtitle}` : ""}${run}`;
@@ -359,5 +396,5 @@ export async function searchWithPlugins(req: SearchRequest): Promise<SearchRespo
 
 // Installing, removing or changing a plugin anywhere reloads it here.
 if (isTauriRuntime()) {
-  void import("@tauri-apps/api/event").then(({ listen }) => listen("plugins:changed", () => void loadPlugins()));
+  void import("@tauri-apps/api/event").then(({ listen }) => listen("plugins:changed", forgetPlugins));
 }

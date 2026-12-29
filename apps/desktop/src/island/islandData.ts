@@ -138,7 +138,8 @@ export function useIslandSearch(
     query,
     results: [],
     total: 0,
-    pending: enabled,
+    // Also before it is enabled: "nothing here" is only true after an answer.
+    pending: true,
     error: null,
   });
   const tokenRef = useRef(0);

@@ -192,7 +192,8 @@ fn create(data_dir: &Path, args: &Value) -> Result<shot::Answer, shot::Answer> {
         text += &format!(" It can't run yet: {}", plugin.issues.join(" "));
     }
     text += " This is its picture. Check it against the UI rules: is the answer the biggest thing, is anything cut off, crowded or empty? If it could look better, improve it and send it again with a higher version.";
-    Ok(shot::Answer { text, photo: plugin.manifest.photo })
+    let photo = plugins::package(data_dir, &plugin.manifest.id).ok().and_then(|(manifest, _)| manifest.photo);
+    Ok(shot::Answer { text, photo })
 }
 
 #[cfg(test)]

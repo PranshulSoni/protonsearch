@@ -20,15 +20,16 @@ const TINT: Record<string, string> = {
 
 /** The plugin's card as it hangs from the top of the screen. */
 export function PluginPhoto({ manifest }: { manifest: PluginManifest }) {
-  const own = image(manifest.photo);
+  // An installed plugin's is an address: with hundreds of them, only those on screen load.
+  const own = manifest.photo?.startsWith("http://pscard.localhost/") ? manifest.photo : image(manifest.photo);
   const card = art(`${manifest.id}.webp`);
   const hue = [...manifest.id].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 360, 0);
   return (
     <div className="plugin-photo" style={{ "--tint": TINT[manifest.id] ?? `oklch(0.62 0.12 ${hue})` } as CSSProperties}>
       {own ? (
-        <img className="plugin-photo-own" src={own} alt="" />
+        <img className="plugin-photo-own" src={own} alt="" loading="lazy" decoding="async" />
       ) : card ? (
-        <img className="plugin-photo-card" src={card} alt="" />
+        <img className="plugin-photo-card" src={card} alt="" loading="lazy" decoding="async" />
       ) : (
         <div className="plugin-photo-card plugin-photo-blank" aria-hidden="true">
           <img src={logo(manifest)} alt="" />

@@ -201,11 +201,12 @@ export default function PluginsView({ open, onNavigate }: { open: string | null;
       {messages}
       {shown.length ? (
         <section className="plugin-group">
+          {shown.length > 1 ? <p className="plugin-hint">Drag a card to change its place on the island.</p> : null}
           <ReorderGrid
             ids={[...byCard.keys()]}
             label="On your island"
             className="plugin-grid"
-            itemClassName="plugin-card"
+            itemClassName="plugin-card is-movable"
             itemLabel={(id) => byCard.get(id)!.manifest.name}
             onOrder={setOrder}
             render={(id) => card(byCard.get(id)!, true)}

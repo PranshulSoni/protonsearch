@@ -41,6 +41,8 @@ const LAUNCHER_LABEL: &str = "launcher";
 const ISLAND_LABEL: &str = "island";
 const ISLAND_DEFAULT_WIDTH: f64 = 520.0;
 const ISLAND_DEFAULT_HEIGHT: f64 = 66.0;
+/// The tallest the island gets (MAX_ISLAND_HEIGHT in islandDims.ts). Its window always has room for it.
+const ISLAND_MAX_HEIGHT: f64 = 460.0;
 /// Transparent room around the island surface so the V9 layered shadow is not
 /// clipped by native window edges (design G0-B gap: L0).
 const ISLAND_SHADOW_PAD: f64 = 112.0;
@@ -224,7 +226,6 @@ fn show_launcher_window(app: &AppHandle) {
             launcher_window_height(LAUNCHER_DEFAULT_HEIGHT),
         ));
     place_launcher(app, &win, size.0, size.1);
-    set_webview_memory_level(&win, false);
     let _ = win.show();
     // Mark the Win32-visible instant before focus/placement bookkeeping so the
     // benchmark harness can measure hotkey->first-pixel honestly.
@@ -279,6 +280,9 @@ fn toggle_launcher(app: &AppHandle) {
     }
 }
 
+/// Where the island goes, for a surface of this size. Its window never changes size with the
+/// card: resizing a WebView draws everything again, which stuttered every opening. What the
+/// surface doesn't need is cut out of the window instead, so clicks there reach the app below.
 fn place_island(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
     let settings = app.state::<AppState>().engine.settings();
     let placement = settings.launcher.island.placement.clone();
@@ -319,8 +323,9 @@ fn place_island(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
     let max_surface_h = (mh / scale / zoom - 16.0).max(40.0);
     let surface_w = width.clamp(240.0, max_surface_w);
     let surface_h = height.clamp(40.0, max_surface_h);
+    let room_h = ISLAND_MAX_HEIGHT.clamp(40.0, max_surface_h);
     let pw = surface_w * zoom * scale;
-    let ph = surface_h * zoom * scale;
+    let ph = room_h * zoom * scale;
     let (fx, fy) = match placement.anchor {
         ps_ipc::IslandAnchor::TopLeft => (0.0, 0.0),
         ps_ipc::IslandAnchor::TopCenter => (0.5, 0.0),
@@ -359,15 +364,30 @@ fn place_island(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
     surface_x = surface_x.clamp(min_x, max_x);
     // One physical pixel past the edge, so a fractional scale never leaves a hairline gap.
     surface_y = if attached { my - 1.0 } else { surface_y.clamp(min_y, max_y) };
-    hover::placed(hover::Surface { x: surface_x, y: surface_y, width: pw, height: ph, attached, scale: zoom * scale });
+    let shown_h = surface_h * zoom * scale;
+    // The page keeps the surface at its anchor's edge of the room.
+    let above = (ph - shown_h) * fy;
+    hover::placed(hover::Surface { x: surface_x, y: surface_y + above, width: pw, height: shown_h, attached, scale: zoom * scale });
     let pad_px = pad * zoom * scale;
     let window_w = (surface_w + pad * 2.0) * zoom;
-    let window_h = (surface_h + pad * 2.0) * zoom;
-    let _ = win.set_size(LogicalSize::new(window_w, window_h));
-    let _ = win.set_position(PhysicalPosition::new(
-        (surface_x - pad_px) as i32,
-        (surface_y - pad_px).floor() as i32,
-    ));
+    let window_h = (room_h + pad * 2.0) * zoom;
+    let size = LogicalSize::new(window_w, window_h).to_physical::<u32>(scale);
+    if win.inner_size().ok() != Some(size) {
+        let _ = win.set_size(size);
+    }
+    let position = PhysicalPosition::new((surface_x - pad_px) as i32, (surface_y - pad_px).floor() as i32);
+    if win.outer_position().ok() != Some(position) {
+        let _ = win.set_position(position);
+    }
+    #[cfg(windows)]
+    if let Ok(hwnd) = win.hwnd() {
+        use windows::Win32::{Foundation::HWND, Graphics::Gdi::{CreateRectRgn, SetWindowRgn}};
+        // The shadow and the shoulders beside the surface reach this far.
+        let edge = pad_px - 40.0 * zoom * scale;
+        let (top, bottom) = ((above + edge).floor() as i32, (above + shown_h + pad_px * 2.0 - edge).ceil() as i32);
+        // Windows owns the region afterwards.
+        unsafe { SetWindowRgn(HWND(hwnd.0 as _), CreateRectRgn(edge as i32, top, size.width as i32 - edge as i32, bottom), false) };
+    }
 }
 
 fn hide_island_window(app: &AppHandle) {
@@ -412,21 +432,12 @@ fn open_island_window(app: &AppHandle, peek: bool) {
     };
     ISLAND_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     hide_launcher_window(app);
-    let scale = win.scale_factor().unwrap_or(1.0);
-    let window_size = win
-        .inner_size()
-        .map(|s| (s.width as f64 / scale, s.height as f64 / scale))
-        .unwrap_or((
-            ISLAND_DEFAULT_WIDTH + ISLAND_SHADOW_PAD * 2.0,
-            ISLAND_DEFAULT_HEIGHT + ISLAND_SHADOW_PAD * 2.0,
-        ));
-    place_island(
-        app,
-        &win,
-        (window_size.0 - ISLAND_SHADOW_PAD * 2.0).max(240.0),
-        (window_size.1 - ISLAND_SHADOW_PAD * 2.0).max(40.0),
-    );
-    set_webview_memory_level(&win, false);
+    // At its full size; the page says how much of it the card needs as it opens.
+    let width = win.inner_size().map_or(ISLAND_DEFAULT_WIDTH, |size| {
+        size.width as f64 / win.scale_factor().unwrap_or(1.0) / window_ui_scale(&win) - ISLAND_SHADOW_PAD * 2.0
+    });
+    place_island(app, &win, width.max(240.0), ISLAND_MAX_HEIGHT);
+    set_island_asleep(&win, false);
     if peek {
         hover::begin_peek();
         show_without_focus(&win);
@@ -528,7 +539,6 @@ fn show_main_window(app: &AppHandle) {
             return;
         }
     };
-    set_webview_memory_level(&win, false);
     let _ = win.show();
     let _ = win.unminimize();
     focus_window(&win);
@@ -653,16 +663,19 @@ fn webview_data_dir() -> Option<PathBuf> {
         .map(|dir| PathBuf::from(dir).join("webview2"))
 }
 
-/// Asks WebView2 to drop caches and collect garbage while its window is hidden, and undoes
+/// Asks the island's WebView2 to drop caches and collect garbage while its window is hidden, and undoes
 /// that when it is shown. Never around window creation (that once hung the first launch):
 /// only trim_idle_memory_loop lowers it, long after the page loaded.
-fn set_webview_memory_level(win: &WebviewWindow, low: bool) {
+fn set_island_asleep(win: &WebviewWindow, low: bool) {
     static LOWERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if LOWERED.swap(low, Ordering::SeqCst) == low {
         return;
     }
     #[cfg(windows)]
     let _ = win.with_webview(move |webview| unsafe {
+        // WebView2 doesn't notice that its window is hidden: told so, it gives back the
+        // graphics memory of everything it had drawn.
+        let _ = webview.controller().SetIsVisible(!low);
         use webview2_com::Microsoft::Web::WebView2::Win32::{
             ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
         };
@@ -859,70 +872,22 @@ fn ensure_island_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     build_island_window(app).inspect_err(report_window_failure)
 }
 
-/// Memory: while no Swoop window is on screen, page this process and its
-/// WebView2 children out of RAM once. Windows pages memory back in on next use, so
-/// an idle tray app holds only what it touches.
+/// Memory: a while after the island closed, its WebView gives back what it can. Nothing is pushed out of RAM: loading that back made the next opening stutter.
 #[cfg(windows)]
 fn trim_idle_memory_loop(app: AppHandle) {
     std::thread::spawn(move || {
-        let mut trimmed = false;
         loop {
             std::thread::sleep(std::time::Duration::from_secs(20));
-            let visible = app.webview_windows().values().any(|win| win.is_visible().unwrap_or(false));
-            if visible {
-                trimmed = false;
-            } else if !trimmed {
-                trimmed = true;
-                if let Some(island) = app.get_webview_window(ISLAND_LABEL) {
-                    set_webview_memory_level(&island, true);
-                    // Its garbage collection runs before the pages are written out.
-                    std::thread::sleep(std::time::Duration::from_secs(2));
+            let Some(island) = app.get_webview_window(ISLAND_LABEL) else { continue };
+            if !island.is_visible().unwrap_or(true) {
+                set_island_asleep(&island, true);
+                // It opened just now.
+                if island.is_visible().unwrap_or(true) {
+                    set_island_asleep(&island, false);
                 }
-                trim_process_tree();
             }
         }
     });
-}
-
-#[cfg(windows)]
-fn trim_process_tree() {
-    use windows::Win32::Foundation::CloseHandle;
-    use windows::Win32::System::Diagnostics::ToolHelp::{
-        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W, TH32CS_SNAPPROCESS,
-    };
-    use windows::Win32::System::ProcessStatus::K32EmptyWorkingSet;
-    use windows::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_INFORMATION, PROCESS_SET_QUOTA};
-    unsafe {
-        let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return };
-        let mut pairs = Vec::new();
-        let mut entry = PROCESSENTRY32W { dwSize: std::mem::size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
-        if Process32FirstW(snapshot, &mut entry).is_ok() {
-            loop {
-                pairs.push((entry.th32ProcessID, entry.th32ParentProcessID));
-                if Process32NextW(snapshot, &mut entry).is_err() {
-                    break;
-                }
-            }
-        }
-        let _ = CloseHandle(snapshot);
-        let mut tree = vec![std::process::id()];
-        let mut index = 0;
-        while index < tree.len() {
-            let parent = tree[index];
-            for &(pid, ppid) in &pairs {
-                if ppid == parent && !tree.contains(&pid) {
-                    tree.push(pid);
-                }
-            }
-            index += 1;
-        }
-        for pid in tree {
-            if let Ok(handle) = OpenProcess(PROCESS_SET_QUOTA | PROCESS_QUERY_INFORMATION, false, pid) {
-                let _ = K32EmptyWorkingSet(handle);
-                let _ = CloseHandle(handle);
-            }
-        }
-    }
 }
 
 /// Memory: prewarm ONLY the user's primary floating launcher. The desktop app
@@ -2021,12 +1986,12 @@ async fn control_connect_wifi(ssid: String) -> Result<(), String> {
     .await?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn plugins_list(state: tauri::State<'_, AppState>) -> Vec<plugins::PluginInfo> {
     plugins::list(&state.data_dir)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn plugin_source(state: tauri::State<'_, AppState>, id: String, file: String) -> Result<String, String> {
     plugins::source(&state.data_dir, &id, &file)
 }
@@ -2046,6 +2011,19 @@ fn plugin_card_response(app: &AppHandle, path: &str) -> tauri::http::Response<Ve
     }
     let mut parts = path.trim_start_matches('/').splitn(2, '/');
     let (id, file) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    if file == "photo" {
+        return match app.try_state::<AppState>().and_then(|state| plugins::photo(&state.data_dir, id)) {
+            Some((kind, bytes)) => tauri::http::Response::builder()
+                .header("Content-Type", kind)
+                // Its address changes with the plugin.
+                .header("Cache-Control", "max-age=31536000, immutable")
+                .header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+                .header("X-Content-Type-Options", "nosniff")
+                .body(bytes)
+                .unwrap(),
+            None => tauri::http::Response::builder().status(404).body(Vec::new()).unwrap(),
+        };
+    }
     let page = if file.ends_with(".html") {
         app.try_state::<AppState>().ok_or_else(|| "starting".to_string()).and_then(|state| {
             let html = plugins::source(&state.data_dir, id, file)?;

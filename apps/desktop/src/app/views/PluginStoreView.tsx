@@ -6,6 +6,8 @@ import { PluginLogo, PluginPhoto } from "./pluginLook";
 import { hasUpdate, offered, StoreInstall } from "./StoreInstall";
 import "./settings.css";
 
+const GITHUB = "https://github.com/PranshulSoni/protonsearch/tree/main/plugin-store";
+
 export default function PluginStoreView({ onOpen }: { onOpen: (id: string) => void }) {
   const [listings, setListings] = useState<PluginStoreListing[] | null>(null);
   const [query, setQuery] = useState("");
@@ -81,6 +83,9 @@ export default function PluginStoreView({ onOpen }: { onOpen: (id: string) => vo
             ) : null}
           </div>
         ) : null}
+        <button type="button" className="btn btn-ghost" onClick={() => void api.openResult({ type: "open_url", url: GITHUB }).catch(() => undefined)}>
+          See on GitHub
+        </button>
       </div>
       {error ? (
         <>
