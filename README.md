@@ -151,11 +151,13 @@ swoop search holiday photos
 swoop show media
 swoop plugins off weather
 swoop cards edit weather name="My sky" accent=#ff8800
-swoop remind Call Sam due=2027-01-31 time=09:00
+swoop open spotify
+swoop remind Pay rent friday 9am monthly
+swoop settings set glass on
 swoop look app window.png
 ```
 
-`swoop help` lists every command. Add `--json` for JSON; the exit code is 0 when it worked, and errors say what to do. `swoop call` lists and runs every function Swoop has. Commands that give a plugin access or delete something need `--yes`. It only works for you, on this PC.
+`swoop` alone shows a few examples, `swoop help` every command, and `swoop help plugins` one of them. Answers are short text; `--json` gives programs and AI agents all the data. The exit code is 0 when it worked, and errors say what to do. `swoop call` lists and runs every function Swoop has. Commands that give a plugin access or delete something need `--yes`. It only works for you, on this PC.
 
 ## Speed
 

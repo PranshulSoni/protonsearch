@@ -1,6 +1,7 @@
 // The `swoop` command line. The terminal program (src-tauri/cli/swoop.rs) only passes words on;
 // they run here, in one of the app's own windows, with the same functions its buttons use.
-// Every command returns data: printed as short text, or as JSON with --json.
+// Two readers: people get short sentences and lists, programs and AI agents get complete data
+// with --json. A command returns say(data, text), or just text when there is nothing more to it.
 
 import { invoke } from "@tauri-apps/api/core";
 import { api, isTauriRuntime } from "../bridge/api";
@@ -16,64 +17,84 @@ import { SECTION_TITLES } from "./sections";
 import { offered } from "./views/StoreInstall";
 import { canDo } from "./views/pluginLook";
 
-export const HELP = `swoop: control Swoop from a terminal. It starts Swoop when it isn't open.
+export const START = `Swoop from your terminal. For example:
 
-LOOK
-  swoop status                       what Swoop is doing
-  swoop search <words>               files, apps, notes, plugins... --in=files|folders|apps|clipboard|browser|git|ocr
-  swoop open <number|path|url>       open a result of the last search, a file or a web page
-  swoop look [card|app] [file.png]   save a picture of the island, one card or the app window
+  swoop show media                    open a card
+  swoop search holiday photos         find something, then: swoop open 1
+  swoop open spotify                  open an app, a file or a web page
+  swoop remind Call Sam tomorrow 5pm
+  swoop volume 40
+  swoop plugins                       see what is on, and turn things on or off
+
+All commands: swoop help      One of them: swoop help plugins`;
+
+export const HELP = `swoop: control Swoop from a terminal. It starts Swoop when it isn't open.
+Names work as you see them, big or small letters: "swoop show quick settings".
+
+FIND AND OPEN
+  swoop search <words>               files, apps, clipboard, plugins...
+                                     --in=files|folders|apps|clipboard|browser|git|photos  --limit=20
+  swoop open <what>                  a number from the last search, an app, a file or a web page
 
 ISLAND
   swoop show [card]                  open the island, on a card if you name one
-  swoop hide
-  swoop cards                        the cards on the island, in order
-  swoop cards order <card> <card>    put these first, in this order
-  swoop cards edit <card> name="My card" accent=#ff8800 background=#102030 size=large font=serif
-                                     corners=square "hide=part,part" "css=..."
+  swoop hide                         close it
+  swoop cards                        the cards on it, in order
+  swoop cards order <card> <card>    put these first
+  swoop cards edit <card> name="My card" accent=#ff8800 background=#102030 size=small|large|larger
+                                     font=serif|mono|narrow|hand corners=square "hide=part,part" "css=..."
   swoop cards reset <card>           back to Swoop's design
 
 PLUGINS
-  swoop plugins                      every plugin, and whether it is on
-  swoop plugins info <id>            its settings, access and problems
-  swoop plugins on|off <id>
-  swoop plugins set <id> key=value   change its settings
-  swoop plugins add <folder>         install or update one from a folder (Swoop checks it first)
-  swoop plugins remove <id>
-  swoop plugins log <id>             why it doesn't work
-  swoop plugins guide                how to write a plugin
-  swoop store [words]                plugins in the Plugin Store
-  swoop store install <id>
+  swoop plugins                      what is on and off
+  swoop plugins on|off <plugin>
+  swoop plugins info <plugin>        what it does, its settings and problems
+  swoop plugins set <plugin> <setting>=<value>
+  swoop plugins add <folder>         install or update one you made
+  swoop plugins remove <plugin>
+  swoop plugins log <plugin>         why it doesn't work
+  swoop plugins guide                how to write one
+  swoop store [words]                what the Plugin Store has
+  swoop store install <plugin>
 
-APP
-  swoop app [page]                   open the window: plugins, plugin-store, connect, appearance, preferences, plugin:<id>
-  swoop settings [name]              all settings, or the ones under a name
-  swoop settings set <name> <value>  for example: swoop settings set launcher.island.glass true
-  swoop shortcut <what> <keys>       launcher, pai, note or card:<card>; keys like Alt+Space, or none
-  swoop index refresh|pause|resume
-  swoop quit
-
-YOUR THINGS
-  swoop note <text>                  swoop notes
-  swoop remind <title> due=2027-01-31 time=09:00 repeat=weekly priority=high
-  swoop reminders                    swoop reminders done <title>
-  swoop event <title> date=2027-01-31 time=14:00 minutes=30
+REMINDERS, NOTES, CALENDAR
+  swoop remind <what> [when]         swoop remind Pay rent friday 9am monthly
+  swoop reminders                    the open ones
+  swoop reminders done <what>
+  swoop note <text>
+  swoop notes
+  swoop event <what> <when>          swoop event Dentist 2027-01-31 14:00 minutes=30
   swoop events                       the next 30 days
+
+AGENTS
   swoop agent <task>                 give an agent a task
-  swoop agents                       swoop agents stop
+  swoop agents                       how they are doing
+  swoop agents stop
 
 THIS PC
-  swoop pc                           sound, screen, Wi-Fi, Bluetooth, battery
-  swoop volume|brightness <0-100>    swoop mute|mic|wifi|bluetooth|dark|awake on|off
+  swoop pc                           sound, screen, Wi-Fi, battery
+  swoop volume <0-100>
+  swoop brightness <0-100>
+  swoop mute|mic|wifi|bluetooth|dark|awake on|off
   swoop media [play|pause|next|previous]
 
-EVERYTHING ELSE
-  swoop call                         every function Swoop has, with what it takes
-  swoop call <function> <value>...   run one; a value is text or JSON
+SWOOP ITSELF
+  swoop status                       is everything fine?
+  swoop status files                 files Swoop couldn't read
+  swoop app [page]                   open the window: plugins, plugin-store, connect, appearance, preferences, or a plugin
+  swoop look [card|app] [file.png]   save a picture of the island, a card or the window
+  swoop settings [name]              all settings, or some
+  swoop settings set <name> <value>  swoop settings set glass on
+  swoop shortcut [what] [keys]       launcher, pai, note or a card, and keys like Alt+Space, or none
+  swoop index refresh|pause|resume   reading your files
+  swoop quit
 
-Add --json to any command for JSON. A lone - is replaced by what is piped in.
-Commands that give access or delete ask for --yes: only add it when the user agreed.
-It exits with 0 when it worked; otherwise it exits with 1 and says what to do.`;
+FOR PROGRAMS AND AI AGENTS
+  Add --json to any command for all the data. Exit code 0: it worked. 1: it didn't, and the text says what to do.
+  A lone - is replaced by what is piped in.
+  Commands that give access or delete ask for --yes. Only add it when the user agreed.
+  swoop call                         every function Swoop has, with what it takes
+  swoop call <function> <value>...   run one; values are text or JSON, the answer is JSON`;
 
 /** Something the person at the terminal can fix; its text is all they see. */
 class Stop extends Error {}
@@ -109,41 +130,109 @@ const value = (text: string): unknown => {
   }
 };
 
-/** Rows as "a  b  c", an object as "key: value", text as it is. */
-export function print(data: unknown): string {
-  if (data === undefined || data === null) return "Done.";
-  if (typeof data !== "object") return String(data);
-  const flat = (item: unknown): string =>
-    item === null || item === undefined ? "-" : typeof item === "object" ? JSON.stringify(item) : String(item);
-  if (Array.isArray(data)) {
-    if (!data.length) return "Nothing.";
-    if (typeof data[0] !== "object") return data.map(flat).join("\n");
-    const keys = Object.keys(data[0] as object).filter((key) => data.some((row) => ![undefined, null, ""].includes((row as Record<string, never>)[key])));
-    const rows = [keys, ...data.map((row) => keys.map((key) => flat((row as Record<string, unknown>)[key]).replace(/\s+/g, " ")))];
-    // One very long cell must not push the others off the screen.
-    const widths = keys.map((_, at) => Math.min(48, Math.max(...rows.map((row) => row[at].length))));
-    return rows.map((row) => row.map((cell, at) => (at === row.length - 1 ? cell : cell.padEnd(widths[at]))).join("  ").trimEnd()).join("\n");
-  }
-  if (!Object.keys(data).length) return "Nothing.";
-  return Object.entries(data)
-    .map(([key, item]) => `${key}: ${flat(item)}`)
-    .join("\n");
+/** Data for programs with the text people get instead. */
+class Say {
+  constructor(
+    readonly data: unknown,
+    readonly text: string,
+  ) {}
+}
+const say = (data: unknown, text: string) => new Say(data, text);
+
+/** Columns, the last one as long as it is; empty ones are left out. */
+export function table(rows: (string | number | null | undefined)[][], indent = ""): string {
+  const cells = rows.map((row) => row.map((cell) => String(cell ?? "").replace(/\s+/g, " ").trim()));
+  const used = (cells[0] ?? []).map((_, at) => at).filter((at) => cells.some((row) => row[at]));
+  const widths = used.map((at) => Math.max(...cells.map((row) => row[at].length)));
+  return cells.map((row) => (indent + used.map((at, n) => row[at].padEnd(widths[n])).join("  ")).trimEnd()).join("\n");
 }
 
-const onOff = (word: string | undefined) => (word === "on" ? true : word === "off" ? false : stop("Say on or off."));
+const short = (text: string, most: number) => (text.length > most ? `${text.slice(0, most - 1).trimEnd()}…` : text);
+const many = (count: number, one: string) => `${count.toLocaleString("en")} ${one}${count === 1 ? "" : "s"}`;
+
+/** How far apart two words are, in typed letters. */
+function apart(a: string, b: string): number {
+  let row = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    row = row.reduce<number[]>((next, up, j) => [...next, j ? Math.min(up + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)) : i], []);
+  }
+  return row[b.length];
+}
+
+/** ' Did you mean "plugins"?', or nothing. */
+export function meant(word: string, options: readonly string[]): string {
+  const low = word.toLowerCase();
+  const best = [...options].sort((a, b) => apart(low, a.toLowerCase()) - apart(low, b.toLowerCase()))[0];
+  return best && (apart(low, best.toLowerCase()) <= Math.max(1, Math.floor(low.length / 3)) || (low.length > 2 && best.toLowerCase().includes(low))) ? ` Did you mean "${best}"?` : "";
+}
+
+const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+const iso = (date: Date) => date.toLocaleDateString("sv-SE");
+
+/** today, tomorrow, friday, fri or 2027-01-31 as 2027-01-31; null for anything else. */
+export function dayOf(text: string, now = new Date()): string | null {
+  const low = text.toLowerCase();
+  const later = (days: number) => iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + days));
+  if (low === "today") return later(0);
+  if (low === "tomorrow") return later(1);
+  const day = low.length >= 3 ? DAYS.findIndex((name) => name === low || name.slice(0, 3) === low) : -1;
+  if (day >= 0) return later((day - now.getDay() + 7) % 7 || 7);
+  return /^\d{4}-\d{2}-\d{2}$/.test(low) && !Number.isNaN(Date.parse(low)) ? low : null;
+}
+
+/** 9am, 5:30pm or 17:30 as 17:30; null for anything else. */
+export function timeOf(text: string): string | null {
+  const [, hour, minute = "00", half] = /^(\d{1,2})(?::([0-5]\d))?(am|pm)?$/i.exec(text) ?? [];
+  if (!hour || (!half && !text.includes(":"))) return null;
+  const hours = half ? (Number(hour) % 12) + (half.toLowerCase() === "pm" ? 12 : 0) : Number(hour);
+  return hours > 23 || (half && Number(hour) > 12) ? null : `${String(hours).padStart(2, "0")}:${minute}`;
+}
+
+const REPEATS = ["daily", "weekdays", "weekly", "monthly", "yearly"];
+
+/** "Pay rent friday 9am monthly": what to do, and the day, time and repeat at its end. */
+export function splitWhen(text: string, now = new Date()): { title: string; day?: string; time?: string; repeat?: string } {
+  const words = text.replace(/\b(\d{1,2}(?::\d\d)?) (am|pm)\b/gi, "$1$2").split(/\s+/).filter(Boolean);
+  const found: { day?: string; time?: string; repeat?: string } = {};
+  while (words.length > 1) {
+    const last = words[words.length - 1];
+    const [day, time] = [dayOf(last, now), timeOf(last)];
+    if (!found.day && day) found.day = day;
+    else if (!found.time && time) found.time = time;
+    else if (!found.repeat && REPEATS.includes(last.toLowerCase())) found.repeat = last.toLowerCase();
+    else break;
+    words.pop();
+    if (words.length > 1 && /^(on|at)$/i.test(words[words.length - 1])) words.pop();
+  }
+  return { title: words.join(" "), ...found };
+}
+
+/** "2027-01-31T09:00" as "Sun 31 Jan 2027, 09:00"; today and tomorrow by name. */
+function dateText(at: string, now = new Date()): string {
+  const [day, time] = [at.slice(0, 10), at.slice(11, 16)];
+  const date = new Date(`${day}T00:00`);
+  const name =
+    day === iso(now) ? "today" : day === dayOf("tomorrow", now) ? "tomorrow"
+      : date.toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }) });
+  return time ? `${name}, ${time}` : name;
+}
+const stamp = (at: number) => dateText(new Date(at).toLocaleString("sv-SE").replace(" ", "T"));
+
+const YES: Record<string, boolean> = { on: true, yes: true, true: true, off: false, no: false, false: false };
+const onOff = (word: string | undefined) => YES[word?.toLowerCase() ?? ""] ?? stop("Say on or off.");
 const amount = (word: string | undefined) => {
-  const number = Number(word);
+  const number = Number(word?.replace("%", ""));
   return word && number >= 0 && number <= 100 ? Math.round(number) : stop("Give a number from 0 to 100.");
 };
-const day = (text: string | undefined) => (text === undefined || /^\d{4}-\d{2}-\d{2}$/.test(text) ? text : stop(`"${text}" isn't a date. Write it as 2027-01-31.`));
-const clock = (text: string | undefined) => (text === undefined || /^([01]\d|2[0-3]):[0-5]\d$/.test(text) ? text : stop(`"${text}" isn't a time. Write it as 09:30.`));
+const day = (text: string | undefined) => (text === undefined ? undefined : (dayOf(text) ?? stop(`"${text}" isn't a day. Say today, tomorrow, friday or 2027-01-31.`)));
+const clock = (text: string | undefined) => (text === undefined ? undefined : (timeOf(text) ?? stop(`"${text}" isn't a time. Say 9am, 5:30pm or 17:30.`)));
 const oneOf = (text: string | undefined, allowed: readonly string[], what: string) =>
-  text === undefined || allowed.includes(text) ? text : stop(`"${text}" isn't a ${what}. Use one of: ${allowed.join(", ")}.`);
+  text === undefined || allowed.includes(text.toLowerCase()) ? text?.toLowerCase() : stop(`"${text}" isn't a ${what}.${meant(text, allowed)} Use one of: ${allowed.join(", ")}.`);
 const agreed = ({ flags }: Words, text: string) => ("yes" in flags ? undefined : stop(`${text} Ask the user first; if they agree, run it again with --yes.`));
 
 /** "color converter", "Color-Converter", "plugin:color-converter" and a card's own id all find it. */
 async function plugin(name: string | undefined, list?: PluginInfo[]): Promise<PluginInfo> {
-  if (!name) return stop("Which plugin? `swoop plugins` lists them.");
+  if (!name) return stop("Which one? See them all: swoop plugins");
   const plain = (text: string | null | undefined) => (text ?? "").toLowerCase().replace(/^plugin:/, "").replace(/[\s_-]+/g, "");
   const plugins = list ?? (await api.pluginsList());
   const same = (test: (one: PluginInfo) => string | null | undefined) => plugins.find((one) => plain(test(one)) === plain(name));
@@ -151,7 +240,7 @@ async function plugin(name: string | undefined, list?: PluginInfo[]): Promise<Pl
     same((one) => one.manifest.id) ??
     same((one) => one.manifest.nativeCard) ??
     same((one) => one.manifest.name) ??
-    stop(`There is no plugin "${name}". \`swoop plugins\` lists them.`)
+    stop(`There is no plugin "${name}".${meant(name, plugins.map((one) => one.manifest.name))} See them all: swoop plugins`)
   );
 }
 
@@ -181,27 +270,69 @@ export function withValue(settings: Settings, path: string, next: unknown): Reco
   let key = top;
   for (const name of rest) {
     const inner = holder[key];
-    if (typeof inner !== "object" || inner === null) return stop(`There is no setting "${path}". \`swoop settings\` lists them.`);
+    if (typeof inner !== "object" || inner === null) return stop(`There is no setting "${path}". See them all: swoop settings`);
     holder = inner as Record<string, unknown>;
     key = name;
   }
   const old = holder[key];
-  if (old === undefined || !(key in holder)) return stop(`There is no setting "${path}". \`swoop settings\` lists them.`);
-  // A number for a text setting is still text ("12" as a name).
-  const kept = typeof old === "string" && typeof next === "number" ? String(next) : next;
+  if (old === undefined || !(key in holder)) return stop(`There is no setting "${path}". See them all: swoop settings`);
+  // A number for a text setting is still text ("12" as a name), and a switch takes on and off.
+  const kept = typeof old === "string" && typeof next === "number" ? String(next) : typeof old === "boolean" ? (YES[String(next).toLowerCase()] ?? next) : next;
   const kind = (item: unknown) => (Array.isArray(item) ? "list" : typeof item);
-  if (old !== null && kind(kept) !== kind(old)) return stop(`${path} is ${kind(old) === "boolean" ? "true or false" : `a ${kind(old)}`}, now ${JSON.stringify(old)}.`);
+  if (old !== null && kind(kept) !== kind(old)) return stop(kind(old) === "boolean" ? `${key} is on or off. It is ${old ? "on" : "off"} now.` : `${key} is a ${kind(old)}. It is ${JSON.stringify(old)} now.`);
   holder[key] = kept;
   return patch;
 }
 
 const settingsAt = (settings: unknown, path: string) => path.split(".").reduce<unknown>((item, key) => (item as Record<string, unknown> | null)?.[key], settings);
 
-/** { a: { b: 1 } } as [{ setting: "a.b", value: 1 }]. */
-const flatten = (item: unknown, path: string): { setting: string; value: unknown }[] =>
+/** { a: { b: 1 } } as [["a.b", 1]]. */
+const flatten = (item: unknown, path: string): [string, unknown][] =>
   typeof item === "object" && item !== null && !Array.isArray(item) && Object.keys(item).length
     ? Object.entries(item).flatMap(([key, inner]) => flatten(inner, path ? `${path}.${key}` : key))
-    : [{ setting: path, value: item }];
+    : [[path, item]];
+
+/** Set by Swoop itself, or by their own commands; --json still has them. */
+const HIDDEN = /^(schemaVersion|legacyMigrated|onboardingComplete|semantic|hotkey|paiHotkey|noteHotkey|cardHotkeys|privacy\.telemetry|agent\.(piPath|sidecarPath)|launcher\.island\.(cards|order))/;
+
+/** The shortest end of a setting's path that means only that setting: launcher.island.glass is "glass". */
+export function shortName(path: string, all: string[]): string {
+  const parts = path.split(".");
+  for (let from = parts.length - 1; from > 0; from--) {
+    const end = parts.slice(from).join(".");
+    if (all.filter((other) => other === end || other.endsWith(`.${end}`)).length === 1) return end;
+  }
+  return path;
+}
+
+/** The full path for a setting's name, short name or group. */
+function settingPath(settings: Settings, name: string): string {
+  const all = flatten(settings, "").map(([path]) => path);
+  const groups = all.flatMap((path) => path.split(".").map((_, at, parts) => parts.slice(0, at + 1).join(".")));
+  const low = name.toLowerCase();
+  const found = [...new Set(groups)].filter((path) => path.toLowerCase() === low || path.toLowerCase().endsWith(`.${low}`));
+  const exact = found.find((path) => path.toLowerCase() === low);
+  if (exact) return exact;
+  if (found.length > 1) return stop(`"${name}" can mean ${found.join(" or ")}. Use the longer name.`);
+  return found[0] ?? stop(`There is no setting "${name}".${meant(name, all.map((path) => shortName(path, all)))} See them all: swoop settings`);
+}
+
+const settingText = (item: unknown): string =>
+  item === null || item === "" ? "(not set)" : typeof item === "boolean" ? (item ? "on" : "off") : Array.isArray(item) ? (item.length ? (typeof item[0] === "object" ? many(item.length, "entry").replace("entrys", "entries") : item.join(", ")) : "(none)") : typeof item === "object" ? "(none)" : String(item);
+
+const GROUPS: Record<string, string> = { indexing: "Files Swoop reads", privacy: "What Swoop may keep and look at", agent: "Agent", launcher: "Island", clipboard: "Clipboard" };
+
+function settingsText(settings: Settings, under: string): string {
+  const all = flatten(settings, "").map(([path]) => path);
+  const one = under ? settingsAt(settings, under) : null;
+  // A list asked for by name: what is in it.
+  if (Array.isArray(one) && typeof one[0] === "object") return table(one.map((item) => Object.values(item as object).map(settingText)));
+  const rows = flatten(settings, "").filter(([path]) => (!under || path === under || path.startsWith(`${under}.`)) && (under || !HIDDEN.test(path)));
+  const list = (some: typeof rows, indent = "") => table(some.map(([path, item]) => [shortName(path, all), settingText(item)]), indent);
+  if (under) return list(rows);
+  const groupOf = (path: string) => (path.includes(".") ? (GROUPS[path.split(".")[0]] ?? "Other") : "Swoop");
+  return [...new Set(rows.map(([path]) => groupOf(path)))].map((name) => `${name}\n${list(rows.filter(([path]) => groupOf(path) === name), "  ")}`).join("\n\n");
+}
 
 /** The functions `swoop call` runs, with their types, read from the bridge's own source. */
 export const functions = (): Record<string, string> =>
@@ -212,53 +343,333 @@ const USER_ONLY = ["agentApprove", "openskyApprove", "confirmNativeAction"];
 const NEEDS_YES = ["pluginSetEnabled", "pluginUninstall", "pluginStoreInstall", "updateInstall", "agentDelete", "piProviderRemove", "aiConnect", "piInstall", "notificationsClear"];
 
 const LAST_SEARCH = "swoop.cli.search";
+const COMMANDS = [...new Set([...HELP.matchAll(/^ {2}swoop ([a-z|]+)/gm)].flatMap(([, names]) => names.split("|")))];
+/** Words people try first. */
+const ALSO: Record<string, string> = { find: "search", card: "cards", plugin: "plugins", setting: "settings", reminder: "remind", todo: "remind", todos: "reminders", calendar: "events", screenshot: "look", close: "hide", exit: "quit", play: "media", pause: "media", next: "media", previous: "media", window: "app", shortcuts: "shortcut" };
+
+/** The help lines of one command. */
+export function helpFor(command: string): string {
+  const lines = HELP.split("\n");
+  const from = lines.flatMap((line, at) => (new RegExp(`^ {2}swoop (?:[a-z]+\\|)*${command}(?:\\||s? |$)`).test(line) ? [at] : []));
+  return from.flatMap((at) => [lines[at], ...lines.slice(at + 1, lines.findIndex((line, next) => next > at && !/^ {10}/.test(line)))]).join("\n");
+}
 const wait = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
-const when = (at: number | null | undefined) => (at ? new Date(at).toLocaleString("sv-SE").slice(0, 16) : null);
 const pai = (action: PaiAction) => runPaiAction(action);
+
+/** What is wrong with a file Swoop couldn't read, in words. */
+function unread(warnings: string[]): { file: string; why: string }[] {
+  return warnings.flatMap((warning) => {
+    const [, file, reason] = /^content extraction failed for (.+?\.\w+): ([\s\S]*)$/.exec(warning) ?? [];
+    return file ? [{ file, why: /timed out/.test(reason) ? "too big to read in time" : /password|encrypt/i.test(reason) ? "locked with a password" : "damaged, or an unusual kind" }] : [];
+  });
+}
 
 /** `folder` is where the terminal is. */
 async function run(input: Words, folder: string): Promise<unknown> {
   const { words, fields, flags } = input;
-  const [command = "help", first, ...more] = words;
+  const [command, first, ...more] = words;
   const text = words.slice(1).join(" ").trim();
   const path = (name: string) => (/^([A-Za-z]:|[\\/])/.test(name) ? name : `${folder}\\${name}`);
 
   switch (command) {
-    case "help":
-      return HELP;
-
-    // Look
-    case "status": {
-      const [info, status, settings, cards] = await Promise.all([api.appInfo(), api.getStatus(), api.getSettings(), cardList()]);
-      return {
-        version: info.version,
-        island: settings.launcher.primaryMode === "dynamic_island" ? `on, ${cards.length} cards` : "off",
-        search: `${status.state}, ${status.filenameEntries} files`,
-        agent: status.agent?.state ?? "not_configured",
-        warnings: status.warnings.length ? status.warnings.join(" ") : "none",
-      };
+    case undefined:
+      return START;
+    case "help": {
+      if (!first) return HELP;
+      const name = ALSO[first.toLowerCase()] ?? first.toLowerCase();
+      return helpFor(name) || stop(`There is no command "${first}".${meant(first, COMMANDS)} See them all: swoop help`);
     }
+
+    // Find and open
     case "search": {
-      const query = text || stop("What should Swoop look for? For example: swoop search holiday photos");
+      const query = text || stop("Search for what? For example: swoop search holiday photos");
       const scope = oneOf(flags.in, ["all", "photos", "files", "folders", "content", "apps", "clipboard", "browser", "git", "ocr", "actions", "settings"], "place to search") as SearchScope | undefined;
-      const { results } = await searchWithPlugins({ requestId: Date.now(), query, scope: scope ?? "all", limit: Number(flags.limit) || 10 });
-      localStorage.setItem(LAST_SEARCH, JSON.stringify(results.map(({ action }) => action)));
-      return results.map((result, at) => ({ number: at + 1, title: result.title, kind: result.kind, where: result.path ?? result.subtitle }));
+      const limit = Number(flags.limit) || 10;
+      const results = (await searchWithPlugins({ requestId: Date.now(), query, scope: scope ?? "all", limit })).results.slice(0, limit);
+      localStorage.setItem(LAST_SEARCH, JSON.stringify(results.map(({ action, title }) => ({ action, title }))));
+      const data = results.map((result, at) => ({ number: at + 1, title: result.title, kind: result.kind, path: result.path ?? null, detail: result.subtitle }));
+      const lines = data.map((one) => {
+        const where = one.path ?? one.detail;
+        return `${String(one.number).padStart(2)}  ${short(one.title.replace(/\s+/g, " "), 90)}  (${one.kind.replace(/_/g, " ")})${where && where !== one.title ? `\n      ${short(where, 200)}` : ""}`;
+      });
+      return say(data, lines.length ? `${lines.join("\n")}\n\nOpen one with its number: swoop open 1` : `Nothing found for "${query}".`);
     }
     case "open": {
-      if (!text) return stop("Open what? A number from the last search, a file or a web page.");
-      const actions = JSON.parse(localStorage.getItem(LAST_SEARCH) ?? "[]") as Parameters<typeof openWithPlugins>[0][];
-      const action = /^\d+$/.test(text)
-        ? (actions[Number(text) - 1] ?? stop(`The last search had ${actions.length} results.`))
-        : /^https?:\/\//i.test(text)
-          ? ({ type: "open_url", url: text } as const)
-          : ({ type: "open_path", path: path(text) } as const);
-      const outcome = await openWithPlugins(action);
-      return outcome.ok ? outcome.message || "Opened." : stop(outcome.message);
+      if (!text) return stop("Open what? A number from the last search, an app, a file or a web page.");
+      const opened = async (action: Parameters<typeof openWithPlugins>[0], name: string) => {
+        const outcome = await openWithPlugins(action);
+        return outcome.ok ? `Opened ${name}.` : stop(outcome.message);
+      };
+      if (/^\d+$/.test(text)) {
+        const last = JSON.parse(localStorage.getItem(LAST_SEARCH) ?? "[]") as { action: Parameters<typeof openWithPlugins>[0]; title: string }[];
+        const { action, title } = last[Number(text) - 1] ?? stop(last.length ? `The last search had ${many(last.length, "result")}.` : "Search first: swoop search holiday photos");
+        return opened(action, short(title, 80));
+      }
+      if (/^(https?:\/\/|www\.)/i.test(text)) return opened({ type: "open_url", url: text.replace(/^www\./i, "https://www.") }, text);
+      const file = await openWithPlugins({ type: "open_path", path: path(text) });
+      if (file.ok) return `Opened ${text}.`;
+      if (/[\\/]/.test(text)) return stop(`There is no file ${path(text)}.`);
+      // Not a file here: an app, or else a file with that name.
+      for (const scope of ["apps", "files", "folders"] as const) {
+        const { results } = await api.search({ requestId: Date.now(), query: text, scope, limit: 5 });
+        const hit = results.find((one) => one.title.toLowerCase().startsWith(text.toLowerCase()));
+        if (hit) return opened(hit.action, hit.title);
+      }
+      return stop(`There is no app or file called "${text}". Look for it: swoop search ${text}`);
+    }
+
+    // Island
+    case "show":
+      if (!first) return api.showIsland().then(() => "The island is open.");
+      await pai({ do: "card", card: await cardId(text) });
+      return `${(await plugin(text)).manifest.name} is open.`;
+    case "hide":
+      await pai({ do: "hide" });
+      return "The island is closed.";
+    case "cards": {
+      const listed = async () => {
+        const cards = await cardList();
+        return say(cards, table(cards.map((one, at) => [`${String(at + 1).padStart(2)}`, one.name])));
+      };
+      if (!first) return listed();
+      if (first === "order") {
+        if (!more.length) return stop("Name the cards in the order you want: swoop cards order media weather");
+        const plugins = await api.pluginsList();
+        await pai({ do: "cards", order: await Promise.all(more.map(async (name) => (await plugin(name, plugins)).manifest.id)) });
+        return listed();
+      }
+      oneOf(first, ["order", "edit", "reset"], "thing to do with cards");
+      const card = await cardId(more.join(" "));
+      const { name } = (await plugin(more.join(" "))).manifest;
+      if (first === "reset") {
+        await api.cardEdit(card, { reset: true });
+        return `${name} has Swoop's design again.`;
+      }
+      Object.keys(fields).forEach((key) => oneOf(key, ["name", "accent", "background", "font", "size", "corners", "css", "hide"], "part of a card's look"));
+      const { hide, ...look } = fields;
+      const edits = Object.keys(fields).length
+        ? await api.cardEdit(card, { ...(look as Partial<CardEdit>), ...(hide === undefined ? {} : { hide: hide.split(",").map((part) => part.trim()).filter(Boolean) }) })
+        : await api.cardEdits();
+      const now = Object.entries(edits[card] ?? {}).filter(([, item]) => (Array.isArray(item) ? item.length : item));
+      return say(edits[card] ?? {}, now.length ? `${name} now has:\n${table(now.map(([key, item]) => [key, short(String(item), 100)]), "  ")}` : `${name} has Swoop's own design.`);
+    }
+
+    // Plugins
+    case "plugins": {
+      if (!first) {
+        const [plugins, settings] = await Promise.all([api.pluginsList(), api.getSettings()]);
+        const data = plugins.map((one) => ({ id: one.manifest.id, name: one.manifest.name, on: isOn(settings)(one), version: one.manifest.version, builtin: one.builtin, card: cardOf(one.manifest), problems: one.issues }));
+        const part = (title: string, list: typeof data) => (list.length ? `${title} (${list.length})\n${table(list.map((one) => [one.name, one.problems.length ? `Problem: ${one.problems.join(" ")}` : ""]), "  ")}` : "");
+        return say(data, [part("On", data.filter((one) => one.on)), part("Off", data.filter((one) => !one.on)), "Change one: swoop plugins off weather"].filter(Boolean).join("\n\n"));
+      }
+      if (first === "guide") return invoke<string>("cli_tool", { tool: "plugin_guide", args: {} });
+      if (first === "add") return invoke<string>("cli_tool", { tool: "create_plugin", args: { folder: path(more.join(" ") || ".") } });
+      oneOf(first, ["info", "on", "off", "set", "remove", "log", "add", "guide"], "thing to do with plugins");
+      const found = await plugin(more.join(" "));
+      const { id, name, nativeCard, permissions, config, run: program } = found.manifest;
+      if (first === "log") {
+        const status = JSON.parse(await invoke<string>("cli_tool", { tool: "plugin_status", args: { id } })) as { enabled: boolean; running?: boolean; issues: string[]; log: string[]; test_run?: string };
+        const state = !status.enabled ? "off" : status.running === false ? "on, but its program isn't running" : "on";
+        const log = status.log.slice(-15);
+        return say(status, [`${name} is ${state}.`, ...status.issues, status.test_run ?? "", log.length ? `\nThe last messages:\n${log.map((line) => `  ${line}`).join("\n")}` : "No errors."].filter(Boolean).join("\n"));
+      }
+      if (first === "on" || first === "off") {
+        const on = first === "on";
+        const already = isOn(await api.getSettings())(found) === on;
+        if (already) return `${name} is already ${first}.`;
+        if (on && !found.runnable) return stop(`${name} can't run: ${found.issues.join(" ")}`);
+        if (on && program?.length) agreed(input, `${name} runs its own program, with full access to this PC.`);
+        else if (on && permissions.length && !found.builtin) agreed(input, `${name} asks for access: ${canDo(permissions)}`);
+        if (nativeCard) {
+          if (nativeCard === "search") return stop("Search is always on.");
+          await pai({ do: "cards", [on ? "show" : "hide"]: [id] });
+        } else await api.pluginSetEnabled(id, on);
+        return `${name} is ${first}.`;
+      }
+      if (first === "remove") {
+        if (found.builtin) return stop(`${name} is part of Swoop and can't be removed. Turn it off: swoop plugins off ${id}`);
+        agreed(input, `This deletes ${name} and its settings.`);
+        await api.pluginUninstall(id);
+        clearPluginStorage(id);
+        return `${name} is removed.`;
+      }
+      const shown = (saved: Record<string, unknown>) =>
+        // A key or password stays between the user and the plugin.
+        config.map(({ key, label, type, options, default: normal }) => ({ key, value: type === "secret" ? (saved[key] ? "(saved)" : "") : (saved[key] ?? normal), label, options: options ?? null }));
+      const settingRows = (rows: ReturnType<typeof shown>) => table(rows.map((one) => [one.key, settingText(one.value), one.label + (one.options ? ` (${one.options.join(", ")})` : "")]), "  ");
+      if (first === "set") {
+        const values = Object.fromEntries(
+          Object.entries(fields).map(([key, item]) => {
+            const field = config.find((one) => one.key.toLowerCase() === key.toLowerCase()) ?? stop(config.length ? `${name} has no setting "${key}". It has: ${config.map((one) => one.key).join(", ")}.` : `${name} has no settings.`);
+            return [field.key, ["text", "long", "secret", "choice", "color", "date", "time"].includes(field.type) ? item : field.type === "boolean" ? onOff(item) : value(item)];
+          }),
+        );
+        if (!Object.keys(values).length) return stop(config.length ? `Say what to change, for example: swoop plugins set ${id} ${config[0].key}=...` : `${name} has no settings.`);
+        const after = shown((await api.pluginSetConfig(id, { ...found.config, ...values })).find((one) => one.manifest.id === id)?.config ?? {});
+        return say(after, `Saved. ${name} now has:\n${settingRows(after)}`);
+      }
+      const on = isOn(await api.getSettings())(found);
+      const access = program?.length ? "It has full access to this PC." : canDo(permissions);
+      const rows = shown(found.config);
+      return say(
+        { id, name, description: found.manifest.description, on, version: found.manifest.version, author: found.manifest.author, builtin: found.builtin, card: cardOf(found.manifest), permissions, fullAccess: Boolean(program?.length), problems: found.issues, settings: rows },
+        [`${name} is ${on ? "on" : "off"}. ${found.manifest.description}`, access, ...found.issues.map((issue) => `Problem: ${issue}`), rows.length ? `\nSettings\n${settingRows(rows)}\n\nChange one: swoop plugins set ${id} ${rows[0].key}=...` : ""].filter(Boolean).join("\n"),
+      );
+    }
+    case "store": {
+      const list = await api.pluginStoreList();
+      if (first !== "install") {
+        const wanted = text.toLowerCase();
+        const data = list
+          .filter(({ manifest, category }) => [manifest.name, manifest.description, manifest.author, category].some((part) => part.toLowerCase().includes(wanted)))
+          .map((one) => ({ id: one.manifest.id, name: one.manifest.name, version: offered(one).version, installed: one.installedVersion, description: one.manifest.description }));
+        return say(data, data.length ? `${data.map((one) => `${one.name}${one.installed ? "  (installed)" : ""}\n  ${short(one.description, 150)}`).join("\n")}\n\nInstall one: swoop store install ${data[0].id}` : text ? `The Store has nothing for "${text}".` : "The Store is empty.");
+      }
+      const name = more.join(" ").toLowerCase();
+      const listing = list.find(({ manifest }) => [manifest.id, manifest.name.toLowerCase()].includes(name)) ?? stop(`"${more.join(" ")}" isn't in the Store. See what is: swoop store`);
+      if (listing.issue) return stop(listing.issue);
+      const version = offered(listing);
+      if (version.permissions.length) agreed(input, `${listing.manifest.name} asks for access: ${canDo(version.permissions)}`);
+      await api.pluginStoreInstall(listing.manifest.id, version.approval);
+      return `${listing.manifest.name} is installed.`;
+    }
+
+    // Reminders, notes, calendar
+    case "remind": {
+      const said = splitWhen(text.replace(/^me (to )?/i, ""));
+      if (!said.title) return stop("Remind you of what? For example: swoop remind Call Sam tomorrow 5pm");
+      const time = clock(fields.time) ?? said.time;
+      // A time alone is the next time the clock shows it.
+      const due = day(fields.due) ?? said.day ?? (time ? dayOf(time > new Date().toTimeString().slice(0, 5) ? "today" : "tomorrow")! : undefined);
+      const repeat = oneOf(fields.repeat, REPEATS, "way to repeat") ?? said.repeat;
+      await pai({ do: "reminder", title: said.title, due, time, priority: oneOf(fields.priority, ["low", "medium", "high"], "priority"), repeat, notes: fields.notes });
+      return `Reminder saved: ${said.title}${due ? `, ${dateText(due + (time ? `T${time}` : ""))}` : ""}${repeat ? `, ${repeat}` : ""}.`;
+    }
+    case "reminders": {
+      const open = (await listTodos()).filter((todo) => !todo.completed);
+      if (first !== "done") {
+        const data = open.map(({ id, title, dueDate, priority, repeat, notes }) => ({ id, title, due: dueDate ?? null, priority: priority ?? null, repeat: repeat ?? null, notes: notes ?? null }));
+        return say(data, data.length ? table(data.map((one) => [one.title, one.due ? dateText(one.due) : "", one.repeat, one.priority === "high" ? "important" : ""])) : "No open reminders.");
+      }
+      const title = more.join(" ").toLowerCase();
+      const todo = open.find((one) => one.title.toLowerCase() === title) ?? stop(`There is no open reminder "${more.join(" ")}".${meant(more.join(" "), open.map((one) => one.title))}`);
+      await saveTodoNow(completed(todo));
+      return `Done: ${todo.title}.`;
+    }
+    case "note":
+      if (!text) return stop("What should the note say?");
+      await pai({ do: "note", text });
+      return "Note saved.";
+    case "notes": {
+      const notes = await listNotes();
+      return say(notes, notes.length ? table(notes.map((note) => [stamp(note.updatedAt), short(note.body.split("\n")[0], 100)])) : "No notes yet.");
+    }
+    case "event": {
+      const said = splitWhen(text);
+      const date = day(fields.date) ?? said.day;
+      const time = clock(fields.time) ?? said.time;
+      if (!said.title || !date) return stop("What, and on which day? For example: swoop event Dentist friday 14:00 minutes=30");
+      await pai({ do: "event", title: said.title, date, time, minutes: fields.minutes });
+      return `Event saved: ${said.title}, ${dateText(date + (time ? `T${time}` : ""))}.`;
+    }
+    case "events": {
+      const events = listEvents(iso(new Date()), iso(new Date(Date.now() + 30 * 86_400_000)));
+      return say(events, events.length ? table(events.map((event) => [dateText(event.allDay ? event.start.slice(0, 10) : event.start), event.title])) : "Nothing in the next 30 days.");
+    }
+
+    // Agents
+    case "agent": {
+      if (!text) return stop("What should the agent do?");
+      if ((await api.agentStatus()).state === "not_configured") return stop("Swoop's agent isn't set up yet. Set it up: swoop app agents");
+      await pai({ do: "agent", prompt: text });
+      return "The agent has started. See how it is doing: swoop agents";
+    }
+    case "agents": {
+      if (first === "stop") return `Stopped ${many((await api.agentStopAll()).length, "agent")}.`;
+      const tasks = await api.agentTasks(20);
+      const data = tasks.map(({ id, title, state, createdAt, endedAt, model, answer, error }) => ({ id, title, state, createdAt, endedAt, model, answer: answer ?? null, error: error?.message ?? null }));
+      return say(data, data.length ? data.map((one) => `${table([[one.state.replace(/_/g, " "), stamp(one.createdAt), short(one.title.replace(/\s+/g, " "), 80)]])}${one.answer ? `\n    ${short(one.answer.replace(/\s+/g, " "), 160)}` : ""}`).join("\n") : "No agents yet. Start one: swoop agent <task>");
+    }
+
+    // This PC
+    case "pc": {
+      const pc = await api.getControlsStatus();
+      const network = pc.wifiNetworks.find((one) => one.connected)?.ssid ?? null;
+      const data = { volume: pc.volumePercent, muted: pc.muted, microphoneMuted: pc.micMuted ?? null, brightness: pc.brightnessPercent, dark: pc.darkMode ?? null, awake: pc.keepAwake ?? null, battery: pc.batteryPercent ?? null, charging: pc.charging ?? null, wifi: pc.wifiEnabled, network, bluetooth: pc.bluetoothEnabled };
+      const state = (item: boolean | null) => (item === null ? null : item ? "on" : "off");
+      const rows: [string, string | null][] = [
+        ["Volume", data.volume === null ? null : `${data.volume}%${data.muted ? ", muted" : ""}`],
+        ["Microphone", data.microphoneMuted === null ? null : data.microphoneMuted ? "muted" : "on"],
+        ["Brightness", data.brightness === null ? null : `${data.brightness}%`],
+        ["Dark mode", state(data.dark)],
+        ["Stay awake", state(data.awake)],
+        ["Wi-Fi", data.wifi && network ? `on, ${network.trim()}` : state(data.wifi)],
+        ["Bluetooth", state(data.bluetooth)],
+        ["Battery", data.battery === null ? null : `${data.battery}%${data.charging ? ", charging" : ""}`],
+      ];
+      return say(data, table(rows.filter(([, item]) => item !== null)));
+    }
+    case "volume":
+    case "brightness": {
+      const percent = amount(first);
+      await (command === "volume" ? api.setVolume(percent) : api.setBrightness(percent));
+      return `${command === "volume" ? "Volume" : "Brightness"} is ${percent}%.`;
+    }
+    case "mute":
+    case "mic":
+    case "wifi":
+    case "bluetooth":
+    case "dark":
+    case "awake": {
+      const on = first === undefined && command === "mute" ? true : onOff(first);
+      const set = { mute: api.setMuted, mic: (next: boolean) => api.setMicMuted(!next), wifi: api.setWifi, bluetooth: api.setBluetooth, dark: api.setDarkMode, awake: api.setKeepAwake }[command];
+      await set(on);
+      return { mute: on ? "The sound is muted." : "The sound is on.", mic: `The microphone is ${on ? "on" : "muted"}.`, wifi: `Wi-Fi is ${on ? "on" : "off"}.`, bluetooth: `Bluetooth is ${on ? "on" : "off"}.`, dark: `Dark mode is ${on ? "on" : "off"}.`, awake: on ? "This PC stays awake." : "This PC can sleep again." }[command];
+    }
+    case "media": {
+      if (first) {
+        const action = oneOf(first, ["play", "pause", "next", "previous"], "media command")!;
+        await api.mediaCommand(action);
+        return { play: "Playing.", pause: "Paused.", next: "Next one.", previous: "Previous one." }[action];
+      }
+      const media = await api.getMediaSession();
+      const data = media && { title: media.title, artist: media.artist, album: media.album, playing: media.playing, positionMs: media.positionMs, durationMs: media.durationMs };
+      return say(data, media ? `${media.playing ? "Playing" : "Paused"}: ${media.title}${media.artist ? ` by ${media.artist}` : ""}` : "Nothing is playing.");
+    }
+
+    // Swoop itself
+    case "status": {
+      const [info, status, settings, cards] = await Promise.all([api.appInfo(), api.getStatus(), api.getSettings(), cardList()]);
+      const files = unread(status.warnings);
+      if (first === "files") return say(files, files.length ? `Swoop finds these by name, but couldn't read what is in them:\n\n${files.map((one) => `${one.file}\n    ${one.why}`).join("\n")}` : "Swoop could read every file.");
+      const other = status.warnings.filter((warning) => !warning.startsWith("content extraction failed"));
+      const island = settings.launcher.primaryMode === "dynamic_island";
+      const agent = status.agent?.state ?? "not_configured";
+      return say(
+        { version: info.version, island: { on: island, cards: cards.length }, search: { state: status.state, files: status.filenameEntries }, agent, unreadFiles: files.length, warnings: other },
+        [
+          `Swoop ${info.version} is running.\n`,
+          table([
+            ["Island", island ? `on, ${many(cards.length, "card")}` : "off"],
+            ["Search", `${{ starting: "starting", ready: "ready", indexing: "reading your files", paused: "paused", error: "has a problem" }[status.state]}, ${many(status.filenameEntries, "file")}`],
+            ["Agent", { not_configured: "not set up", stopped: "ready, not working on anything", running: "working", error: "has a problem" }[agent]],
+          ], "  "),
+          files.length ? `\n${many(files.length, "file")} couldn't be read, so only found by name. See which: swoop status files` : "",
+          ...other.map((warning) => short(warning, 160)),
+        ].filter(Boolean).join("\n"),
+      );
+    }
+    case "app": {
+      const pages = [...Object.keys(SECTION_TITLES), "connect"];
+      const page = text.toLowerCase().replace(/\s+/g, "-");
+      const alias = { settings: "preferences", store: "plugin-store" }[page] ?? page;
+      if (!text) await api.showMain();
+      else await pai({ do: "app", page: pages.includes(alias) ? alias : `plugin:${(await plugin(text)).manifest.id}` });
+      return "Swoop's window is open.";
     }
     case "look": {
       const file = words.slice(1).find((word) => /\.png$/i.test(word));
-      const card = words.slice(1).find((word) => word !== file);
+      const card = words.slice(1).filter((word) => word !== file).join(" ");
       const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow");
       const label = card === "app" ? "main" : "island";
       const hidden = !(await (await WebviewWindow.getByLabel(label))?.isVisible());
@@ -269,242 +680,82 @@ async function run(input: Words, folder: string): Promise<unknown> {
       await wait(1500);
       const saved = await invoke<string>("cli_look", { label, file: file ? path(file) : null });
       if (hidden && label === "island") await pai({ do: "hide" });
-      return saved;
-    }
-
-    // Island
-    case "show":
-      if (first) await pai({ do: "card", card: await cardId(text) });
-      else await api.showIsland();
-      return "The island is open.";
-    case "hide":
-      await pai({ do: "hide" });
-      return "The island is closed.";
-    case "cards": {
-      if (!first) return cardList();
-      if (first === "order") {
-        if (!more.length) return stop("Name the cards in the order you want, for example: swoop cards order media weather");
-        const plugins = await api.pluginsList();
-        await pai({ do: "cards", order: await Promise.all(more.map(async (name) => (await plugin(name, plugins)).manifest.id)) });
-        return cardList();
-      }
-      if (first !== "edit" && first !== "reset") return stop("Use: swoop cards, cards order, cards edit or cards reset.");
-      const card = await cardId(more.join(" "));
-      if (first === "reset") return (await api.cardEdit(card, { reset: true })) && `${card} has Swoop's design again.`;
-      const allowed = ["name", "accent", "background", "font", "size", "corners", "css", "hide"];
-      Object.keys(fields).forEach((key) => oneOf(key, allowed, "part of a card's look"));
-      if (!Object.keys(fields).length) return (await api.cardEdits())[card] ?? "Nothing is changed on this card.";
-      const { hide, ...look } = fields;
-      return (await api.cardEdit(card, { ...(look as Partial<CardEdit>), ...(hide === undefined ? {} : { hide: hide.split(",").map((part) => part.trim()).filter(Boolean) }) }))[card];
-    }
-
-    // Plugins
-    case "plugins": {
-      if (!first) {
-        const [plugins, settings] = await Promise.all([api.pluginsList(), api.getSettings()]);
-        return plugins.map((one) => ({ id: one.manifest.id, on: isOn(settings)(one) ? "on" : "off", name: one.manifest.name, version: one.manifest.version, by: one.builtin ? "Swoop" : one.manifest.author, problem: one.issues.join(" ") }));
-      }
-      if (first === "guide") return invoke<string>("cli_tool", { tool: "plugin_guide", args: {} });
-      if (first === "add") {
-        const answer = await invoke<string>("cli_tool", { tool: "create_plugin", args: { folder: path(more.join(" ") || ".") } });
-        return answer;
-      }
-      oneOf(first, ["info", "on", "off", "set", "remove", "log"], "plugins command");
-      const found = await plugin(more.join(" "));
-      const { id, name, nativeCard, permissions, config, run: program } = found.manifest;
-      if (first === "log") return value(await invoke<string>("cli_tool", { tool: "plugin_status", args: { id } }));
-      if (first === "on" || first === "off") {
-        const on = first === "on";
-        if (on && !found.runnable) return stop(`${name} can't run: ${found.issues.join(" ")}`);
-        if (on && !isOn(await api.getSettings())(found)) {
-          if (program?.length) agreed(input, `${name} runs its own program, with full access to this PC.`);
-          else if (permissions.length && !found.builtin) agreed(input, `${name} asks for access: ${canDo(permissions)}`);
-        }
-        if (nativeCard) {
-          if (nativeCard === "search" && !on) return stop("Search is always on.");
-          await pai({ do: "cards", [on ? "show" : "hide"]: [id] });
-        } else await api.pluginSetEnabled(id, on);
-        return `${name} is ${first}.`;
-      }
-      if (first === "remove") {
-        if (found.builtin) return stop(`${name} comes with Swoop and can't be removed. \`swoop plugins off ${id}\` turns it off.`);
-        agreed(input, `This deletes ${name} and its settings.`);
-        await api.pluginUninstall(id);
-        clearPluginStorage(id);
-        return `${name} is removed.`;
-      }
-      const shown = (saved: Record<string, unknown>) =>
-        // A key or password stays between the user and the plugin.
-        config.map(({ key, label, type, options, default: normal }) => ({ key, value: type === "secret" ? (saved[key] ? "(set)" : "(empty)") : (saved[key] ?? normal), label, options: options?.join("|") }));
-      if (first === "set") {
-        const values = Object.fromEntries(
-          Object.entries(fields).map(([key, item]) => {
-            const field = config.find((one) => one.key === key) ?? stop(`${name} has no setting "${key}". It has: ${config.map((one) => one.key).join(", ") || "none"}.`);
-            return [key, ["text", "long", "secret", "choice", "color", "date", "time"].includes(field.type) ? item : value(item)];
-          }),
-        );
-        if (!Object.keys(values).length) return stop(`Say what to change, for example: swoop plugins set ${id} ${config[0]?.key ?? "key"}=value`);
-        const after = await api.pluginSetConfig(id, { ...found.config, ...values });
-        return shown(after.find((one) => one.manifest.id === id)?.config ?? {});
-      }
-      return {
-        id,
-        name,
-        about: found.manifest.description,
-        on: isOn(await api.getSettings())(found),
-        version: found.manifest.version,
-        card: cardOf(found.manifest),
-        access: program?.length ? "Full access to this PC." : canDo(permissions) || "Nothing special.",
-        problem: found.issues.join(" ") || "none",
-        settings: shown(found.config),
-      };
-    }
-    case "store": {
-      const list = await api.pluginStoreList();
-      if (first !== "install") {
-        const words = text.toLowerCase();
-        return list
-          .filter(({ manifest, category }) => [manifest.name, manifest.description, manifest.author, category].some((part) => part.toLowerCase().includes(words)))
-          .map((one) => ({ id: one.manifest.id, name: one.manifest.name, version: offered(one).version, installed: one.installedVersion, about: one.manifest.description }));
-      }
-      const listing = list.find(({ manifest }) => manifest.id === more[0]) ?? stop(`"${more[0] ?? ""}" isn't in the Store. \`swoop store\` lists what is.`);
-      if (listing.issue) return stop(listing.issue);
-      const version = offered(listing);
-      if (version.permissions.length) agreed(input, `${listing.manifest.name} asks for access: ${canDo(version.permissions)}`);
-      await api.pluginStoreInstall(listing.manifest.id, version.approval);
-      return `${listing.manifest.name} ${version.version} is installed.`;
-    }
-
-    // App
-    case "app": {
-      const page = first && !first.startsWith("plugin:") ? oneOf(first, [...Object.keys(SECTION_TITLES), "connect"], "page") : first;
-      if (page) await pai({ do: "app", page: page.startsWith("plugin:") ? `plugin:${(await plugin(page)).manifest.id}` : page });
-      else await api.showMain();
-      return "The app is open.";
+      return say({ file: saved }, `The picture: ${saved}`);
     }
     case "settings": {
       const settings = await api.getSettings();
       if (first !== "set") {
-        const found = first ? settingsAt(settings, first) : settings;
-        return found === undefined ? stop(`There is no setting "${first}". \`swoop settings\` lists them.`) : "json" in flags ? found : flatten(found, first ?? "");
+        const under = first ? settingPath(settings, first) : "";
+        return say(under ? settingsAt(settings, under) : settings, `${settingsText(settings, under)}${first ? "" : "\n\nChange one: swoop settings set theme dark"}`);
       }
       const [name, ...rest] = more;
-      if (!name || !rest.length) return stop("For example: swoop settings set launcher.island.glass true");
-      if (/hotkey/i.test(name)) return stop("Shortcuts have their own command: swoop shortcut <launcher|pai|note|card:...> <keys>");
-      const saved = await api.updateSettings(withValue(settings, name, value(rest.join(" "))));
-      return flatten(settingsAt(saved, name), name);
+      if (!name || !rest.length) return stop("Which setting, and what should it be? For example: swoop settings set glass on");
+      const found = settingPath(settings, name);
+      if (/hotkey/i.test(found)) return stop("Shortcuts have their own command: swoop shortcut launcher Alt+Space");
+      const saved = await api.updateSettings(withValue(settings, found, value(rest.join(" "))));
+      return say(settingsAt(saved, found), `Saved.\n${settingsText(saved, found)}`);
     }
     case "shortcut": {
-      const { hotkey, paiHotkey, noteHotkey, cardHotkeys } = await api.getSettings();
-      if (!first) return { launcher: hotkey, pai: paiHotkey, note: noteHotkey, ...Object.fromEntries(Object.entries(cardHotkeys ?? {}).map(([card, keys]) => [`card:${card}`, keys])) };
-      const kind = first.startsWith("card:") ? (`card:${await cardId(first.slice(5))}` as const) : (oneOf(first, ["launcher", "pai", "note"], "shortcut") as "launcher" | "pai" | "note");
-      if (!more.length) return stop("Which keys? For example Alt+Space, or none.");
-      await api.setHotkey(more[0] === "none" ? "" : more.join("+"), kind);
-      return `${first} is ${more[0] === "none" ? "without a shortcut" : more.join("+")}.`;
+      const { hotkey, paiHotkey, noteHotkey, cardHotkeys = {} } = await api.getSettings();
+      if (!first) {
+        return say({ launcher: hotkey, pai: paiHotkey, note: noteHotkey, cards: cardHotkeys }, table([["launcher", hotkey, "opens Swoop"], ["pai", paiHotkey, "opens the agent"], ["note", noteHotkey, "starts a note"], ...Object.entries(cardHotkeys).map(([card, keys]) => [card.replace(/^plugin:/, ""), keys, "opens that card"])]));
+      }
+      const own = ["launcher", "pai", "note"].includes(first.toLowerCase());
+      const kind = own ? (first.toLowerCase() as "launcher" | "pai" | "note") : (`card:${await cardId(first.replace(/^card:/, ""))}` as const);
+      if (!more.length) return stop(`Which keys? For example: swoop shortcut ${first} Ctrl+Alt+M, or none.`);
+      const keys = more[0].toLowerCase() === "none" ? "" : more.join("+");
+      await api.setHotkey(keys, kind);
+      return keys ? `${keys} is the shortcut for ${first}.` : `${first} has no shortcut now.`;
     }
-    case "index":
-      await api.indexCommand((oneOf(first, ["refresh", "pause", "resume"], "index command") ?? stop("Use: refresh, pause or resume.")) as "refresh" | "pause" | "resume");
-      return "Done.";
+    case "index": {
+      const action = oneOf(first, ["refresh", "pause", "resume"], "index command") ?? stop("Use: refresh, pause or resume.");
+      await api.indexCommand(action as "refresh" | "pause" | "resume");
+      return { refresh: "Swoop is looking for new and changed files.", pause: "Swoop stopped reading your files.", resume: "Swoop is reading your files again." }[action];
+    }
     case "quit":
       // After this answer is on its way.
       window.setTimeout(() => void api.quitApp(), 400);
       return "Swoop is closing.";
 
-    // Your things
-    case "note":
-      if (!text) return stop("What should the note say?");
-      await pai({ do: "note", text });
-      return "Saved the note.";
-    case "notes":
-      return (await listNotes()).map((note) => ({ changed: when(note.updatedAt), text: "json" in flags ? note.body : note.body.split("\n")[0].slice(0, 100) }));
-    case "remind":
-      if (!text) return stop("Remind you of what? For example: swoop remind Call Sam due=2027-01-31 time=09:00");
-      if (fields.time && !fields.due) return stop("A time needs a day too: due=2027-01-31");
-      await pai({ do: "reminder", title: text, due: day(fields.due), time: clock(fields.time), priority: oneOf(fields.priority, ["low", "medium", "high"], "priority"), repeat: oneOf(fields.repeat, ["daily", "weekdays", "weekly", "monthly", "yearly"], "repeat"), notes: fields.notes });
-      return "Saved the reminder.";
-    case "reminders": {
-      const open = (await listTodos()).filter((todo) => !todo.completed);
-      if (first !== "done") return open.map((todo) => ({ title: todo.title, due: todo.dueDate?.replace("T", " "), priority: todo.priority, repeat: todo.repeat }));
-      const title = more.join(" ").toLowerCase();
-      const todo = open.find((one) => one.title.toLowerCase() === title) ?? stop(`There is no open reminder "${more.join(" ")}".`);
-      await saveTodoNow(completed(todo));
-      return `Done: ${todo.title}`;
-    }
-    case "event":
-      if (!text || !fields.date) return stop("For example: swoop event Dentist date=2027-01-31 time=14:00 minutes=30");
-      await pai({ do: "event", title: text, date: day(fields.date), time: clock(fields.time), minutes: fields.minutes });
-      return "Saved the event.";
-    case "events": {
-      const from = new Date();
-      const to = new Date(from.getTime() + 30 * 86_400_000);
-      return listEvents(from.toLocaleDateString("sv-SE"), to.toLocaleDateString("sv-SE")).map((event) => ({ start: event.start.slice(0, 16).replace("T", " "), end: event.allDay ? null : event.end.slice(11, 16), title: event.title }));
-    }
-    case "agent": {
-      if (!text) return stop("What should the agent do?");
-      const { state } = await api.agentStatus();
-      if (state === "not_configured") return stop("Swoop's agent isn't set up yet: swoop app plugin:agents");
-      await pai({ do: "agent", prompt: text });
-      return "The agent has started. `swoop agents` shows how it is doing.";
-    }
-    case "agents":
-      if (first === "stop") return `Stopped ${(await api.agentStopAll()).length}.`;
-      return (await api.agentTasks(20)).map((task) => ({ started: when(task.createdAt), state: task.state, title: task.title, answer: "json" in flags ? task.answer : task.answer?.slice(0, 200) }));
-
-    // This PC
-    case "pc": {
-      const pc = await api.getControlsStatus();
-      return { volume: pc.volumePercent, muted: pc.muted, microphoneMuted: pc.micMuted, brightness: pc.brightnessPercent, dark: pc.darkMode, awake: pc.keepAwake, battery: pc.batteryPercent, charging: pc.charging, wifi: pc.wifiEnabled, network: pc.wifiNetworks.find((one) => one.connected)?.ssid ?? null, bluetooth: pc.bluetoothEnabled };
-    }
-    case "volume":
-      return api.setVolume(amount(first));
-    case "brightness":
-      return api.setBrightness(amount(first));
-    case "mute":
-      return api.setMuted(onOff(first));
-    case "mic":
-      return api.setMicMuted(!onOff(first));
-    case "wifi":
-      return api.setWifi(onOff(first));
-    case "bluetooth":
-      return api.setBluetooth(onOff(first));
-    case "dark":
-      return api.setDarkMode(onOff(first));
-    case "awake":
-      return api.setKeepAwake(onOff(first));
-    case "media": {
-      if (first) return api.mediaCommand(oneOf(first, ["play", "pause", "next", "previous"], "media command")!);
-      const media = await api.getMediaSession();
-      return media ? { title: media.title, artist: media.artist, playing: media.playing } : "Nothing is playing.";
-    }
-
     case "call": {
       const all = functions();
-      if (!first) return Object.values(all).join("\n");
-      if (!(first in all)) return stop(`There is no function "${first}". \`swoop call\` lists them.`);
+      if (!first) return say(all, Object.values(all).join("\n"));
+      if (!(first in all)) return stop(`There is no function "${first}".${meant(first, Object.keys(all))} See them all: swoop call`);
       if (USER_ONLY.includes(first)) return stop("Only the user can answer this, in Swoop.");
       if (NEEDS_YES.includes(first)) agreed(input, `${first} changes what Swoop may do, or deletes something.`);
-      // As typed: "a=b" is a value here, not a field.
       const result = await (api as unknown as Record<string, (...values: unknown[]) => Promise<unknown>>)[first](...words.slice(2).map(value));
       // Plugins' saved values can be keys and passwords.
-      return Array.isArray(result) && result[0]?.manifest ? result.map(({ config: _, ...one }) => one) : result;
+      const data = Array.isArray(result) && result[0]?.manifest ? result.map(({ config: _, ...one }) => one) : (result ?? null);
+      return say(data, data === null ? "Done." : JSON.stringify(data, null, 2));
     }
-    default:
-      return stop(`There is no command "${command}". \`swoop help\` lists them all.`);
+    default: {
+      const other = ALSO[command.toLowerCase()];
+      if (other) return run({ ...input, words: other === "media" ? ["media", command.toLowerCase()] : [other, ...words.slice(1)] }, folder);
+      if (COMMANDS.includes(command.toLowerCase()) && command !== command.toLowerCase()) return run({ ...input, words: [command.toLowerCase(), ...words.slice(1)] }, folder);
+      return stop(`There is no command "${command}".${meant(command, COMMANDS)} See them all: swoop help`);
+    }
   }
 }
 
 /** The exit code and what to print. `args` is the terminal's folder, then its words. */
 export async function answerTo([folder, ...args]: string[]): Promise<[number, string]> {
-  const raw = args[0] === "call";
   // Everything after `call` is a value, whatever it looks like.
-  const parsed = raw ? { words: args.filter((arg) => arg !== "--json" && arg !== "--yes"), fields: {}, flags: parse(args.filter((arg) => arg === "--json" || arg === "--yes")).flags } : parse(args);
-  if ("help" in parsed.flags) parsed.words = ["help"];
+  const own = (arg: string) => arg === "--json" || arg === "--yes";
+  const parsed = args[0] === "call" ? { words: args.filter((arg) => !own(arg)), fields: {}, flags: parse(args.filter(own)).flags } : parse(args);
+  const { flags, words } = parsed;
+  const json = "json" in flags;
+  if ("help" in flags || words.includes("-h")) parsed.words = ["help", ...words.filter((word) => word !== "-h" && word !== "help").slice(0, 1)];
+  else if ("version" in flags || words[0] === "-v") return [0, (await api.appInfo()).version];
   try {
-    const data = await run(parsed, folder);
-    return [0, "json" in parsed.flags ? JSON.stringify(data ?? null, null, 2) : print(data)];
+    const answer = await run(parsed, folder);
+    if (answer instanceof Say) return [0, json ? JSON.stringify(answer.data, null, 2) : answer.text];
+    return [0, json ? JSON.stringify({ ok: true, message: answer }, null, 2) : String(answer)];
   } catch (reason) {
-    const text = (reason instanceof Error ? reason.message : typeof reason === "string" ? reason : JSON.stringify(reason)).replace(/^invalid args `\w+` for command `\w+`: /, "");
-    return [1, "json" in parsed.flags ? JSON.stringify({ error: text }) : text];
+    const text = (reason instanceof Error ? reason.message : typeof reason === "string" ? reason : JSON.stringify(reason))
+      // The shell's own words for a value it doesn't know.
+      .replace(/^invalid args `\w+` for command `\w+`: /, "")
+      .replace(/^unknown variant `(.*?)`, expected (?:one of )?(.*)$/, (_, bad: string, good: string) => `"${bad}" isn't possible here. Use one of: ${good.replace(/`/g, "").replace(" or ", ", ")}.`);
+    return [1, json ? JSON.stringify({ ok: false, error: text }) : text];
   }
 }
 
