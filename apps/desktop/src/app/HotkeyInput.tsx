@@ -4,9 +4,12 @@
 // rejection text inline. Escape cancels; Tab moves focus without disarming.
 
 import { useEffect, useId, useRef, useState } from "react";
-import { StateNotice } from "./ui";
+import { api } from "../bridge/api";
+import { onPai } from "./paiActions";
+import { StateNotice, Switch } from "./ui";
 import {
   DEFAULT_HOTKEY,
+  WINDOWS_KEY,
   chordFromKeyboardEvent,
   displayHotkey,
   hotkeyCapTokens,
@@ -104,6 +107,8 @@ export function HotkeyCapture({ value, onCommit, help, disabled, defaultHotkey =
         cancelCapture();
         return;
       }
+      // The key the shell presses to keep the Start menu shut.
+      if (event.keyCode === 0xe8) return;
       const result = chordFromKeyboardEvent(event);
       if (result === null) return;
       const withoutModifier = !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey;
@@ -119,7 +124,17 @@ export function HotkeyCapture({ value, onCommit, help, disabled, defaultHotkey =
       void finish(result.accelerator, result.display);
     };
     window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
+    // The shell keeps the Start menu shut meanwhile and says when the Windows key was tapped alone.
+    void api.winKeyAsk(true).catch(() => undefined);
+    const offWin = onPai("hotkey:win", () => {
+      if (defaultHotkey === DEFAULT_HOTKEY) return void finish(WINDOWS_KEY, WINDOWS_KEY);
+      setError("The Windows key alone can only open Swoop itself. Add another key, for example Win+J.");
+    });
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      void api.winKeyAsk(false).catch(() => undefined);
+      offWin();
+    };
     // finish/cancelCapture read refs and setState only; re-arming on each
     // capture start is enough.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -188,6 +203,27 @@ export function HotkeyCapture({ value, onCommit, help, disabled, defaultHotkey =
           title="That shortcut isn't available."
           body="Another app may already be using it."
         />
+      ) : null}
+    </div>
+  );
+}
+
+export const WINDOWS_KEY_NOTE = "Opens Swoop instead of the Start menu. Win+E, Win+D and the rest still work, and Ctrl+Esc opens Start.";
+
+/** Makes the Windows key the shortcut that opens Swoop, or goes back to the usual one. */
+export function WindowsKeySwitch({ value, onCommit }: { value: string; onCommit: (accelerator: string) => Promise<void> }) {
+  const [failed, setFailed] = useState(false);
+  return (
+    <div className="hotkey-control">
+      <Switch
+        checked={value === WINDOWS_KEY}
+        label="Open Swoop with the Windows key"
+        onChange={(on) => void onCommit(on ? WINDOWS_KEY : DEFAULT_HOTKEY).then(() => setFailed(false), () => setFailed(true))}
+      />
+      {failed ? (
+        <p className="inline-note" role="alert">
+          That didn't work. Pick another shortcut with Change.
+        </p>
       ) : null}
     </div>
   );

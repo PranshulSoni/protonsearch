@@ -21,6 +21,8 @@ export type HotkeyValidation =
   | { ok: false; error: string };
 
 export const DEFAULT_HOTKEY = "Alt+Space";
+/** The Windows key on its own, instead of the Start menu (src-tauri/src/winkey.rs). Only opens Swoop itself. */
+export const WINDOWS_KEY = "Win";
 
 const MODIFIER_ALIASES: Record<string, "ctrl" | "alt" | "shift" | "win"> = {
   ctrl: "ctrl",
@@ -222,6 +224,9 @@ export function parseHotkey(raw: string): HotkeyValidation {
     key = parsed;
   }
 
+  if (key === null && flags.win && !flags.ctrl && !flags.alt && !flags.shift) {
+    return { ok: true, parts: { ...flags, key: "" }, accelerator: WINDOWS_KEY, display: WINDOWS_KEY };
+  }
   if (key === null) {
     return { ok: false, error: "Add a main key after the modifiers, for example Alt+Space." };
   }

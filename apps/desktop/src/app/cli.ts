@@ -718,7 +718,7 @@ async function run(input: Words, folder: string): Promise<unknown> {
       const [name, ...rest] = more;
       if (!name || !rest.length) return stop("Which setting, and what should it be? For example: swoop settings set glass on");
       const found = settingPath(settings, name);
-      if (/hotkey/i.test(found)) return stop("Shortcuts have their own command: swoop shortcut launcher Alt+Space");
+      if (/hotkey/i.test(found)) return stop("Shortcuts have their own command: swoop shortcut launcher Alt+Space, or Win for the Windows key");
       const saved = await api.updateSettings(withValue(settings, found, value(rest.join(" "))));
       return say(settingsAt(saved, found), `Saved.\n${settingsText(saved, found)}`);
     }

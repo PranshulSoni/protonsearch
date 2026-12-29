@@ -21,6 +21,7 @@ mod plugins;
 mod themes;
 mod hover;
 mod orb;
+mod winkey;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -1387,6 +1388,26 @@ fn started_by_startup_task() -> bool {
     false
 }
 
+/// Makes these keys open Swoop: the Windows key alone, or a shortcut Windows registers.
+fn register_launcher(app: &AppHandle, keys: &str) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        winkey::use_it(app, winkey::is(keys))?;
+        if winkey::is(keys) {
+            return Ok(());
+        }
+    }
+    app.global_shortcut().register(keys).map_err(|e| e.to_string())
+}
+
+/// The settings wait for a shortcut: a tap on the Windows key is one, not the Start menu.
+#[tauri::command]
+fn win_key_ask(app: AppHandle, on: bool) -> Result<(), String> {
+    #[cfg(windows)]
+    winkey::ask(&app, on)?;
+    Ok(())
+}
+
 /// Registers the Swoop agent, quick-note and per-card shortcuts next to the launcher one. A shortcut on the
 /// launcher's chord, or one another app owns, is skipped.
 fn register_extra_hotkeys(app: &AppHandle, launcher_hotkey: &str, settings: &Settings) {
@@ -1427,9 +1448,15 @@ fn set_hotkey(
     hotkey: String,
     kind: Option<String>,
 ) -> Result<Settings, String> {
-    let candidate = hotkey.trim().to_string();
+    let mut candidate = hotkey.trim().to_string();
     let settings = state.engine.settings();
     let kind = kind.as_deref().unwrap_or("launcher");
+    if winkey::is(&candidate) {
+        if kind != "launcher" {
+            return Err("The Windows key alone can only open Swoop itself.".into());
+        }
+        candidate = winkey::NAME.into();
+    }
     let card = kind.strip_prefix("card:").filter(|card| !card.is_empty() && card.len() <= 100);
     if candidate.len() > 64 || (candidate.is_empty() && card.is_none()) {
         return Err("Enter a shortcut such as Alt+Space.".into());
@@ -1453,12 +1480,12 @@ fn set_hotkey(
         // The live shortcut can be a startup fallback, so probe for it rather than trust the saved value.
         let live = std::iter::once(settings.hotkey.clone())
             .chain(HOTKEY_FALLBACKS.iter().map(|s| s.to_string()))
-            .find(|s| shortcuts.is_registered(s.as_str()));
+            .find(|s| winkey::is(s) || shortcuts.is_registered(s.as_str()));
         let _ = shortcuts.unregister_all();
-        let result = shortcuts.register(candidate.as_str());
+        let result = register_launcher(&app, &candidate);
         if result.is_err() {
             if let Some(live) = &live {
-                let _ = shortcuts.register(live.as_str());
+                let _ = register_launcher(&app, live);
             }
         }
         register_extra_hotkeys(&app, if result.is_ok() { &candidate } else { live.as_deref().unwrap_or("") }, &settings);
@@ -3159,7 +3186,7 @@ fn main() {
             step("hotkey: registering");
             let shortcut = app.state::<AppState>().engine.settings().hotkey;
             let mut active_hotkey = shortcut.clone();
-            if let Err(err) = app.global_shortcut().register(shortcut.as_str()) {
+            if let Err(err) = register_launcher(app.handle(), &shortcut) {
                 eprintln!("[setup] global shortcut '{shortcut}' could not be registered: {err}");
                 let mut registered = false;
                 for fallback in HOTKEY_FALLBACKS {
@@ -3311,6 +3338,7 @@ fn main() {
             show_main,
             quit_app,
             set_hotkey,
+            win_key_ask,
             agent_status,
             agent_models,
             pi_install_status,

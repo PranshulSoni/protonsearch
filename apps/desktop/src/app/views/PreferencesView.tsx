@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "../../App";
 import { api } from "../../bridge/api";
 import type { AppInfo, SettingsPatch } from "../../bridge/types";
-import { HotkeyCapture } from "../HotkeyInput";
+import { HotkeyCapture, WINDOWS_KEY_NOTE, WindowsKeySwitch } from "../HotkeyInput";
 import { RouteHeading, Switch } from "../ui";
 import UpdateRows from "./UpdateRows";
 import { PrefRow } from "./PrefRow";
@@ -90,6 +90,9 @@ export default function PreferencesView() {
           <div className="prefs-rows">
             <PrefRow title="Shortcut" description="Opens the island from anywhere.">
               <HotkeyCapture value={settings.hotkey} onCommit={applyHotkey} />
+            </PrefRow>
+            <PrefRow title="Use the Windows key" description={WINDOWS_KEY_NOTE}>
+              <WindowsKeySwitch value={settings.hotkey} onCommit={applyHotkey} />
             </PrefRow>
             <PrefRow title="Start with Windows" description="Starts in the background when you sign in.">
               <Switch

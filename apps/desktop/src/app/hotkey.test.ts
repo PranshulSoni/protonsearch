@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   chordFromKeyboardEvent,
   displayHotkey,
+  hotkeyCapTokens,
   normalizeHotkey,
   parseHotkey,
 } from "./hotkey";
@@ -54,6 +55,14 @@ describe("parseHotkey", () => {
     const result = parseHotkey("Ctrl+Alt");
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toMatch(/Add a main key/);
+  });
+
+  it("takes the Windows key alone, but no other modifier", () => {
+    for (const written of ["Win", "super", " Windows "]) {
+      expect(parseHotkey(written)).toMatchObject({ ok: true, accelerator: "Win", display: "Win" });
+    }
+    expect(hotkeyCapTokens("Win")).toEqual(["Win"]);
+    expect(parseHotkey("Shift").ok || parseHotkey("Ctrl+Win").ok).toBe(false);
   });
 
   it("rejects empty tokens created by a double plus", () => {

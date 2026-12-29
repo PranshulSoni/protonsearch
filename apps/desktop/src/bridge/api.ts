@@ -59,6 +59,8 @@ type Bridge = {
   getSettings(): Promise<Settings>;
   updateSettings(patch: SettingsPatch): Promise<Settings>;
   setHotkey(hotkey: string, kind?: HotkeyKind): Promise<Settings>;
+  /** While a new shortcut is being recorded: "hotkey:win" comes for the Windows key, and no Start menu. */
+  winKeyAsk(on: boolean): Promise<void>;
   confirmNativeAction(command: NativeCommand): Promise<OpenOutcome>;
   agentStatus(): Promise<AgentStatus>;
   agentModels(): Promise<AgentModel[]>;
@@ -206,6 +208,7 @@ const tauriBridge: Bridge = {
   getSettings: () => invoke<Settings>("get_settings"),
   updateSettings: (patch) => invoke<Settings>("update_settings", { patch }),
   setHotkey: (hotkey, kind) => invoke<Settings>("set_hotkey", { hotkey, kind: kind ?? null }),
+  winKeyAsk: (on) => invoke<void>("win_key_ask", { on }),
   confirmNativeAction: (command) => invoke<OpenOutcome>("confirm_native_action", { command }),
   agentStatus: () => invoke<AgentStatus>("agent_status"),
   agentModels: () => invoke<AgentModel[]>("agent_models"),

@@ -10,7 +10,7 @@ import { api } from "../bridge/api";
 import type { PluginInfo, RootConfig, SettingsPatch } from "../bridge/types";
 import { Logo } from "../components/Logo";
 import { displayHotkey, hotkeyCapTokens } from "../app/hotkey";
-import { HotkeyCapture } from "../app/HotkeyInput";
+import { HotkeyCapture, WINDOWS_KEY_NOTE, WindowsKeySwitch } from "../app/HotkeyInput";
 import { OcrEngineSelector } from "../app/OcrEngineSelector";
 import { Icon, SegmentedControl, StateNotice, Switch } from "../app/ui";
 import { AppearanceControls } from "../app/views/AppearanceView";
@@ -460,6 +460,13 @@ export default function OnboardingView() {
         return (
           <div className="onboard-shortcut">
             <HotkeyCapture value={settings.hotkey} onCommit={applyHotkey} />
+            <div className="onboard-row">
+              <span>
+                Use the Windows key
+                <small>{WINDOWS_KEY_NOTE}</small>
+              </span>
+              <WindowsKeySwitch value={settings.hotkey} onCommit={applyHotkey} />
+            </div>
             <p className="onboard-note">
               {displayHotkey(settings.paiHotkey)} opens the Swoop agent and {displayHotkey(settings.noteHotkey)} starts a quick note.
               Change them on their plugins' pages.

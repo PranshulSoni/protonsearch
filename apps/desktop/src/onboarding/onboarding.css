@@ -318,6 +318,10 @@
   gap: var(--space-3);
 }
 
+.onboard-shortcut .onboard-row {
+  padding-top: var(--space-3);
+}
+
 /* Larger caps: the saved combo is what this step is about. */
 .onboard-shortcut .kbd {
   min-width: 36px;
