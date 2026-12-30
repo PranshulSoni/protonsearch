@@ -146,7 +146,7 @@ export function useSeconds(on: boolean) {
   const [, tick] = useState(0);
   useEffect(() => {
     if (!on) return;
-    const timer = window.setInterval(() => tick((n) => n + 1), 1000);
+    const timer = window.setInterval(() => document.hidden || tick((n) => n + 1), 1000);
     return () => window.clearInterval(timer);
   }, [on]);
 }

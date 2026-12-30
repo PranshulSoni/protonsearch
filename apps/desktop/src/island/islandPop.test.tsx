@@ -93,3 +93,29 @@ it("waits tucked while hidden, pops in on summon and tucks back on dismiss", asy
   expect(state()).toBe("island-surface--hidden");
   hide.mockRestore();
 });
+
+it("keeps the card used last while hidden, so it opens without being built again", async () => {
+  const hide = vi.spyOn(api, "hideIsland").mockResolvedValue(undefined);
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => root!.render(<IslandView />));
+  await wait(150);
+  const card = () => container!.querySelector('.island-card-slot[aria-hidden="false"]');
+
+  await act(async () => handlers.get("island:shown")!({ payload: {} }));
+  await wait(560);
+  const go = container.querySelector<HTMLButtonElement>('button[aria-label^="Go to Media"]')!;
+  await act(async () => go.click());
+  await wait(300);
+  const media = card();
+  expect(media?.querySelector("h2")?.textContent).toBe("Media");
+
+  await act(async () => handlers.get("island:hidden")!());
+  await wait(50);
+  expect(card()).toBe(media);
+  await act(async () => handlers.get("island:shown")!({ payload: { peek: true } }));
+  await wait(560);
+  expect(card()).toBe(media);
+  hide.mockRestore();
+});

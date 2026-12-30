@@ -506,7 +506,13 @@ fn open_island_window(app: &AppHandle, peek: bool) {
     // At its full size; the page says how much of it the card needs as it opens.
     place_island(app, &win, island_width(&win), ISLAND_MAX_HEIGHT);
     let side = orb_side(app, &win);
+    // WebView2 rounds its page up to a pixel or two more than the window, which would put what the
+    // page keeps at the right or bottom that much too far: it lays itself out on the real size.
+    let unit = win.scale_factor().unwrap_or(1.0) * window_ui_scale(&win);
+    let room = win.inner_size().ok().map(|size| [f64::from(size.width) / unit, f64::from(size.height) / unit]);
     set_island_asleep(&win, false);
+    // Before anything that waits for Windows: taking the keyboard alone takes 30 ms.
+    let _ = win.emit("island:shown", serde_json::json!({ "peek": peek, "side": side.map(|s| s.0), "edge": side.and_then(|s| s.1), "room": room }));
     if peek {
         hover::begin_peek();
         show_without_focus(&win);
@@ -526,11 +532,6 @@ fn open_island_window(app: &AppHandle, peek: bool) {
     if !peek {
         focus_window(&win);
     }
-    // WebView2 rounds its page up to a pixel or two more than the window, which would put what the
-    // page keeps at the right or bottom that much too far: it lays itself out on the real size.
-    let unit = win.scale_factor().unwrap_or(1.0) * window_ui_scale(&win);
-    let room = win.inner_size().ok().map(|size| [f64::from(size.width) / unit, f64::from(size.height) / unit]);
-    let _ = win.emit("island:shown", serde_json::json!({ "peek": peek, "side": side.map(|s| s.0), "edge": side.and_then(|s| s.1), "room": room }));
     // The page starts as the same orb or bar, and needs a moment for its first frame.
     std::thread::spawn(|| {
         std::thread::sleep(std::time::Duration::from_millis(70));

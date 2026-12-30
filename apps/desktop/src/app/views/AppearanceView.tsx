@@ -79,7 +79,7 @@ export function AppearanceControls() {
   const { orb = null, orbFree = false } = island.placement;
   const free = orb !== null && orbFree;
   const glassLevel = island.liquidGlassLevel ?? 60;
-  const closeDelay = island.closeDelayMs ?? 300;
+  const closeDelay = island.closeDelayMs ?? 200;
   const speed = island.animationSpeed ?? 100;
 
   const setTheme = async (theme: ThemeMode) => {

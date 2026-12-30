@@ -83,18 +83,20 @@ const CARD_NAMES: Record<string, string> = {
 };
 
 // How long the island takes to come out of the screen edge and to go back in.
-const OPEN_MS = 680;
-const CLOSE_MS = 260;
+const OPEN_MS = 420;
+const CLOSE_MS = 180;
 // Size the island grows out of and shrinks back into at its screen edge.
 const TUCKED_WIDTH = 190;
 // How far the mouse pulls the island before it comes off as an orb; less on the grip, which is only for that.
 const PULL = 16;
 const GRIP_PULL = 5;
 // Longest the morph runs. The native window grows before it and shrinks after.
-const MORPH_SETTLE_MS = 720;
+const MORPH_SETTLE_MS = 520;
 // Card swap: the old card fades up and out, the new one fades in from below.
-const CARD_OUT_S = 0.14;
-const CARD_IN_S = 0.22;
+const CARD_OUT_S = 0.1;
+const CARD_IN_S = 0.16;
+// A closed plugin card stays loaded this long; after it, opening loads it afresh.
+const KEEP_PLUGIN_MS = 60_000;
 // Scroll delta that switches a card, and the silence that ends a scroll gesture.
 const WHEEL_STEP = 48;
 const WHEEL_GESTURE_GAP_MS = 160;
@@ -393,16 +395,26 @@ export default function IslandView() {
     return () => window.clearTimeout(timer);
   }, [compact, activeCard]);
 
-  // Hidden: back to the empty pill, so no card keeps rendering, animating or asking for data.
+  // Hidden: the card hovering opens next stays as it was drawn, without asking for data, so it
+  // opens in one movement; building it then froze the first frames. Anything else goes back to the empty pill.
+  const forgetTimerRef = useRef<number | null>(null);
+  const cardRef = useRef(activeCard);
+  cardRef.current = activeCard;
   const park = useCallback(() => {
+    const forget = () => {
+      setActiveCard("search");
+      setCompact(true);
+    };
     paiReturnRef.current = false;
     setVisibility("hidden");
     setArranging(false);
     setAlertItem(null);
-    setActiveCard("search");
-    setCompact(true);
     setQuery("");
     setVariant("default");
+    const card = cardRef.current;
+    if (forgetTimerRef.current != null) window.clearTimeout(forgetTimerRef.current);
+    if (card === "search" || card !== lastCardRef.current || !cardsRef.current.includes(card)) forget();
+    else if (card.startsWith("plugin:")) forgetTimerRef.current = window.setTimeout(forget, KEEP_PLUGIN_MS);
   }, []);
 
   const requestHide = useCallback(() => {
@@ -666,6 +678,7 @@ export default function IslandView() {
           recordFrames("island-open", 450);
           if (closeTimerRef.current != null) window.clearTimeout(closeTimerRef.current);
           if (openTimerRef.current != null) window.clearTimeout(openTimerRef.current);
+          if (forgetTimerRef.current != null) window.clearTimeout(forgetTimerRef.current);
           setActiveCard(first);
           setCompact(first === "search");
           setQuery("");
@@ -719,6 +732,7 @@ export default function IslandView() {
       if (closeTimerRef.current != null) window.clearTimeout(closeTimerRef.current);
       if (openTimerRef.current != null) window.clearTimeout(openTimerRef.current);
       if (switchTimerRef.current != null) window.clearTimeout(switchTimerRef.current);
+      if (forgetTimerRef.current != null) window.clearTimeout(forgetTimerRef.current);
       if (geometrySettleTimerRef.current != null) window.clearTimeout(geometrySettleTimerRef.current);
     };
   }, []);
@@ -980,21 +994,21 @@ export default function IslandView() {
       : orb && visibility !== "shown"
         ? // Swells out of the orb, and draws back into it.
           visibility === "opening"
-          ? { type: "spring", duration: 0.46 * pace, bounce: 0.2 }
-          : { duration: 0.24 * pace, ease: [0.4, 0, 0.2, 1] }
+          ? { type: "spring", duration: 0.34 * pace, bounce: 0.18 }
+          : { duration: 0.17 * pace, ease: [0.4, 0, 0.2, 1] }
       : visibility === "closing"
         ? // Narrows back to a small notch first, then slips into the edge.
           {
-            width: { duration: 0.2 * pace, ease: [0.4, 0, 0.6, 1] },
-            default: compact ? { duration: 0.18 * pace, delay: 0.08 * pace, ease: [0.5, 0, 0.9, 0.6] } : { duration: 0.24 * pace, ease: [0.3, 0, 0.3, 1] },
+            width: { duration: 0.15 * pace, ease: [0.4, 0, 0.6, 1] },
+            default: compact ? { duration: 0.13 * pace, delay: 0.04 * pace, ease: [0.5, 0, 0.9, 0.6] } : { duration: 0.17 * pace, ease: [0.3, 0, 0.3, 1] },
           }
         : visibility === "opening"
           ? // Drops out of the edge as a small notch, then stretches open.
             {
-              width: { type: "spring", duration: 0.52 * pace, bounce: 0.24, delay: 0.1 * pace },
-              default: { type: "spring", duration: 0.36 * pace, bounce: 0.3 },
+              width: { type: "spring", duration: 0.36 * pace, bounce: 0.2, delay: 0.03 * pace },
+              default: { type: "spring", duration: 0.32 * pace, bounce: 0.2 },
             }
-          : { type: "spring", duration: 0.5 * pace, bounce: 0.18 };
+          : { type: "spring", duration: 0.38 * pace, bounce: 0.16 };
   // Without a theme, solid is always black, like the hardware it imitates. Only glass follows light mode.
   const light = theme ? isLight(theme) : look.glass && resolvedTheme === "light";
   const dots = showDots ? (
@@ -1091,7 +1105,7 @@ export default function IslandView() {
               aria-hidden={false}
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0, transition: { duration: reduced ? 0 : CARD_IN_S * pace } }}
-              exit={{ opacity: 0, y: -6, transition: { duration: reduced ? 0 : CARD_OUT_S * pace } }}
+              exit={{ opacity: 0, y: -6, transition: { duration: reduced || visibility === "hidden" ? 0 : CARD_OUT_S * pace } }}
             >
               {alertItem?.kind === "update" ? (
                 <UpdateAlert update={alertItem.update} onClose={() => {

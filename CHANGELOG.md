@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The island is much faster: it reacts to the mouse almost at once, opens and closes in one smooth movement, and the card you used last is ready before you see it. Closed, it uses next to nothing.
+- Opened with the keyboard while the mouse rested in the upper middle of the screen, the island closed itself right away. It stays now.
 - Publishing a plugin is one click. The page is filled in from the card itself, and nobody needs an account or GitHub. Your account page says when it is in the Store, or what it needs first.
 - Swoop Developer is a second app: everything in Swoop, plus a Developer page. Review the plugins people send (look at the code, try it, accept or reject it), take plugins out of the Store, try a plugin from its folder with every save, check it against the rules, read plugin logs, and open the inspector.
 - No more windows from Microsoft Edge inside Swoop, also not in plugin cards. Permission questions, saved passwords, find and print bars, alerts and pop-ups never appear, and right-click menus, dropdowns, calendars, time lists and colour pickers are Swoop's own.

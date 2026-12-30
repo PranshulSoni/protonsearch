@@ -975,7 +975,7 @@ pub struct IslandSettings {
 }
 
 fn default_close_delay() -> u32 {
-    300
+    200
 }
 
 fn default_animation_speed() -> u16 {

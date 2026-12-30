@@ -97,7 +97,7 @@ html[data-window="island"] #root {
 .island-notch {
   position: relative;
   flex: none;
-  transition: --island-r calc(400ms * var(--pace, 1)) var(--island-ease);
+  transition: --island-r calc(300ms * var(--pace, 1)) var(--island-ease);
 }
 
 /* The shadow sits under the silhouette, so it never shows inside its corners. */
@@ -120,11 +120,11 @@ html[data-window="island"] #root {
 }
 
 .island-host[data-edge] .island-notch:has(.island-surface--opening:not(.island-surface--orb)) {
-  animation: island-shadow-in calc(300ms * var(--pace, 1)) ease-out both;
+  animation: island-shadow-in calc(200ms * var(--pace, 1)) ease-out both;
 }
 
 .island-host[data-edge] .island-notch:has(.island-surface--closing:not(.island-surface--orb)) {
-  animation: island-shadow-out calc(260ms * var(--pace, 1)) ease-in both;
+  animation: island-shadow-out calc(180ms * var(--pace, 1)) ease-in both;
 }
 
 /* The whole silhouette in one piece (its clip-path comes from silhouette.ts). It hugs the surface
@@ -213,11 +213,11 @@ html[data-window="island"] #root {
 }
 
 .island-surface--opening {
-  animation: island-shadow-in calc(300ms * var(--pace, 1)) ease-out both;
+  animation: island-shadow-in calc(200ms * var(--pace, 1)) ease-out both;
 }
 
 .island-surface--opening .island-inner {
-  animation: island-fade-in calc(220ms * var(--pace, 1)) calc(110ms * var(--pace, 1)) cubic-bezier(0, 0, 0.2, 1) both;
+  animation: island-fade-in calc(140ms * var(--pace, 1)) calc(40ms * var(--pace, 1)) cubic-bezier(0, 0, 0.2, 1) both;
 }
 
 .island-surface--hidden .island-dots {
@@ -225,16 +225,16 @@ html[data-window="island"] #root {
 }
 
 .island-surface--opening .island-dots {
-  animation-delay: calc(200ms * var(--pace, 1));
+  animation-delay: calc(90ms * var(--pace, 1));
 }
 
 .island-surface--closing {
-  animation: island-shadow-out calc(260ms * var(--pace, 1)) ease-in both;
+  animation: island-shadow-out calc(180ms * var(--pace, 1)) ease-in both;
 }
 
 .island-surface--closing .island-inner,
 .island-surface--closing .island-dots {
-  animation: island-fade-out calc(110ms * var(--pace, 1)) ease-in both;
+  animation: island-fade-out calc(80ms * var(--pace, 1)) ease-in both;
 }
 
 /* Opened from the orb: the card's content stays put while the surface grows over it. */
@@ -283,9 +283,9 @@ html[data-window="island"] #root {
 
 .island-host[data-anchor$="_right"] .island-orb { right: -1px; left: auto; }
 
-.island-surface--opening .island-orb { animation: island-fade-out calc(130ms * var(--pace, 1)) ease-out both; }
+.island-surface--opening .island-orb { animation: island-fade-out calc(90ms * var(--pace, 1)) ease-out both; }
 
-.island-surface--closing .island-orb { animation: island-fade-in calc(120ms * var(--pace, 1)) calc(60ms * var(--pace, 1)) ease-out both; }
+.island-surface--closing .island-orb { animation: island-fade-in calc(80ms * var(--pace, 1)) calc(50ms * var(--pace, 1)) ease-out both; }
 
 @keyframes island-shadow-in {
   from {
@@ -546,7 +546,7 @@ html[data-window="island"] #root {
   background: transparent;
   color: var(--ps-fg-3);
   cursor: pointer;
-  animation: island-fade-in calc(220ms * var(--pace, 1)) calc(200ms * var(--pace, 1)) both;
+  animation: island-fade-in calc(140ms * var(--pace, 1)) calc(100ms * var(--pace, 1)) both;
 }
 
 .island-arrange:hover {
@@ -559,7 +559,7 @@ html[data-window="island"] #root {
 }
 
 .island-surface--closing .island-arrange {
-  animation: island-fade-out calc(110ms * var(--pace, 1)) ease-in both;
+  animation: island-fade-out calc(80ms * var(--pace, 1)) ease-in both;
 }
 
 /* Where the closed bar was, so the mouse is already on it: hold it to take the island anywhere.
@@ -574,7 +574,7 @@ html[data-window="island"] #root {
   color: var(--fg);
   cursor: grab;
   touch-action: none;
-  animation: island-fade-in calc(220ms * var(--pace, 1)) calc(110ms * var(--pace, 1)) both;
+  animation: island-fade-in calc(140ms * var(--pace, 1)) calc(60ms * var(--pace, 1)) both;
 }
 
 .island-grip:active { cursor: grabbing; }

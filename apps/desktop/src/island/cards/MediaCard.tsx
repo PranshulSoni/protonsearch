@@ -57,7 +57,7 @@ export function MediaCard({
 
   useEffect(() => {
     if (!running) return;
-    const id = window.setInterval(() => setNow(Date.now()), 500);
+    const id = window.setInterval(() => document.hidden || setNow(Date.now()), 500);
     return () => window.clearInterval(id);
   }, [running]);
 
