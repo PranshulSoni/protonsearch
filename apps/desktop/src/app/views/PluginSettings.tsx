@@ -24,7 +24,8 @@ const OWN_SHORTCUT: Record<string, { kind: HotkeyKind; fallback: string; descrip
   notes: { kind: "note", fallback: "Alt+Shift+N", description: "Starts a new note." },
 };
 
-export function CardShortcut({ card, name }: { card: string; name: string }) {
+/** `title`: the card's name where shortcuts of several are listed. */
+export function CardShortcut({ card, name, title = "Shortcut" }: { card: string; name: string; title?: string }) {
   const { settings, updateSettings } = useApp();
   const own = OWN_SHORTCUT[card];
   const value = !own
@@ -35,7 +36,7 @@ export function CardShortcut({ card, name }: { card: string; name: string }) {
         ? settings.paiHotkey
         : settings.noteHotkey;
   return (
-    <PrefRow title="Shortcut" description={own?.description ?? `Opens the island on ${name}.`}>
+    <PrefRow title={title} description={own?.description ?? `Opens the island on ${name}.`}>
       <HotkeyCapture
         value={value}
         defaultHotkey={own?.fallback ?? ""}
@@ -195,7 +196,7 @@ const CAPABILITIES = {
   bluetooth: { label: "Bluetooth", page: "bluetooth" },
   brightnessCapability: { label: "Display brightness", page: "display" },
   nightLight: { label: "Night light", page: "night_light" },
-  notifications: { label: "Notifications", page: "notifications" },
+  airplaneMode: { label: "Airplane mode", page: "airplane_mode" },
 } satisfies Partial<Record<keyof ControlsStatus, { label: string; page: string }>>;
 
 /** What this PC lets the card control. Windows decides these, so they are not switches. */
@@ -294,7 +295,7 @@ export const NATIVE_PLUGIN_SETTINGS: Record<string, () => ReactNode> = {
   clipboard: () => <ClipboardSettings />,
   agent: () => <AgentsSection />,
   proton: () => <SwoopSection />,
-  controls: () => <Capabilities keys={["wifi", "bluetooth", "brightnessCapability", "nightLight", "notifications"]} />,
+  controls: () => <Capabilities keys={["wifi", "bluetooth", "brightnessCapability", "nightLight", "airplaneMode"]} />,
   browser: () => <SourceSetting source="browserHistory" title="Read history and bookmarks" description="From the browsers on this PC. Nothing is sent anywhere." />,
   git: () => <SourceSetting source="gitIndexing" title="Read my repositories" description="Commits and TODO lines in the folders Search looks through." />,
   bell: () => <ReminderList />,

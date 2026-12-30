@@ -88,17 +88,19 @@ export default function PluginPage({
       <button type="button" className="btn btn-ghost plugin-back" onClick={onBack}>
         <Icon name="arrowLeft" /> Plugins
       </button>
-      <div>
+      <div className="plugin-hero">
         <PluginPhoto manifest={manifest} />
-        <div className="plugin-hero-head">
-          <PluginLogo manifest={manifest} />
-          <RouteHeading>{manifest.name}</RouteHeading>
-          {manifest.stage === "beta" || manifest.version.includes("-beta") ? <span className="badge badge-warn">Beta</span> : null}
-          {toggle}
+        <div>
+          <div className="plugin-hero-head">
+            <PluginLogo manifest={manifest} />
+            <RouteHeading>{manifest.name}</RouteHeading>
+            {manifest.stage === "beta" || manifest.version.includes("-beta") ? <span className="badge badge-warn">Beta</span> : null}
+            {toggle}
+          </div>
+          <p className="plugin-hero-desc">
+            {manifest.description} {access ? <span>{access}</span> : null}
+          </p>
         </div>
-        <p className="plugin-hero-desc">
-          {manifest.description} {access ? <span>{access}</span> : null}
-        </p>
       </div>
       {plugin.issues.length ? (
         <ul className="plugin-issues" role="alert">
@@ -111,6 +113,14 @@ export default function PluginPage({
 
       {native ? native() : null}
       {manifest.config.length ? <ConfigFields plugin={plugin} onSave={onConfig} /> : null}
+      {card ? (
+        <section className="prefs-group">
+          <h2 className="prefs-group-title">Open it</h2>
+          <div className="prefs-rows">
+            <CardShortcut card={card} name={manifest.name} />
+          </div>
+        </section>
+      ) : null}
       {card ? <CardLook card={card} name={manifest.name} edit={edit} /> : null}
       {plugin.fromStore ? null : <CardVersions plugin={plugin} onUse={onVersion} />}
       {plugin.builtin || plugin.fromStore ? null : <PublishRow plugin={plugin} onPublish={onPublish} />}
@@ -119,9 +129,7 @@ export default function PluginPage({
         <details className="more">
           <summary>More</summary>
           {card ? (
-            <CardMore card={card} name={manifest.name} defaultName={defaultName} edit={edit} parts={manifest.nativeCard ? undefined : manifest.parts ?? {}}>
-              <CardShortcut card={card} name={manifest.name} />
-            </CardMore>
+            <CardMore card={card} name={manifest.name} defaultName={defaultName} edit={edit} parts={manifest.nativeCard ? undefined : manifest.parts ?? {}} />
           ) : null}
           {plugin.fromStore ? <PluginVersion plugin={plugin} /> : null}
           {plugin.builtin ? null : removing ? (

@@ -1312,10 +1312,38 @@ pub struct ControlsStatus {
     #[serde(default)]
     pub bluetooth_error: Option<String>,
     pub airplane_mode: ControlCapability,
+    #[serde(default)]
+    pub airplane_on: Option<bool>,
     pub night_light: ControlCapability,
+    #[serde(default)]
+    pub night_light_on: Option<bool>,
     pub energy_saver: ControlCapability,
+    #[serde(default)]
+    pub energy_saver_on: bool,
     pub notifications: ControlCapability,
     pub toast_capability: ControlCapability,
+}
+
+/// The parts of `ControlsStatus` that are quick to read, under the same names: the Quick
+/// Settings card reads them again and again, so a change made elsewhere shows up.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveControls {
+    pub default_audio_id: Option<String>,
+    pub volume_percent: Option<u8>,
+    pub muted: Option<bool>,
+    pub mic_muted: Option<bool>,
+    pub dark_mode: Option<bool>,
+    pub keep_awake: bool,
+    pub battery_percent: Option<u8>,
+    pub charging: bool,
+    pub wifi_enabled: Option<bool>,
+    pub bluetooth_enabled: Option<bool>,
+    pub airplane_on: Option<bool>,
+    pub night_light_on: Option<bool>,
+    pub energy_saver_on: bool,
+    /// The built-in screen's; other monitors take too long to ask.
+    pub panel_brightness: Option<u8>,
 }
 
 /// Actions accepted by the media/controls commands (validated server-side).

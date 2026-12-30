@@ -466,6 +466,18 @@ pub fn lock_workstation() -> anyhow::Result<()> {
     }
 }
 
+/// Opens Windows' Project panel, to choose what a second screen shows.
+pub fn open_project() -> anyhow::Result<()> {
+    #[cfg(windows)]
+    {
+        imp::native::open_project()
+    }
+    #[cfg(not(windows))]
+    {
+        anyhow::bail!("not supported on this platform")
+    }
+}
+
 /// Suspend (sleep) the machine.
 pub fn sleep_pc() -> anyhow::Result<()> {
     #[cfg(windows)]
@@ -860,6 +872,78 @@ pub fn set_mic_mute(muted: bool) -> anyhow::Result<()> {
     {
         let _ = muted;
         anyhow::bail!("audio adapters are only supported on Windows")
+    }
+}
+
+/// An error on a PC without radios.
+pub fn airplane_mode() -> anyhow::Result<bool> {
+    #[cfg(windows)]
+    {
+        imp::switches::airplane_mode()
+    }
+    #[cfg(not(windows))]
+    {
+        anyhow::bail!("only supported on Windows")
+    }
+}
+
+pub fn set_airplane_mode(on: bool) -> anyhow::Result<()> {
+    #[cfg(windows)]
+    {
+        imp::switches::set_airplane_mode(on)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = on;
+        anyhow::bail!("only supported on Windows")
+    }
+}
+
+/// An error where Windows doesn't say, as when it was never used.
+pub fn night_light() -> anyhow::Result<bool> {
+    #[cfg(windows)]
+    {
+        imp::switches::night_light()
+    }
+    #[cfg(not(windows))]
+    {
+        anyhow::bail!("only supported on Windows")
+    }
+}
+
+pub fn set_night_light(on: bool) -> anyhow::Result<()> {
+    #[cfg(windows)]
+    {
+        imp::switches::set_night_light(on)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = on;
+        anyhow::bail!("only supported on Windows")
+    }
+}
+
+/// Whether energy saver (battery saver before Windows 11 24H2) is on.
+pub fn energy_saver() -> bool {
+    #[cfg(windows)]
+    {
+        imp::switches::energy_saver()
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// The built-in screen's brightness, without asking other monitors, which is slow.
+pub fn panel_brightness() -> Option<u8> {
+    #[cfg(windows)]
+    {
+        imp::brightness::panel_brightness()
+    }
+    #[cfg(not(windows))]
+    {
+        None
     }
 }
 

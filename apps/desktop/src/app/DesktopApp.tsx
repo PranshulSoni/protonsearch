@@ -210,7 +210,7 @@ export default function DesktopApp() {
           {section === "plugins" && page !== "connect" && page !== "file" && !publishing ? <PluginsView open={pluginOf(page)} onNavigate={navigate} /> : null}
           {section === "appearance" ? <AppearanceView /> : null}
           {section === "plugin-store" ? <PluginStoreView onOpen={(id) => navigate(`plugin:${id}`)} onPublish={() => navigate("account")} /> : null}
-          {section === "preferences" ? <PreferencesView /> : null}
+          {section === "preferences" ? <PreferencesView onNavigate={navigate} /> : null}
         </motion.div>
       </main>
 

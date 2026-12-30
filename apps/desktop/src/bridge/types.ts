@@ -691,11 +691,21 @@ export interface ControlsStatus {
   bluetoothDevices: BluetoothDeviceInfo[];
   bluetoothError: string | null;
   airplaneMode: ControlCapability;
+  airplaneOn?: boolean | null;
   nightLight: ControlCapability;
+  nightLightOn?: boolean | null;
   energySaver: ControlCapability;
+  energySaverOn?: boolean;
   notifications: ControlCapability;
   toastCapability: ControlCapability;
 }
+
+/** The parts of ControlsStatus that are quick to read, for keeping an open card current. */
+export type LiveControls = Pick<
+  ControlsStatus,
+  | "defaultAudioId" | "volumePercent" | "muted" | "micMuted" | "darkMode" | "keepAwake" | "batteryPercent" | "charging"
+  | "wifiEnabled" | "bluetoothEnabled" | "airplaneOn" | "nightLightOn" | "energySaverOn"
+> & { panelBrightness: number | null };
 
 /** Changes to one of Swoop's own cards (see src-tauri/src/plugins.rs). Missing means as designed. */
 export interface CardEdit {

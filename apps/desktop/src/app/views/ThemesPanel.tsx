@@ -43,15 +43,26 @@ function ThemePicture({ theme }: { theme: Theme }) {
 export function ThemesPanel() {
   const themes = useThemes();
   const [error, setError] = useState<string | null>(null);
+  const [making, setMaking] = useState(false);
   const on = currentTheme(themes);
   const run = (change: Promise<unknown>) => change.then(() => setError(null), (reason) => setError(String(reason)));
 
   return (
     <>
-      <Panel id="appearance-make" title="Make your own theme" hint="An AI turns your words into a look for the island, its cards and this window.">
-        <MakeWithAi what="theme" />
-      </Panel>
-      <Panel id="appearance-themes" title="Themes">
+      <Panel
+        id="appearance-themes"
+        title="Themes"
+        actions={
+          <button type="button" className="btn btn-primary" aria-expanded={making} onClick={() => setMaking(!making)}>
+            {making ? "Close" : "Make your own"}
+          </button>
+        }
+      >
+        {making ? (
+          <div className="tp-make">
+            <MakeWithAi what="theme" />
+          </div>
+        ) : null}
         <div className="tp-grid" role="radiogroup" aria-label="Themes">
           {[SWOOP, ...themes.list].map((theme) => (
             <button

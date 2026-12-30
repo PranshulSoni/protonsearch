@@ -20,6 +20,7 @@ import type {
   Theme,
   Themes,
   ControlsStatus,
+  LiveControls,
   MediaSessionInfo,
   MonitorInfo,
   PreviewPayload,
@@ -136,6 +137,9 @@ type Bridge = {
   openSettingsUri(page: string): Promise<void>;
   setDarkMode(on: boolean): Promise<void>;
   setMicMuted(muted: boolean): Promise<void>;
+  getLiveControls(): Promise<LiveControls>;
+  setAirplane(on: boolean): Promise<void>;
+  setNightLight(on: boolean): Promise<void>;
   setKeepAwake(on: boolean): Promise<void>;
   quickAction(action: "screenshot" | "project" | "lock" | "sleep"): Promise<void>;
   /** What was changed about Swoop's own cards, by card id. */
@@ -284,6 +288,9 @@ const tauriBridge: Bridge = {
   openSettingsUri: (page) => invoke<void>("system_open_settings_uri", { page }),
   setDarkMode: (on) => invoke<void>("system_set_dark_mode", { on }),
   setMicMuted: (muted) => invoke<void>("control_set_mic_muted", { muted }),
+  getLiveControls: () => invoke<LiveControls>("get_live_controls"),
+  setAirplane: (on) => invoke<void>("control_set_airplane", { on }),
+  setNightLight: (on) => invoke<void>("control_set_night_light", { on }),
   setKeepAwake: (on) => invoke<void>("control_set_keep_awake", { on }),
   quickAction: (action) => invoke<void>("control_quick_action", { action }),
   orbGrab: () => invoke<void>("orb_grab"),

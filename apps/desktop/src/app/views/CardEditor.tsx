@@ -1,6 +1,6 @@
 // Change how a card looks: its name, colours, size, font and parts. Anything bigger is a request to the agent.
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../../bridge/api";
 import type { CardEdit } from "../../bridge/types";
 import { CARD_ACCENT, CARD_PARTS } from "../../lib/cardEdits";
@@ -80,14 +80,12 @@ export function CardMore({
   defaultName,
   edit,
   parts = CARD_PARTS[card] ?? {},
-  children,
 }: {
   card: string;
   name: string;
   defaultName: string;
   edit: CardEdit;
   parts?: Record<string, string>;
-  children?: ReactNode;
 }) {
   const [draft, setDraft] = useState(name);
   useEffect(() => setDraft(name), [name]);
@@ -113,7 +111,6 @@ export function CardMore({
             onKeyDown={(event) => event.key === "Enter" && saveName()}
           />
         </PrefRow>
-        {children}
         <PrefRow title="Font">
           <select className="input" aria-label="Card font" value={edit.font ?? ""} onChange={(event) => void save({ font: event.target.value as CardEdit["font"] })}>
             <option value="">Swoop</option>

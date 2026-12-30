@@ -38,9 +38,9 @@ import { CARD, CardError, CardHeader, GLASS_BUTTON, GROUP, PLAIN_BUTTON, ROW, RO
 import { CardFrame, DeviceList, DrillHeader, Pane, activeOutput } from "./controlsShared";
 
 type View = "main" | "wifi" | "bluetooth" | "output" | "screen";
-type ControlKey = "wifi" | "bluetooth" | "mute" | "volume" | "brightness" | "output" | "dark" | "mic" | "awake";
+type ControlKey = "wifi" | "bluetooth" | "mute" | "volume" | "brightness" | "output" | "dark" | "mic" | "awake" | "night" | "airplane" | "network";
 /** Values shown ahead of the engine until the status refresh after the action lands. */
-type Optimistic = { wifi?: boolean; bluetooth?: boolean; muted?: boolean; output?: string; dark?: boolean; micMuted?: boolean; awake?: boolean };
+type Optimistic = { wifi?: boolean; bluetooth?: boolean; muted?: boolean; output?: string; dark?: boolean; micMuted?: boolean; awake?: boolean; night?: boolean; airplane?: boolean };
 
 function without(current: Optimistic, shown: Optimistic): Optimistic {
   const next: Optimistic = { ...current };
@@ -116,13 +116,15 @@ function ConnectionRow({
   );
 }
 
-/** A square button: a switch when `on` is given (it fills with `color`), an action otherwise. */
+/** A square button: a switch when `on` is given (it fills with `color`), an action otherwise.
+ *  `lit` is the colour of something that is on but isn't switched here. */
 function Tile({
   label,
   icon: Icon,
   title,
   on,
   color,
+  lit,
   disabled,
   onClick,
 }: {
@@ -131,9 +133,11 @@ function Tile({
   title?: string;
   on?: boolean;
   color?: string;
+  lit?: string;
   disabled?: boolean;
   onClick: () => void;
 }) {
+  const fill = on ? color : lit;
   return (
     <button
       type="button"
@@ -144,7 +148,7 @@ function Tile({
       onClick={onClick}
       className="flex min-w-0 flex-col items-center gap-1.5 rounded-[18px] bg-raised px-1 pt-2.5 pb-2 outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-hi disabled:opacity-40"
     >
-      <span data-accent={on ? "fill" : undefined} className={cn(ROUND, on ? "text-white" : "bg-active text-fg")} style={on ? { background: color } : undefined}>
+      <span data-accent={fill ? "fill" : undefined} className={cn(ROUND, fill ? "text-white" : "bg-active text-fg")} style={fill ? { background: fill } : undefined}>
         <Icon size={19} aria-hidden="true" />
       </span>
       <span className="w-full truncate text-center text-[12px] leading-4 text-fg-2">{label}</span>
@@ -230,6 +234,8 @@ export function ControlsCard({
   const dark = (optimistic.dark ?? status.darkMode) === true;
   const micMuted = (optimistic.micMuted ?? status.micMuted) === true;
   const awake = (optimistic.awake ?? status.keepAwake) === true;
+  const night = (optimistic.night ?? status.nightLightOn) === true;
+  const airplane = (optimistic.airplane ?? status.airplaneOn) === true;
   const outputId = optimistic.output ?? status.defaultAudioId;
   const outputs =
     optimistic.output === undefined
@@ -287,6 +293,13 @@ export function ControlsCard({
   };
   const back = () => setView("main");
 
+  const failureNote = failure ? (
+            <div role="alert" className="flex items-center justify-between gap-3 rounded-[20px] bg-raised py-1.5 pr-1.5 pl-3.5">
+              <span className="min-w-0 text-[12px] text-danger">{failure.message}</span>
+              <SettingsLink label="Open Windows settings" page={failure.page} />
+            </div>
+  ) : null;
+
   const networksPane = (
     <Pane key="wifi" onEscape={back}>
       <DrillHeader title="Wi-Fi" onBack={back} />
@@ -314,13 +327,24 @@ export function ControlsCard({
                     <span className={ROW_TITLE}>{network.ssid}</span>
                     <span className={ROW_DETAIL}>{network.security}</span>
                   </span>
-                  <span className={cn("shrink-0 text-[12px] tabular-nums", network.connected ? "text-ok" : "text-fg-3")}>
-                    {network.connected ? "Connected" : `${network.signal}%`}
-                  </span>
+                  {network.connected ? (
+                    <span className="shrink-0 text-[12px] text-ok">Connected</span>
+                  ) : (
+                    // A saved network connects here; a new one needs its password, which Windows asks for.
+                    <button
+                      type="button"
+                      disabled={busy.has("network")}
+                      onClick={() => (network.hasProfile ? run("network", "the network", () => api.connectWifi(network.ssid), "wifi") : openSettings("wifi"))}
+                      className={cn(PLAIN_BUTTON, "shrink-0")}
+                    >
+                      Connect
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
           )}
+          {failureNote}
           <SettingsLink label="Open Wi-Fi settings" page="wifi" />
         </div>
       </ScrollArea>
@@ -408,8 +432,9 @@ export function ControlsCard({
     void runPaiAction({ do: "hide" });
     void api.quickAction(action).catch(() => undefined);
   };
-  const link = (label: string, icon: LucideIcon, capability: ControlCapability, page: string) => (
-    <Tile label={label} icon={icon} title={capability.reason || `Open ${label.toLowerCase()} settings`} onClick={() => openSettings(page)} />
+  /** For what this PC lets only Windows change: shows whether it's on, and opens its page. */
+  const link = (label: string, icon: LucideIcon, capability: ControlCapability, page: string, lit?: string) => (
+    <Tile label={label} icon={icon} lit={lit} title={capability.reason || `Open ${label.toLowerCase()} settings`} onClick={() => openSettings(page)} />
   );
 
   const mainPane = (
@@ -538,9 +563,9 @@ export function ControlsCard({
               onClick={() => run("dark", "dark mode", () => api.setDarkMode(!dark), "display", { dark: !dark })}
             />
             <Tile
-              label={micMuted ? "Mic off" : "Mic on"}
-              icon={micMuted ? MicOff : Mic}
-              title={micMuted ? "Turn the microphone on" : "Mute the microphone"}
+              label={status.micMuted == null ? "No mic" : micMuted ? "Mic muted" : "Mic on"}
+              icon={micMuted || status.micMuted == null ? MicOff : Mic}
+              title={status.micMuted == null ? "No microphone is connected" : micMuted ? "Turn the microphone on" : "Mute the microphone"}
               on={micMuted}
               color="#e0383e"
               disabled={status.micMuted == null || busy.has("mic")}
@@ -555,24 +580,43 @@ export function ControlsCard({
               disabled={busy.has("awake")}
               onClick={() => run("awake", "that", () => api.setKeepAwake(!awake), "display", { awake: !awake })}
             />
-            {link("Night light", Moon, status.nightLight, "night_light")}
-            {link("Airplane", Plane, status.airplaneMode, "airplane_mode")}
+            {status.nightLight.supported ? (
+              <Tile
+                label="Night light"
+                icon={Moon}
+                title="Warmer colours for the evening"
+                on={night}
+                color="#b25a00"
+                disabled={busy.has("night")}
+                onClick={() => run("night", "night light", () => api.setNightLight(!night), "night_light", { night: !night })}
+              />
+            ) : (
+              link("Night light", Moon, status.nightLight, "night_light")
+            )}
+            {status.airplaneMode.supported ? (
+              <Tile
+                label="Airplane"
+                icon={Plane}
+                title="Turns off Wi-Fi and Bluetooth"
+                on={airplane}
+                color="#c77700"
+                disabled={busy.has("airplane")}
+                onClick={() => run("airplane", "airplane mode", () => api.setAirplane(!airplane), "airplane_mode", { airplane: !airplane })}
+              />
+            ) : (
+              link("Airplane", Plane, status.airplaneMode, "airplane_mode")
+            )}
           </div>
 
           <div data-part="actions" className="grid grid-cols-5 gap-2">
             <Tile label="Screenshot" icon={Crop} onClick={() => quick("screenshot")} />
             <Tile label="Project" icon={MonitorUp} title="Choose what a second screen shows" onClick={() => quick("project")} />
-            {link("Energy saver", Leaf, status.energySaver, "energy_saver")}
+            {link("Energy saver", Leaf, status.energySaver, "energy_saver", status.energySaverOn ? "#2e8b57" : undefined)}
             <Tile label="Lock" icon={Lock} onClick={() => quick("lock")} />
             <Tile label="Sleep" icon={Power} onClick={() => quick("sleep")} />
           </div>
 
-          {failure ? (
-            <div role="alert" className="flex items-center justify-between gap-3 rounded-[20px] bg-raised py-1.5 pr-1.5 pl-3.5">
-              <span className="min-w-0 text-[12px] text-danger">{failure.message}</span>
-              <SettingsLink label="Open Windows settings" page={failure.page} />
-            </div>
-          ) : null}
+          {failureNote}
         </div>
       </ScrollArea>
     </Pane>

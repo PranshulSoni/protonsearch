@@ -3,6 +3,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../../bridge/api";
 import type { ControlCapability, ControlsStatus, MediaSessionInfo } from "../../bridge/types";
+import { withLive } from "../islandNativeCards";
 import { ControlsCard } from "./ControlsCard";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -224,6 +225,49 @@ describe("ControlsCard", () => {
     expect(tiles[2]?.title).toBe("Open energy saver settings");
     await press(tiles[0]!);
     expect(openSettings).toHaveBeenCalledWith("airplane_mode");
+  });
+
+  it("switches night light and airplane mode where the PC allows it, and shows energy saver being on", async () => {
+    const setNightLight = vi.spyOn(api, "setNightLight").mockResolvedValue(undefined);
+    const setAirplane = vi.spyOn(api, "setAirplane").mockResolvedValue(undefined);
+    await render(<ControlsCard status={status({ nightLightOn: true, airplaneOn: false, energySaverOn: true })} pending={false} error={null} refresh={vi.fn()} />);
+    expect(buttonWithText("Night light")!.getAttribute("aria-checked")).toBe("true");
+    await press(buttonWithText("Night light")!);
+    expect(setNightLight).toHaveBeenCalledWith(false);
+    await press(buttonWithText("Airplane")!);
+    expect(setAirplane).toHaveBeenCalledWith(true);
+    expect(buttonWithText("Energy saver")!.querySelector('[data-accent="fill"]')).toBeTruthy();
+  });
+
+  it("follows the microphone when it is muted outside Swoop", async () => {
+    const card = (micMuted: boolean | null) => <ControlsCard status={status({ micMuted })} pending={false} error={null} refresh={vi.fn()} />;
+    await render(card(false));
+    expect(buttonWithText("Mic on")!.getAttribute("aria-checked")).toBe("false");
+    const before = status({ micMuted: false, brightnessMonitors: [{ index: 0, name: "Built-in", current: 70, minimum: 0, maximum: 100, method: "panel" }] });
+    const live = { ...before, panelBrightness: 70 };
+    expect(withLive(before, live)).toBe(before);
+    const after = withLive(before, { ...live, micMuted: true, panelBrightness: 40 });
+    expect([after.micMuted, after.brightnessMonitors[0]!.current, after.brightnessPercent]).toEqual([true, 40, 40]);
+    await render(card(after.micMuted!));
+    expect(buttonWithText("Mic muted")!.getAttribute("aria-checked")).toBe("true");
+    await render(card(null));
+    expect(buttonWithText("No mic")!.disabled).toBe(true);
+  });
+
+  it("connects to a saved network, and leaves a new one to Windows", async () => {
+    const connectWifi = vi.spyOn(api, "connectWifi").mockRejectedValue(new Error("Couldn't connect."));
+    const openSettings = vi.spyOn(api, "openSettings").mockResolvedValue(undefined);
+    const network = { signal: 60, security: "WPA2", connected: false, connectable: true };
+    const networks = [{ ...network, ssid: "Saved", hasProfile: true }, { ...network, ssid: "New", hasProfile: false }];
+    await render(<ControlsCard status={status({ wifiNetworks: networks })} pending={false} error={null} refresh={vi.fn()} />);
+    await press(find<HTMLButtonElement>('button[aria-label="Wi-Fi networks"]')!);
+    await waitUntil(() => find('button[aria-label="Back"]') !== null);
+    const connect = () => Array.from(container!.querySelectorAll("li button")) as HTMLButtonElement[];
+    await press(connect()[0]!);
+    expect(connectWifi).toHaveBeenCalledWith("Saved");
+    await waitUntil(() => find('[role="alert"]') !== null);
+    await press(connect()[1]!);
+    expect(openSettings).toHaveBeenCalledWith("wifi");
   });
 
   it("links a location-consent failure to the privacy settings page", async () => {

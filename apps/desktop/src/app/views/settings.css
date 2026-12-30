@@ -11,6 +11,12 @@
   color: var(--ps-negative);
 }
 
+.prefs-lead {
+  margin: 0 0 var(--space-4);
+  color: var(--ps-ink-2);
+  font-size: var(--ps-text-small);
+}
+
 .prefs-group {
   margin-top: var(--ps-app-section-gap);
 }
@@ -29,18 +35,6 @@
 
 .prefs-rows + .prefs-rows {
   margin-top: var(--space-3);
-}
-
-/* Groups of settings sit side by side as soon as two fit. */
-.settings-columns {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr));
-  align-items: start;
-  gap: var(--ps-app-section-gap) clamp(16px, 2vw, 32px);
-}
-
-.settings-columns .prefs-group:first-child {
-  margin-top: 0;
 }
 
 .prefs-row {
@@ -538,8 +532,27 @@
   margin: 0 0 var(--space-3) -15px;
 }
 
-.plugin-page .plugin-photo {
-  margin-bottom: var(--space-5);
+/* The card beside its name, so the settings start on the first screen. */
+.plugin-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 15fr) minmax(0, 23fr);
+  align-items: center;
+  gap: var(--space-5);
+}
+
+.plugin-hero .plugin-photo {
+  margin: 0;
+  box-shadow: none;
+}
+
+@media (max-width: 620px) {
+  .plugin-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.plugin-tabs + :is(.prefs-rows, .prefs-lead) {
+  margin-top: var(--space-5);
 }
 
 .plugin-hero-head {

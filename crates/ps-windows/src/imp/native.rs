@@ -14,7 +14,7 @@ use windows::Win32::UI::Shell::{
     SHEmptyRecycleBinW, SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    SendMessageTimeoutW, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_SETTINGCHANGE,
+    SendMessageTimeoutW, SendNotifyMessageW, HWND_BROADCAST, SMTO_ABORTIFHUNG, WM_SETTINGCHANGE, WM_SYSCOMMAND,
 };
 
 use super::shell::shell_execute;
@@ -38,7 +38,24 @@ pub(crate) fn lock_workstation() -> anyhow::Result<()> {
 pub(crate) fn sleep_pc() -> anyhow::Result<()> {
     let result = unsafe { SetSuspendState(BOOLEAN(0), BOOLEAN(0), BOOLEAN(0)) };
     if result.0 == 0 {
-        bail!("SetSuspendState was refused by the system");
+        // Some newer laptops refuse it: they sleep by themselves once the screen is off.
+        const SC_MONITORPOWER: usize = 0xF170;
+        const OFF: isize = 2;
+        unsafe { SendNotifyMessageW(HWND_BROADCAST, WM_SYSCOMMAND, WPARAM(SC_MONITORPOWER), LPARAM(OFF)) }.map_err(|error| anyhow!("sleep was refused: {error}"))?;
+    }
+    Ok(())
+}
+
+/// Presses Win+P: DisplaySwitch.exe doesn't show its panel on every Windows.
+pub(crate) fn open_project() -> anyhow::Result<()> {
+    use windows::Win32::UI::Input::KeyboardAndMouse::{
+        SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP, VK_LWIN, VK_P,
+    };
+    let key = |key, flags| INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: key, dwFlags: flags, ..Default::default() } } };
+    let down = KEYBD_EVENT_FLAGS(0);
+    let keys = [key(VK_LWIN, down), key(VK_P, down), key(VK_P, KEYEVENTF_KEYUP), key(VK_LWIN, KEYEVENTF_KEYUP)];
+    if unsafe { SendInput(&keys, std::mem::size_of::<INPUT>() as i32) } as usize != keys.len() {
+        bail!("Windows didn't open Project.");
     }
     Ok(())
 }

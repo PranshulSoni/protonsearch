@@ -142,12 +142,12 @@ pub fn probe_all() -> NativeCapabilities {
         brightness,
         local_notifications,
         toast_notifications,
-        airplane_mode: Capability::unsupported_with_fallback(
-            "airplane mode has no stable user-level desktop API; use Windows settings",
-            SettingsPage::AirplaneMode,
+        airplane_mode: run_probe(
+            || super::switches::airplane_mode().map(|_| ()).map_err(|_| "This PC has no airplane mode.".to_string()),
+            Some(SettingsPage::AirplaneMode),
         ),
         energy_saver: Capability::unsupported_with_fallback(
-            "battery saver has no stable user-level desktop API; use Windows settings",
+            "Windows lets only its own settings change this. Opens them.",
             SettingsPage::EnergySaver,
         ),
         hotspot: Capability::unsupported_with_fallback(
@@ -158,9 +158,9 @@ pub fn probe_all() -> NativeCapabilities {
             "projecting/casting uses the Windows device picker; use Windows settings",
             SettingsPage::Project,
         ),
-        night_light: Capability::unsupported_with_fallback(
-            "night light is an OS display setting; use Windows settings",
-            SettingsPage::NightLight,
+        night_light: run_probe(
+            || super::switches::night_light().map(|_| ()).map_err(|_| "Turn night light on once in Windows settings first. Opens them.".to_string()),
+            Some(SettingsPage::NightLight),
         ),
     }
 }

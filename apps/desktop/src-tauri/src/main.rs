@@ -2161,11 +2161,50 @@ fn build_controls_status() -> ps_ipc::ControlsStatus {
             .unwrap_or_default(),
         bluetooth_error: bluetooth_state.and_then(|state| state.error.clone()),
         airplane_mode: map_capability(&caps.airplane_mode),
+        airplane_on: ps_windows::airplane_mode().ok(),
         night_light: map_capability(&caps.night_light),
+        night_light_on: ps_windows::night_light().ok(),
         energy_saver: map_capability(&caps.energy_saver),
+        energy_saver_on: ps_windows::energy_saver(),
         notifications: map_capability(&caps.local_notifications),
         toast_capability: map_capability(&caps.toast_notifications),
     }
+}
+
+/// What changes outside Swoop too (a mute key, the volume keys, Windows' own quick settings).
+#[tauri::command]
+async fn get_live_controls() -> Result<ps_ipc::LiveControls, String> {
+    run_blocking(|| {
+        let audio = ps_windows::audio_state().ok();
+        let battery = ps_windows::battery();
+        ps_ipc::LiveControls {
+            default_audio_id: ps_windows::default_audio_output().ok().map(|device| device.id),
+            volume_percent: audio.map(|state| (state.volume * 100.0).round().clamp(0.0, 100.0) as u8),
+            muted: audio.map(|state| state.muted),
+            mic_muted: ps_windows::get_mic_mute().ok(),
+            dark_mode: dark_mode(),
+            keep_awake: keeping_awake(),
+            battery_percent: battery.map(|(percent, _)| percent),
+            charging: battery.is_some_and(|(_, charging)| charging),
+            wifi_enabled: ps_windows::wifi_radio_state().ok().map(|state| state.enabled),
+            bluetooth_enabled: ps_windows::bluetooth_radio_state().ok().map(|state| state.enabled),
+            airplane_on: ps_windows::airplane_mode().ok(),
+            night_light_on: ps_windows::night_light().ok(),
+            energy_saver_on: ps_windows::energy_saver(),
+            panel_brightness: ps_windows::panel_brightness(),
+        }
+    })
+    .await
+}
+
+#[tauri::command]
+async fn control_set_airplane(on: bool) -> Result<(), String> {
+    run_blocking(move || ps_windows::set_airplane_mode(on).map_err(|_| "Windows didn't change airplane mode.".to_string())).await?
+}
+
+#[tauri::command]
+async fn control_set_night_light(on: bool) -> Result<(), String> {
+    run_blocking(move || ps_windows::set_night_light(on).map_err(|_| "Windows didn't change night light.".to_string())).await?
 }
 
 #[tauri::command]
@@ -2212,7 +2251,7 @@ async fn control_quick_action(action: String) -> Result<(), String> {
                 std::thread::sleep(std::time::Duration::from_millis(450));
                 start("explorer.exe", Some("ms-screenclip:"))
             }
-            "project" => start("DisplaySwitch.exe", None),
+            "project" => ps_windows::open_project().map_err(|e| format!("{e:#}")),
             "lock" => ps_windows::lock_workstation().map_err(|e| format!("{e:#}")),
             "sleep" => ps_windows::sleep_pc().map_err(|e| format!("{e:#}")),
             _ => Err("Unknown action.".into()),
@@ -3679,6 +3718,9 @@ fn main() {
             orb_face,
             card_edit,
             control_set_mic_muted,
+            get_live_controls,
+            control_set_airplane,
+            control_set_night_light,
             control_set_keep_awake,
             control_quick_action,
             index_command,

@@ -153,22 +153,42 @@ pub fn get_mute() -> anyhow::Result<bool> {
         .context("IAudioEndpointVolume::GetMute")
 }
 
-fn microphone() -> anyhow::Result<IAudioEndpointVolume> {
-    let device = unsafe { enumerator()?.GetDefaultAudioEndpoint(eCapture, eCommunications) }.context("no microphone")?;
-    unsafe { device.Activate(CLSCTX_ALL, None) }.context("IMMDevice::Activate(microphone)")
+/// The microphones apps use: the default one, and the one for calls when that is another.
+fn microphones() -> anyhow::Result<Vec<IAudioEndpointVolume>> {
+    let enumerator = enumerator()?;
+    let mut seen = Vec::new();
+    let mut found = Vec::new();
+    for role in [eConsole, eCommunications] {
+        let Ok(device) = (unsafe { enumerator.GetDefaultAudioEndpoint(eCapture, role) }) else { continue };
+        let id = device_id(&device)?;
+        if !seen.contains(&id) {
+            seen.push(id);
+            found.push(unsafe { device.Activate(CLSCTX_ALL, None) }.context("IMMDevice::Activate(microphone)")?);
+        }
+    }
+    if found.is_empty() {
+        bail!("no microphone");
+    }
+    Ok(found)
 }
 
-/// Mutes the default microphone for every app.
+/// Mutes the microphone for every app.
 pub fn set_mic_mute(muted: bool) -> anyhow::Result<()> {
     let _com = ComGuard::new();
-    let endpoint = microphone()?;
-    unsafe { endpoint.SetMute(windows::Win32::Foundation::BOOL::from(muted), std::ptr::null()) }.context("muting the microphone")
+    for endpoint in microphones()? {
+        unsafe { endpoint.SetMute(windows::Win32::Foundation::BOOL::from(muted), std::ptr::null()) }.context("muting the microphone")?;
+    }
+    Ok(())
 }
 
 pub fn get_mic_mute() -> anyhow::Result<bool> {
     let _com = ComGuard::new();
-    let endpoint = microphone()?;
-    unsafe { endpoint.GetMute() }.map(|muted| muted.as_bool()).context("reading the microphone")
+    for endpoint in microphones()? {
+        if !unsafe { endpoint.GetMute() }.context("reading the microphone")?.as_bool() {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// Current volume + mute of the default output endpoint.

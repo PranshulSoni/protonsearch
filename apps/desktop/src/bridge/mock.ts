@@ -636,8 +636,10 @@ export const mockBridge = {
         { id: "bt-2", name: "Pranshul's iPhone", connected: false, paired: true },
       ],
       bluetoothError: null,
-      airplaneMode: { supported: false, reason: "Not exposed by this Windows build." },
-      nightLight: { supported: false, reason: "Not exposed by this Windows build." },
+      airplaneMode: { supported: true, reason: null },
+      airplaneOn: false,
+      nightLight: { supported: true, reason: null },
+      nightLightOn: false,
       energySaver: { supported: true, reason: null },
       notifications: { supported: true, reason: null },
       toastCapability: { supported: false, reason: "Windows toast notifications need an app identity." },
@@ -655,6 +657,12 @@ export const mockBridge = {
   async openSettingsUri(): Promise<void> {},
   async setDarkMode(): Promise<void> {},
   async setMicMuted(): Promise<void> {},
+  async getLiveControls() {
+    const { brightnessPercent, brightnessMonitors: _screens, ...status } = await mockBridge.getControlsStatus();
+    return { ...status, panelBrightness: brightnessPercent };
+  },
+  async setAirplane(): Promise<void> {},
+  async setNightLight(): Promise<void> {},
   async setKeepAwake(): Promise<void> {},
   async quickAction(): Promise<void> {},
   async orbGrab(): Promise<void> {},

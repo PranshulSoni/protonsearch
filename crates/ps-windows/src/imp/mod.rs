@@ -19,6 +19,7 @@ pub(crate) mod notifications;
 pub(crate) mod radios;
 pub(crate) mod settings_pages;
 pub(crate) mod shell;
+pub(crate) mod switches;
 pub(crate) mod toast;
 pub(crate) mod util;
 pub(crate) mod wifi;

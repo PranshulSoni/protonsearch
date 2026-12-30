@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Quick Settings follows your PC while it is open: mute the microphone or change the volume, brightness, Wi-Fi or Bluetooth anywhere else, and the card shows it within a second.
+- Night light and airplane mode are real switches where the PC has them, and energy saver lights up when it is on. A saved Wi-Fi network connects from the list. Muting the microphone also covers the one used for calls. The icons on the brightness and volume bars can be read at every level.
+- Settings has one tab per subject: General, Island (place, hover, closing, speed), Shortcuts (all of them in one list), Privacy and About. Appearance keeps only how things look, with light or dark at the top and "Make your own" as a button. A plugin's settings and its shortcut start on the first screen of its page.
 - Cards taller than usual are no longer cut off while the island opens, which showed most at a slow animation speed. Moving a slider in Appearance no longer resizes the island's window.
 - The island fits every screen: on small ones, or with large Windows scaling, cards get as tall as there is room for and scroll inside.
 - The island is much faster: it reacts to the mouse almost at once, opens and closes in one smooth movement, and the card you used last is ready before you see it. Closed, it uses next to nothing.

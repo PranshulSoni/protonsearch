@@ -222,7 +222,10 @@ export default function IslandView() {
     const at = cards.indexOf(activeCard);
     return ids.some((id) => id === activeCard || (visibility === "shown" && (id === cards[at - 1] || id === cards[at + 1])));
   };
-  const controls = useIslandControls(near("media", "controls"), activeCard === "media" && visibility !== "hidden");
+  const controls = useIslandControls(
+    near("media", "controls"),
+    visibility !== "hidden" && (activeCard === "media" || activeCard === "controls") ? activeCard : null,
+  );
 
 
   const inputRef = useRef<HTMLInputElement>(null);

@@ -1,3 +1,7 @@
+.view > .prefs-rows + .panel {
+  margin-top: var(--space-5);
+}
+
 /* Appearance page. [data-theme-preview] re-scopes the light or dark token set
    (styles/tokens.css) to the preview subtree. */
 

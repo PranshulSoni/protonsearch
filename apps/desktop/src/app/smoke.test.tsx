@@ -106,6 +106,36 @@ describe("desktop app shell smoke", () => {
     }
   });
 
+  it("has each setting on the tab it belongs to", async () => {
+    await act(async () => {
+      root.render(<App view="main" />);
+    });
+    await flush(8);
+    const press = async (label: string) => {
+      const found = [...container.querySelectorAll<HTMLElement>('#main [role="radio"], #main button')].find((one) => one.textContent?.trim() === label);
+      expect(found, label).toBeTruthy();
+      await act(async () => found!.click());
+      await flush(4);
+    };
+    const rows = () => [...container.querySelectorAll("#main .prefs-row-title")].map((row) => row.textContent);
+    await click(".navbtn", 3);
+    expect(rows()).toEqual(expect.arrayContaining(["Start with Windows", "Check for updates", "Search", "Agents"]));
+    await press("Island");
+    expect(rows()).toEqual(["Place", "Open on hover", "Close when the mouse leaves", "Wait before closing", "Animation speed"]);
+    await press("Shortcuts");
+    expect(rows()).toEqual(expect.arrayContaining(["Open Swoop", "Use the Windows key", "Clipboard", "Media"]));
+    expect(rows()).not.toContain("Weather");
+    await press("Privacy");
+    const save = vi.spyOn(api, "updateSettings");
+    await act(async () => container.querySelector<HTMLElement>('#main [aria-label="Read recently opened files"]')!.click());
+    await flush(4);
+    expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ privacy: expect.objectContaining({ recentFiles: false, clipboardHistory: true }) }));
+    await click(".navbtn", 2);
+    expect(rows()).toEqual(["Light or dark"]);
+    await press("Dynamic Island");
+    expect(rows()).toEqual(["Liquid glass", "Glass amount", "Show a small bar", "Page dots"]);
+  });
+
   it("reviews catalog permissions before installing and preserves the listing on failure", async () => {
     const manifest = {
       id: "dictionary", name: "Dictionary", version: "1.2.0", description: "Look up words",

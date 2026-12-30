@@ -20,7 +20,6 @@ export function TallSlider({
       title={`${label} ${value}%`}
       className={cn("relative h-full w-[72px] overflow-hidden rounded-[22px] bg-raised ring-hi has-[input:focus-visible]:ring-2", disabled && "opacity-50")}
     >
-      <div data-accent="fill" className="absolute inset-0 bg-fg motion-safe:transition-transform motion-safe:duration-150" style={{ transform: `translateY(${100 - value}%)` }} />
       <input
         type="range"
         aria-label={label}
@@ -32,7 +31,17 @@ export function TallSlider({
         style={{ writingMode: "vertical-lr", direction: "rtl" }}
         className="absolute inset-0 m-0 size-full cursor-pointer appearance-none bg-transparent opacity-0 disabled:cursor-default [&::-webkit-slider-thumb]:size-0 [&::-webkit-slider-thumb]:appearance-none"
       />
-      <div className={cn("pointer-events-none absolute inset-x-0 bottom-2.5 grid place-items-center", value > 24 ? "text-surface" : "text-fg")} data-over={value > 24 || undefined}>{children}</div>
+      <div className="pointer-events-none absolute inset-x-0 bottom-2.5 grid place-items-center text-fg">{children}</div>
+      {/* The same on top of the fill, cut to it, so the icon reads wherever the fill ends. */}
+      <div
+        inert
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 motion-safe:transition-[clip-path] motion-safe:duration-150"
+        style={{ clipPath: `inset(${100 - value}% 0 0 0)` }}
+      >
+        <div data-accent="fill" className="absolute inset-0 bg-fg" />
+        <div data-over className="absolute inset-x-0 bottom-2.5 grid place-items-center text-surface">{children}</div>
+      </div>
     </div>
   );
 }

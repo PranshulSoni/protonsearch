@@ -112,6 +112,11 @@ fn panel_reading() -> Option<MonitorReading> {
     Some(MonitorReading { current: current.min(100), minimum: 0, maximum: 100, method: BrightnessMethod::Panel })
 }
 
+/// The built-in screen's level alone; other monitors take long to answer.
+pub fn panel_brightness() -> Option<u8> {
+    panel_reading().map(|reading| reading.current)
+}
+
 /// The level the panel has that is closest to `percent`: some have only a few.
 fn nearest_level(levels: &[u8], percent: u8) -> u8 {
     levels.iter().copied().min_by_key(|level| level.abs_diff(percent)).unwrap_or(percent)
