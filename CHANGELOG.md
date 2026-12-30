@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Cards taller than usual are no longer cut off while the island opens, which showed most at a slow animation speed. Moving a slider in Appearance no longer resizes the island's window.
+- The island fits every screen: on small ones, or with large Windows scaling, cards get as tall as there is room for and scroll inside.
 - The island is much faster: it reacts to the mouse almost at once, opens and closes in one smooth movement, and the card you used last is ready before you see it. Closed, it uses next to nothing.
 - Opened with the keyboard while the mouse rested in the upper middle of the screen, the island closed itself right away. It stays now.
 - Publishing a plugin is one click. The page is filled in from the card itself, and nobody needs an account or GitHub. Your account page says when it is in the Store, or what it needs first.

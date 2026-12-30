@@ -673,6 +673,12 @@ geometry.mockRestore();
       (dots[1] as HTMLButtonElement).click();
       await new Promise((resolve) => setTimeout(resolve, 30));
       (dots[0] as HTMLButtonElement).click();
+    });
+    // The switch is drawn when this ends; then the window shrinks to it.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    });
+    await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 1200));
     });
     expect(element.querySelector(".island-dot-button.is-active")?.getAttribute("aria-label")).toBe(

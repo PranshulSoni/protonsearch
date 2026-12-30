@@ -296,7 +296,8 @@ fn toggle_launcher(app: &AppHandle) {
 /// Where the island goes, for a surface of this size. Its window never changes size with the
 /// card: resizing a WebView draws everything again, which stuttered every opening. What the
 /// surface doesn't need is cut out of the window instead, so clicks there reach the app below.
-fn place_island(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
+/// Returns the largest surface this screen has room for.
+fn place_island(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) -> [f64; 2] {
     let settings = app.state::<AppState>().engine.settings();
     let placement = settings.launcher.island.placement.clone();
     let monitors = monitors::enumerate();
@@ -393,12 +394,13 @@ fn place_island(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
     let window_w = (surface_w + pad * 2.0) * zoom;
     let window_h = (room_h + pad * 2.0) * zoom;
     let size = LogicalSize::new(window_w, window_h).to_physical::<u32>(scale);
-    if win.inner_size().ok() != Some(size) {
-        let _ = win.set_size(size);
-    }
+    // Moved first: arriving on a screen with another scale makes Windows resize it.
     let position = PhysicalPosition::new((surface_x - pad_px).floor() as i32, (surface_y - pad_px).floor() as i32);
     if win.outer_position().ok() != Some(position) {
         let _ = win.set_position(position);
+    }
+    if win.inner_size().ok() != Some(size) {
+        let _ = win.set_size(size);
     }
     #[cfg(windows)]
     if let Ok(hwnd) = win.hwnd() {
@@ -409,6 +411,7 @@ fn place_island(app: &AppHandle, win: &WebviewWindow, width: f64, height: f64) {
         // Windows owns the region afterwards.
         unsafe { SetWindowRgn(HWND(hwnd.0 as _), CreateRectRgn(edge as i32, top, size.width as i32 - edge as i32, bottom), false) };
     }
+    [max_surface_w, max_surface_h]
 }
 
 /// Saves where the island lives and moves it there.
@@ -504,7 +507,7 @@ fn open_island_window(app: &AppHandle, peek: bool) {
     ISLAND_GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     hide_launcher_window(app);
     // At its full size; the page says how much of it the card needs as it opens.
-    place_island(app, &win, island_width(&win), ISLAND_MAX_HEIGHT);
+    let most = place_island(app, &win, island_width(&win), ISLAND_MAX_HEIGHT);
     let side = orb_side(app, &win);
     // WebView2 rounds its page up to a pixel or two more than the window, which would put what the
     // page keeps at the right or bottom that much too far: it lays itself out on the real size.
@@ -512,7 +515,7 @@ fn open_island_window(app: &AppHandle, peek: bool) {
     let room = win.inner_size().ok().map(|size| [f64::from(size.width) / unit, f64::from(size.height) / unit]);
     set_island_asleep(&win, false);
     // Before anything that waits for Windows: taking the keyboard alone takes 30 ms.
-    let _ = win.emit("island:shown", serde_json::json!({ "peek": peek, "side": side.map(|s| s.0), "edge": side.and_then(|s| s.1), "room": room }));
+    let _ = win.emit("island:shown", serde_json::json!({ "peek": peek, "side": side.map(|s| s.0), "edge": side.and_then(|s| s.1), "room": room, "most": most }));
     if peek {
         hover::begin_peek();
         show_without_focus(&win);
@@ -1122,21 +1125,11 @@ async fn update_settings(
     }
     // Launcher mode / island placement changes take effect without a restart.
     if previous.launcher != settings.launcher {
-        if let Some(win) = app.get_webview_window(ISLAND_LABEL) {
-            let scale = win.scale_factor().unwrap_or(1.0);
-            let size = win
-                .inner_size()
-                .map(|s| (s.width as f64 / scale, s.height as f64 / scale))
-                .unwrap_or((
-                    ISLAND_DEFAULT_WIDTH + ISLAND_SHADOW_PAD * 2.0,
-                    ISLAND_DEFAULT_HEIGHT + ISLAND_SHADOW_PAD * 2.0,
-                ));
-            place_island(
-                &app,
-                &win,
-                (size.0 - ISLAND_SHADOW_PAD * 2.0).max(240.0),
-                (size.1 - ISLAND_SHADOW_PAD * 2.0).max(40.0),
-            );
+        // Only a new place moves it: the other settings leave its window alone.
+        if previous.launcher.island.placement != settings.launcher.island.placement {
+            if let Some(win) = app.get_webview_window(ISLAND_LABEL) {
+                place_island(&app, &win, island_width(&win), ISLAND_MAX_HEIGHT);
+            }
         }
         orb::sync();
         if settings.launcher.primary_mode != previous.launcher.primary_mode {

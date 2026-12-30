@@ -192,6 +192,9 @@ export default function IslandView() {
   const [orbEdge, setOrbEdge] = useState<Edge | null>(null);
   /** The window's real width and height; the page's own are rounded up. */
   const [room, setRoom] = useState<[number, number] | null>(null);
+  /** The widest and tallest the island can be on the screen it is on, in page pixels. */
+  const [mostWidth, setMostWidth] = useState(0);
+  const [mostHeight, setMostHeight] = useState(Infinity);
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>("all");
   // The Swoop agent: a search it asked for (highlight or open its top hit), and the row to flash.
@@ -258,6 +261,7 @@ export default function IslandView() {
   }, [bootstrap.monitors, settings?.placement?.monitor]);
   const stageWidth =
     stageParam ||
+    mostWidth ||
     monitor?.workWidth ||
     (typeof screen !== "undefined" ? screen.availWidth : 0) ||
     1150;
@@ -300,13 +304,14 @@ export default function IslandView() {
     activeCard !== "search" && measured != null
       ? Math.max(140, Math.min(MAX_ISLAND_HEIGHT * growth, measured + 33)) // 33 = dots footer + borders
       : null;
-  const surfaceDims = alertItem
+  const shape = alertItem
     ? { ...dims, width: Math.min(440, dims.width), height: 72, radius: 36 }
     : arranging
       ? { ...dims, width: Math.min(500, islandWindowWidth(stageWidth)), height: Math.min(MAX_ISLAND_HEIGHT, 84 + iconRows * 88), radius: 38 }
     : fitted == null
       ? dims
       : { ...dims, height: fitted };
+  const surfaceDims = { ...shape, height: Math.min(shape.height, mostHeight) };
   useLayoutEffect(() => {
     const slot = surfaceRef.current?.querySelector<HTMLElement>(`.island-card-slot[data-card="${activeCard}"]`);
     if (!slot || activeCard === "search") return;
@@ -341,6 +346,9 @@ export default function IslandView() {
   const windowWidth = islandWindowWidth(stageWidth, Math.max(1, ...Object.values(edits).map(cardGrowth)));
   const lastGeometryKeyRef = useRef("");
   const geometryHeightRef = useRef(surfaceDims.height);
+  // How tall the island really is; a caller only knows the card's size before it was measured.
+  const surfaceHeightRef = useRef(surfaceDims.height);
+  surfaceHeightRef.current = surfaceDims.height;
   const geometrySettleTimerRef = useRef<number | null>(null);
   // Sends the native window size. Cards never call setIslandGeometry themselves.
   const fitWindow = useCallback((height: number) => {
@@ -369,8 +377,8 @@ export default function IslandView() {
       // still lands here and the mouse has not left. Moving onto the island or away lets it go.
       const surface = surfaceRef.current;
       if (surface?.closest(".island-host")?.matches(":hover") && !surface.matches(":hover")) return;
-      geometryHeightRef.current = height;
-      fitWindow(height);
+      geometryHeightRef.current = surfaceHeightRef.current;
+      fitWindow(surfaceHeightRef.current);
     }, duration);
   }, [fitWindow]);
   const letRoomGo = () => {
@@ -662,10 +670,14 @@ export default function IslandView() {
         if (disposed) return;
         // Listen exactly once: re-subscribing on every render previously caused
         // duplicate island:shown handlers and duplicate island-open perf marks.
-        const offShown = await listen<{ peek?: boolean; side?: string | null; edge?: Edge | null; room?: [number, number] | null }>("island:shown", ({ payload }) => {
+        const offShown = await listen<{ peek?: boolean; side?: string | null; edge?: Edge | null; room?: [number, number] | null; most?: [number, number] }>("island:shown", ({ payload }) => {
           setSide(payload?.side ?? null);
           setOrbEdge(payload?.edge ?? null);
           setRoom(payload?.room ?? null);
+          if (payload?.most) {
+            setMostWidth(payload.most[0]);
+            setMostHeight(payload.most[1]);
+          }
           paiReturnRef.current = false;
           if (switchTimerRef.current != null) window.clearTimeout(switchTimerRef.current);
           switchTimerRef.current = null;

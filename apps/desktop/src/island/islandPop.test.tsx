@@ -119,3 +119,35 @@ it("keeps the card used last while hidden, so it opens without being built again
   expect(card()).toBe(media);
   hide.mockRestore();
 });
+
+it("opens a kept card at its real height, not cut to the default one", async () => {
+  const hide = vi.spyOn(api, "hideIsland").mockResolvedValue(undefined);
+  const size = vi.spyOn(api, "setIslandGeometry").mockResolvedValue(undefined as never);
+  // Taller than Media's default, the same before and after closing.
+  const tall = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(400);
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => root!.render(<IslandView />));
+  await wait(150);
+  await act(async () => handlers.get("island:shown")!({ payload: {} }));
+  await wait(560);
+  await act(async () => container!.querySelector<HTMLButtonElement>('[aria-label="Go to Media card"]')!.click());
+  await wait(700);
+  await act(async () => handlers.get("island:dismiss")!());
+  await wait(300);
+  size.mockClear();
+  await act(async () => handlers.get("island:shown")!({ payload: { peek: true } }));
+  await wait(100); // still opening
+  expect(size.mock.calls.length).toBeGreaterThan(0);
+  expect(size.mock.calls.map(([, height]) => height)).toEqual(size.mock.calls.map(() => 433));
+
+  // On a short, narrow screen it gets no larger than what fits there.
+  await act(async () => handlers.get("island:dismiss")!());
+  await wait(300);
+  size.mockClear();
+  await act(async () => handlers.get("island:shown")!({ payload: { peek: true, most: [420, 380] } }));
+  await wait(700);
+  expect(size.mock.calls.at(-1)).toEqual([400, 380]);
+  [hide, size, tall].forEach((spy) => spy.mockRestore());
+});
