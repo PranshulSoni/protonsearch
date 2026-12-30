@@ -344,7 +344,7 @@ fn pid_file(data_dir: &Path, id: &str) -> PathBuf {
     plugins::program_data(data_dir, id).with_extension("pid")
 }
 
-fn running(data_dir: &Path, id: &str) -> Option<u32> {
+pub fn running(data_dir: &Path, id: &str) -> Option<u32> {
     let pid = std::fs::read_to_string(pid_file(data_dir, id)).ok()?.parse().ok()?;
     job::alive(pid).then_some(pid)
 }

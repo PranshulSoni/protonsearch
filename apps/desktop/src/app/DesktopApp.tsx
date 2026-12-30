@@ -2,12 +2,13 @@
 // A notch at the top holds the roving-tabindex nav, skip link, route h1 focus,
 // document.title updates and four pages: plugins (each has its own page), store, look, settings.
 
-import { useEffect, useRef, useState } from "react";
-import { Palette, Puzzle, Settings as SettingsIcon, Store, type LucideIcon } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { Code, Palette, Puzzle, Settings as SettingsIcon, Store, type LucideIcon } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useApp } from "../App";
 import { api } from "../bridge/api";
 import { Wordmark } from "../components/Logo";
+import { DEVELOPER } from "../developer";
 import AccountView, { Avatar } from "./views/AccountView";
 import AppearanceView from "./views/AppearanceView";
 import PluginStoreView from "./views/PluginStoreView";
@@ -16,7 +17,6 @@ import PluginsView from "./views/PluginsView";
 import PreferencesView from "./views/PreferencesView";
 import PluginFile from "./views/PluginFile";
 import PublishPlugin from "./views/PublishPlugin";
-import ReviewPlugin from "./views/ReviewPlugin";
 import { pluginOf, publishOf, reviewOf, SECTION_TITLES, sectionOf, type Page, type Section } from "./sections";
 import { takeOnboardingCrossfade } from "./transition";
 import { onPai, PAI_NAVIGATE_EVENT, takeWaitingPage } from "./paiActions";
@@ -34,7 +34,12 @@ const NAV: NavItem[] = [
   { id: "plugin-store", label: "Plugin Store", icon: Store },
   { id: "appearance", label: "Appearance", icon: Palette },
   { id: "preferences", label: "Settings", icon: SettingsIcon },
+  ...(DEVELOPER ? [{ id: "developer", label: "Developer", icon: Code } as const] : []),
 ];
+
+// Not in the normal app at all.
+const DeveloperView = DEVELOPER ? lazy(() => import("./views/DeveloperView")) : null;
+const ReviewPlugin = DEVELOPER ? lazy(() => import("./views/ReviewPlugin")) : null;
 
 export default function DesktopApp() {
   const { settings, status } = useApp();
@@ -54,6 +59,7 @@ export default function DesktopApp() {
   const userName = settings.userName?.trim() || null;
   const [waiting, setWaiting] = useState(0);
   useEffect(() => {
+    if (!DEVELOPER) return;
     const load = () => void api.account().then((account) => setWaiting(account.waiting.length), () => undefined);
     load();
     return onPai("account:changed", load);
@@ -138,7 +144,10 @@ export default function DesktopApp() {
       </a>
 
       <header className="topbar">
-        <Wordmark size={24} />
+        <div className="topbar-brand">
+          <Wordmark size={24} />
+          {DEVELOPER ? <span className="badge">Developer</span> : null}
+        </div>
         <nav className="topnav" aria-label="Main">
           <ul className="nav-list">
             {NAV.map(({ id, label, icon: NavIcon }, index) => (
@@ -167,15 +176,15 @@ export default function DesktopApp() {
                     <NavIcon size={17} strokeWidth={2} />
                   </span>
                   <span className="navtext">{label}</span>
+                  {id === "developer" && waiting ? <span className="nav-count" aria-label={`${waiting} waiting for you`}>{waiting}</span> : null}
                 </button>
               </li>
             ))}
           </ul>
         </nav>
-        <button type="button" className="userfoot" aria-label={waiting ? `Account, ${waiting} waiting for you` : "Account"} aria-current={section === "account" ? "page" : undefined} onClick={() => navigate("account")}>
+        <button type="button" className="userfoot" aria-label="Account" aria-current={section === "account" ? "page" : undefined} onClick={() => navigate("account")}>
           <span className="user-name">{userName ?? "Account"}</span>
           <Avatar name={userName} />
-          {waiting ? <span className="badge" aria-hidden="true">{waiting}</span> : null}
         </button>
       </header>
 
@@ -191,8 +200,11 @@ export default function DesktopApp() {
           {page === "connect" ? <ConnectView onBack={() => navigate("plugins")} onFile={() => navigate("file")} /> : null}
           {page === "file" ? <PluginFile key={opened} onNavigate={navigate} /> : null}
           {publishing ? <PublishPlugin id={publishing} onNavigate={navigate} /> : null}
-          {reviewing ? <ReviewPlugin id={reviewing} onNavigate={navigate} /> : null}
-          {section === "account" && !reviewing ? <AccountView onNavigate={navigate} /> : null}
+          <Suspense fallback={null}>
+            {reviewing && ReviewPlugin ? <ReviewPlugin id={reviewing} onNavigate={navigate} /> : null}
+            {page === "developer" && DeveloperView ? <DeveloperView onNavigate={navigate} /> : null}
+          </Suspense>
+          {section === "account" ? <AccountView onNavigate={navigate} /> : null}
           {section === "plugins" && page !== "connect" && page !== "file" && !publishing ? <PluginsView open={pluginOf(page)} onNavigate={navigate} /> : null}
           {section === "appearance" ? <AppearanceView /> : null}
           {section === "plugin-store" ? <PluginStoreView onOpen={(id) => navigate(`plugin:${id}`)} onPublish={() => navigate("account")} /> : null}

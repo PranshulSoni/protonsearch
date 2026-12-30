@@ -36,6 +36,8 @@ pub struct Review {
     problems: Vec<String>,
     /// The version and author the Store has.
     listed: Option<(String, String)>,
+    /// The version on this PC.
+    installed: Option<String>,
 }
 
 /// What the reviewer read, kept so exactly that goes in the Store.
@@ -46,7 +48,7 @@ fn kept(data_dir: &Path, id: &str) -> Result<PathBuf, String> {
 
 /// Checks what someone sent. A plugin that breaks a design rule can still be read.
 fn parse(text: &[u8]) -> Result<(Source, Vec<String>), String> {
-    let source: Source = serde_json::from_slice(text).map_err(|_| "This plugin can't be read. Refuse it, so its author can send it again.")?;
+    let source: Source = serde_json::from_slice(text).map_err(|_| "This plugin can't be read. Reject it, so its author can send it again.")?;
     plugins::validate_install(&source.manifest)?;
     store::store_problem(&source.manifest)?;
     if !store::CATEGORIES.contains(&source.category.as_str()) {
@@ -77,7 +79,8 @@ pub fn open(data_dir: &Path, inbox: &Inbox, id: &str) -> Result<Review, String> 
     let listed = store::listed(&source.manifest.id)?;
     std::fs::create_dir_all(file.parent().ok_or("No folder.")?).and_then(|()| std::fs::write(&file, &text)).map_err(|e| format!("The plugin couldn't be saved: {e}"))?;
     let bundle = source.bundle.iter().map(|(name, body)| (name.clone(), body.len() / 4 * 3)).collect();
-    Ok(Review { manifest: source.manifest, category: source.category, notes: source.notes, files: source.files, bundle, problems, listed })
+    let installed = plugins::list(data_dir).into_iter().find(|one| one.manifest.id == source.manifest.id).map(|one| one.manifest.version);
+    Ok(Review { installed, manifest: source.manifest, category: source.category, notes: source.notes, files: source.files, bundle, problems, listed })
 }
 
 pub fn refuse(data_dir: &Path, inbox: &Inbox, id: &str, reason: &str) -> Result<(), String> {
@@ -85,6 +88,30 @@ pub fn refuse(data_dir: &Path, inbox: &Inbox, id: &str, reason: &str) -> Result<
     inbox.decide(data_dir, id, Some(reason.trim()))?;
     let _ = std::fs::remove_file(file);
     Ok(())
+}
+
+/// What was read, as a plugin's folder that `then` gets and that is gone after it.
+pub fn unpacked<T>(data_dir: &Path, id: &str, then: impl FnOnce(&Path) -> Result<T, String>) -> Result<T, String> {
+    let (source, _) = parse(&std::fs::read(kept(data_dir, id)?).map_err(|_| "Open the plugin first.")?)?;
+    let work = data_dir.join("review").join(id);
+    let _ = std::fs::remove_dir_all(&work);
+    let done = write_out(&source, &work).and_then(|()| then(&work));
+    let _ = std::fs::remove_dir_all(&work);
+    done
+}
+
+fn write_out(source: &Source, folder: &Path) -> Result<(), String> {
+    let write = |name: &str, body: &[u8]| {
+        let path = folder.join(name);
+        path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, body)).map_err(|e| format!("The plugin couldn't be saved: {e}"))
+    };
+    for (name, body) in &source.bundle {
+        write(name, &STANDARD.decode(body).map_err(|_| "One of its files is broken.")?)?;
+    }
+    for (name, body) in &source.files {
+        write(name, body.as_bytes())?;
+    }
+    write("manifest.json", &serde_json::to_vec(&source.manifest).map_err(|e| e.to_string())?)
 }
 
 /// Packs what was read, puts it in the Store and tells its author. `progress` gets "pack" and "upload".
@@ -104,22 +131,12 @@ pub fn approve(data_dir: &Path, inbox: &Inbox, id: &str, progress: &dyn Fn(&str)
 fn put(data_dir: &Path, source: &Source, work: &Path, gh: Gh, progress: &dyn Fn(&str)) -> Result<(), String> {
     let failed = |e: std::io::Error| format!("The plugin couldn't be packed: {e}");
     let folder = work.join("plugin");
-    let write = |name: &str, body: &[u8]| {
-        let path = folder.join(name);
-        path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(path, body)).map_err(failed)
-    };
     // Before the slow part: whether this PC may change the Store at all, and has the version already.
     let (catalog, catalog_sha) = catalog(gh)?;
     store::with(&catalog, source, source.manifest.clone(), "0".repeat(64), 0)?;
 
     progress("pack");
-    for (name, body) in &source.bundle {
-        write(name, &STANDARD.decode(body).map_err(|_| "One of its files is broken.")?)?;
-    }
-    for (name, body) in &source.files {
-        write(name, body.as_bytes())?;
-    }
-    write("manifest.json", &serde_json::to_vec(&source.manifest).map_err(|e| e.to_string())?)?;
+    write_out(source, &folder)?;
     let name = format!("{}-{}.swoop", source.manifest.id, source.manifest.version);
     let packed = work.join(&name);
     let size = image::save_folder(data_dir, &folder, &packed)?;
@@ -143,6 +160,15 @@ fn put(data_dir: &Path, source: &Source, work: &Path, gh: Gh, progress: &dyn Fn(
         commit(gh, work, &path, &std::fs::read(&packed).map_err(failed)?, sha(gh, "plugin-store/packages", &name)?, &format!("Add the file of {what}"))?;
     }
     commit(gh, work, &format!("plugin-store/{}", store::CATALOG), &catalog, catalog_sha, &format!("Add {what} to the Plugin Store"))
+}
+
+/// Takes a plugin out of the Store's list. Its files stay, so nobody's download breaks halfway.
+pub fn remove(data_dir: &Path, id: &str) -> Result<(), String> {
+    let (text, sha) = catalog(&gh)?;
+    let (text, name) = store::without(&text, id)?;
+    let work = data_dir.join("review");
+    std::fs::create_dir_all(&work).map_err(|e| e.to_string())?;
+    commit(&gh, &work, &format!("plugin-store/{}", store::CATALOG), &text, sha, &format!("Take {name} out of the Plugin Store"))
 }
 
 /// The Store's catalog as it is now, and the hash that says so. Not there yet: it starts as the one
@@ -169,7 +195,9 @@ fn commit(gh: Gh, work: &Path, path: &str, body: &[u8], sha: Option<String>, mes
     }
     let input = work.join("ask.json");
     std::fs::write(&input, ask.to_string()).map_err(|e| e.to_string())?;
-    gh(&["api", "--method", "PUT", &format!("repos/{REPO}/contents/{path}"), "--input", &input.to_string_lossy()]).map(drop)
+    let done = gh(&["api", "--method", "PUT", &format!("repos/{REPO}/contents/{path}"), "--input", &input.to_string_lossy()]).map(drop);
+    let _ = std::fs::remove_file(input);
+    done
 }
 
 fn gh(args: &[&str]) -> Result<Vec<u8>, String> {
@@ -271,5 +299,24 @@ mod tests {
         let why = commit(&gh, &work, "plugin-store/registry.json", b"{}", Some("0".repeat(40)), "Never saved").unwrap_err();
         std::fs::remove_dir_all(&work).unwrap();
         assert!(why.contains("does not match") || why.contains("409"), "{why}");
+
+        // Accepting one with Python, over 5 MB: everything real but the writes, which are only noted.
+        let mut large = sent();
+        large["manifest"]["run"] = serde_json::json!(["python", "app.py"]);
+        large["manifest"]["files"] = serde_json::json!(["app.py"]);
+        large["files"]["app.py"] = "print('{}')".into();
+        let (source, _) = parse(large.to_string().as_bytes()).unwrap();
+        let wrote = RefCell::new(Vec::new());
+        let reads = |args: &[&str]| {
+            if args.contains(&"PUT") || args[1] == "create" || args[1] == "upload" {
+                wrote.borrow_mut().push(args[..4].join(" "));
+                return Ok(Vec::new());
+            }
+            gh(args)
+        };
+        put(&work, &source, &work.join("work"), &reads, &|_| ()).unwrap();
+        std::fs::remove_dir_all(&work).unwrap();
+        let wrote = wrote.borrow();
+        assert!(wrote.iter().any(|one| one.contains("test-moon-1.0.0.swoop")) && wrote.last().unwrap().ends_with("catalog.json"), "{wrote:?}");
     }
 }

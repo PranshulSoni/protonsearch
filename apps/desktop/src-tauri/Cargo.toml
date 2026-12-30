@@ -9,6 +9,10 @@ description = "Swoop v2 desktop shell (Tauri 2)"
 name = "Swoop"
 path = "src/main.rs"
 
+[features]
+# Swoop Developer: the same app with a Developer page (src/developer.rs).
+developer = ["tauri/devtools"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 serde_json = { workspace = true }

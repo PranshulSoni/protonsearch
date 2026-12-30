@@ -351,8 +351,9 @@ function mockPlugins(): import("./types").PluginInfo[] {
 }
 
 
-/** ?reviewer=1 shows the Store owner's side. */
+/** ?reviewer=1 shows the Store owner's side, with ?developer=1. */
 const mockAccount: import("./types").Account = {
+  id: "5f2a".repeat(16),
   sent: {},
   reviewer: params.get("reviewer") === "1",
   waiting: params.get("reviewer") === "1" ? [{ id: "r1", plugin: "rain-radar", version: "1.0.0", name: "Rain Radar", created_at: new Date().toISOString(), stranger: false }] : [],
@@ -793,7 +794,7 @@ export const mockBridge = {
   async reviewOpen(_id: string): Promise<import("./types").PluginReview> {
     return {
       manifest: { ...mockStore[0].manifest, id: "rain-radar", name: "Rain Radar", version: "1.0.0", description: "Shows rain coming to your town in the next hour.", run: ["python", "app.py"], card: "card.html" },
-      category: "Information", notes: "First version", problems: [], listed: null, bundle: [],
+      category: "Information", notes: "First version", problems: [], listed: null, installed: null, bundle: [],
       files: { "app.py": "import json\nimport urllib.request\n\n# Asks for the rain of the next hour\n", "card.html": "<h2 id=\"when\"></h2>\n" },
     };
   },
@@ -803,6 +804,27 @@ export const mockBridge = {
       await new Promise((done) => setTimeout(done, 700));
     }
     mockAccount.waiting = mockAccount.waiting.filter((one) => one.id !== id);
+  },
+  async reviewTry(_id: string) {},
+  async storeRemove(_id: string) {},
+  async editMenu(_name: string): Promise<void> {},
+  async devLog(_id: string): Promise<[boolean, string[]]> {
+    return [true, ["2026-12-30 09:14:02  Started", "2026-12-30 09:14:03  Output: 3 fans found", "2026-12-30 09:20:41  Call \"faster\" failed: This is taking too long. Try again."]];
+  },
+  async devRestart(_id: string) {},
+  async devFolder(_id: string | null) {
+    return "C:\\Swoop";
+  },
+  async devInspect() {},
+  async devReload() {},
+  async devCheck(_folder: string): Promise<[boolean, string, string | null]> {
+    return [false, "Fix these and check again:\n- Text must be at least 11px.", null];
+  },
+  async devTrying(): Promise<string | null> {
+    return null;
+  },
+  async devTry(folder: string | null) {
+    if (folder) setTimeout(() => window.dispatchEvent(new CustomEvent("developer:tried", { detail: { name: "Tea Timer" } })), 300);
   },
   async pluginUninstall(_id: string): Promise<import("./types").PluginInfo[]> {
     throw new Error("Built-in plugins can be turned off but not removed.");

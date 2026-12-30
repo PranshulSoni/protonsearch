@@ -238,6 +238,27 @@
   outline-offset: -2px;
 }
 
+.topbar-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  height: var(--ps-topbar);
+}
+
+.nav-count {
+  position: relative;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #fff;
+  color: #000;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
 /* One pill slides between the pages. */
 .nav-pill {
   position: absolute;

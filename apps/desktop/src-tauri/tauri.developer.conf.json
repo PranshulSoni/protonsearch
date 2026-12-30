@@ -1,0 +1,11 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Swoop Developer",
+  "mainBinaryName": "Swoop Developer",
+  "build": {
+    "beforeBuildCommand": "npm run build:developer",
+    "features": [
+      "developer"
+    ]
+  }
+}

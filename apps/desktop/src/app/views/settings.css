@@ -672,6 +672,60 @@
   user-select: text;
 }
 
+.dev-path {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.dev-check {
+  margin-top: var(--space-3);
+  white-space: pre-line;
+}
+
+.dev-check img {
+  width: 100%;
+  border-radius: 14px;
+}
+
+.dev-log > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  cursor: pointer;
+}
+
+.dev-log > summary::after {
+  margin-left: auto;
+  color: var(--ps-ink-2);
+  content: "Show";
+  font-size: var(--ps-text-meta);
+}
+
+.dev-log[open] > summary::after {
+  content: "Hide";
+}
+
+.dev-log > pre {
+  max-height: 320px;
+  margin: var(--space-3) 0;
+  padding: 12px;
+  overflow: auto;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--ps-ink) 6%, transparent);
+  font: 12px/1.5 Consolas, monospace;
+  user-select: text;
+}
+
+.dev-log > .page-actions {
+  padding-bottom: 14px;
+}
+
+.plugin-page code {
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
 .review-refuse,
 .review-actions {
   margin-top: var(--space-6);

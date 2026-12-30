@@ -84,9 +84,10 @@
   .toggle[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
   input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea { width: 100%; min-height: 38px; padding: 6px 12px; border: 0; border-radius: calc(14px * var(--round)); background: var(--raised); color: inherit; font: inherit; }
   textarea { min-height: 72px; resize: none; }
-  select { appearance: none; padding-right: 34px !important; background: linear-gradient(45deg, transparent 50%, var(--fg-2) 50%) right 18px center / 5px 5px no-repeat, linear-gradient(-45deg, transparent 50%, var(--fg-2) 50%) right 13px center / 5px 5px no-repeat, var(--raised) !important; font-weight: 600 !important; cursor: pointer; }
+  select { font-weight: 600 !important; cursor: pointer; }
   select:hover { background-color: var(--hover) !important; }
-  option { background: Canvas; color: CanvasText; }
+  /* Room for an open dropdown, which can't leave the card. */
+  body:has(select:open) { min-height: 330px; }
   ::placeholder { color: var(--fg-3); opacity: 1; }
   input[type="checkbox"], input[type="radio"], input[type="range"] { accent-color: var(--accent); }
   input:is([type="checkbox"], [type="radio"]):not(.switch) { appearance: none; position: relative; flex: none; width: 22px; height: 22px; margin: 0; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--fg-3); cursor: pointer; transition: background 160ms; }

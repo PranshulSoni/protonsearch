@@ -1,5 +1,4 @@
-// The user's account: their name, the plugins they made and, for the Store's owner, the ones that
-// wait for them. Nobody signs in.
+// The user's account: their name and the plugins they made. Nobody signs in.
 
 import { useCallback, useEffect, useState } from "react";
 import { useApp } from "../../App";
@@ -11,7 +10,6 @@ import { RouteHeading, StateNotice } from "../ui";
 import { PrefRow } from "./PrefRow";
 import { PluginLogo } from "./pluginLook";
 import { publishState } from "./PublishPlugin";
-import { versionName } from "./StoreInstall";
 import "./settings.css";
 
 /** The first letter of the user's name. */
@@ -49,7 +47,6 @@ export default function AccountView({ onNavigate }: { onNavigate: (page: Page) =
   const saveName = () => {
     if (name.trim() !== (settings.userName ?? "")) attempt(updateSettings({ userName: name.trim() }));
   };
-  const waiting = account?.waiting ?? [];
 
   return (
     <div className="view plugin-page">
@@ -74,24 +71,6 @@ export default function AccountView({ onNavigate }: { onNavigate: (page: Page) =
           </PrefRow>
         </div>
       </section>
-      {account?.reviewer ? (
-        <section className="prefs-group">
-          <h2 className="prefs-group-title">Waiting for you</h2>
-          <div className="prefs-rows">
-            {waiting.length ? (
-              waiting.map((one) => (
-                <PrefRow key={one.id} title={one.name} description={`Version ${versionName(one.version)}, sent ${new Date(one.created_at).toLocaleDateString()}.${one.stranger ? " From someone new." : ""}`}>
-                  <button type="button" className="btn" aria-label={`Look at ${one.name}`} onClick={() => onNavigate(`review:${one.id}`)}>
-                    Look at it
-                  </button>
-                </PrefRow>
-              ))
-            ) : (
-              <PrefRow title="Nothing" description="Plugins people publish wait here for your yes." />
-            )}
-          </div>
-        </section>
-      ) : null}
       <section className="prefs-group">
         <h2 className="prefs-group-title">Your plugins</h2>
         {plugins.length ? (

@@ -6,6 +6,9 @@ import App from "./App";
 import { api, isTauriRuntime } from "./bridge/api";
 import "./styles/base.css";
 import "./styles/shell.css";
+import "./styles/pickers.css";
+import "./lib/pickers.js";
+import { showEditMenu } from "./lib/editMenu";
 
 export type ViewKind = "launcher" | "main" | "island";
 
@@ -28,12 +31,13 @@ function resolveView(): ViewKind {
 
 const view = resolveView();
 
-// This is an app, not a browser: no WebView context menu (Save image, Inspect...) and no
-// browser shortcuts (reload, print, find, view source). Text fields keep Cut/Copy/Paste.
-window.addEventListener("contextmenu", (event) => {
-  const target = event.target as HTMLElement | null;
-  if (!target?.closest("input, textarea, [contenteditable='true']")) event.preventDefault();
-});
+// This is an app, not a browser: no browser shortcuts (reload, print, find, view source), and
+// a right-click opens Swoop's own menu (src-tauri/src/edge_ui.rs).
+if (isTauriRuntime()) {
+  void import("@tauri-apps/api/webviewWindow")
+    .then(({ getCurrentWebviewWindow }) => getCurrentWebviewWindow().listen<Parameters<typeof showEditMenu>[0]>("edit-menu", ({ payload }) => showEditMenu(payload)))
+    .catch(() => undefined);
+}
 window.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
   const ctrl = event.ctrlKey || event.metaKey;

@@ -35,9 +35,11 @@ A plugin with its own program can do anything on the PC. Swoop says so before it
 
 What people send is the plugin's source, not a `.swoop` file: a packed Python can't be read, so the Store packs it itself from what was reviewed.
 
-1. Your account page lists it under **Waiting for you**. Look at its picture, what it may do and all of its code. With `run`, read it as a program that can do anything on people's PCs: what it reads, sends, starts and deletes, which packages it lists, and where every file in `bundle` comes from. Refuse a `bundle` you can't verify.
-2. Press **Put it in the Store**. Swoop packs exactly what you read as a `.swoop` file and commits it with its hash in `catalog.json` to `main`. A file over 5 MB goes to the `plugins` release instead, a pre-release so the app's updater never sees it. The newest stable version is the listing, and the others are kept under `versions`. Or press **Refuse** and say why.
-3. Install it once from the Store.
+Reviewing is in Swoop Developer, the same app with a **Developer** page: build it with `npm run developer` in `apps/desktop`.
+
+1. The **Developer** page lists what waits for you. Press **Look at it**. Look at its picture, what it may do and all of its code. With `run`, read it as a program that can do anything on people's PCs: what it reads, sends, starts and deletes, which packages it lists, and where every file in `bundle` comes from. **Try it** puts it on your own island first. Reject a `bundle` you can't verify.
+2. Press **Accept**. Swoop packs exactly what you read as a `.swoop` file and commits it with its hash in `catalog.json` to `main`. A file over 5 MB goes to the `plugins` release instead, a pre-release so the app's updater never sees it. The newest stable version is the listing, and the others are kept under `versions`. Or press **Reject** and say why: its author sees that.
+3. Install it once from the Store. **Take out**, under **In the Store**, removes a plugin from the list; whoever has it keeps it.
 
 This uses the GitHub sign-in of the [GitHub CLI](https://cli.github.com) on your PC (`gh auth login`), with an account that may push to this repository.
 
@@ -45,6 +47,6 @@ This uses the GitHub sign-in of the [GitHub CLI](https://cli.github.com) on your
 
 ## The inbox
 
-Plugins wait for review in a Supabase project: [`inbox/schema.sql`](inbox/schema.sql) is its database and [`inbox/index.ts`](inbox/index.ts) the one function that may touch it. Who sent a plugin is only the hash of their Swoop's random key, and the plugin itself is deleted there once it is approved or refused. To make someone a reviewer, add the `id` in their `%APPDATA%\protonsearch\v2\account.json` to the `reviewers` table; it is there once they opened their account page.
+Plugins wait for review in a Supabase project: [`inbox/schema.sql`](inbox/schema.sql) is its database and [`inbox/index.ts`](inbox/index.ts) the one function that may touch it. Who sent a plugin is only the hash of their Swoop's random key, and the plugin itself is deleted there once it is accepted or rejected. To make someone a reviewer, add the `id` in their `%APPDATA%\protonsearch\v2\account.json` to the `reviewers` table; it is there once they opened their account page, and the **Developer** page shows it too.
 
 Each source file may be at most 512 KiB, a plugin's source 4 MiB and its `bundle` 8 MiB; packed, 14 MiB in all. `.gitattributes` keeps packages byte for byte, which the hash check depends on. The app checks every download against the catalog's hash before it opens it.

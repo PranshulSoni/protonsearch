@@ -131,3 +131,7 @@ Caveats:
    installer script does this automatically).
 4. Publish SHA-256 for every artifact; sign them before public distribution.
 5. Rebuild on a clean machine and compare hashes; note non-determinism rather than hiding it.
+
+## Swoop Developer
+
+`npm run developer` in `apps/desktop` builds `Swoop Developer.exe`: the same app with a Developer page (the `developer` Cargo feature, `src/developer.rs`, and `src/app/views/DeveloperView.tsx`). None of that is in the normal build. Both use the same settings and plugins, so only one of them runs at a time: close one before you start the other. Build it with a `CARGO_TARGET_DIR` of its own, or it replaces `Swoop.exe` in the target folder.

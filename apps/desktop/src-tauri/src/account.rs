@@ -67,6 +67,7 @@ struct Saved {
 
 #[derive(Serialize)]
 pub struct Account {
+    id: String,
     sent: BTreeMap<String, Sent>,
     reviewer: bool,
     waiting: Vec<Waiting>,
@@ -90,8 +91,8 @@ fn change(data_dir: &Path, edit: impl FnOnce(&mut Saved)) -> Result<(), String> 
 
 /// What this PC knows, without asking the inbox.
 pub fn get(data_dir: &Path) -> Account {
-    let Saved { sent, reviewer, waiting, .. } = load(data_dir);
-    Account { sent, reviewer, waiting }
+    let Saved { id, sent, reviewer, waiting, .. } = load(data_dir);
+    Account { id, sent, reviewer, waiting }
 }
 
 pub fn published(data_dir: &Path, plugin: &str) -> bool {
@@ -230,11 +231,13 @@ impl Inbox {
     }
 
     /// A waiting plugin's package, for a reviewer.
+    #[cfg(any(test, feature = "developer"))]
     pub fn open(&self, data_dir: &Path, id: &str) -> Result<Vec<u8>, String> {
         self.ask(data_dir, Some(id), None, None)
     }
 
     /// The reviewer's answer: in the Store, or why not.
+    #[cfg(any(test, feature = "developer"))]
     pub fn decide(&self, data_dir: &Path, id: &str, refused: Option<&str>) -> Result<(), String> {
         self.ask(data_dir, Some(id), None, Some(json!({"live": refused.is_none(), "reason": refused}).to_string().as_bytes()))?;
         change(data_dir, |saved| saved.waiting.retain(|one| one.id != id))

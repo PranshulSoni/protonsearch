@@ -201,9 +201,27 @@ type Bridge = {
   account(): Promise<Account>;
   /** Asks the Store for news; "account:changed" follows when there is some. */
   accountCheck(): Promise<void>;
+  /** Runs a command of the open right-click menu; "" closes it. */
+  editMenu(name: string): Promise<void>;
+  // Only Swoop Developer has these, down to devTry (src-tauri/src/developer.rs).
   reviewOpen(id: string): Promise<PluginReview>;
   /** Without a reason it goes in the Store; "review:progress" gives the step. */
   reviewDecide(id: string, refused: string | null): Promise<void>;
+  /** Installs it on this PC only. */
+  reviewTry(id: string): Promise<void>;
+  storeRemove(id: string): Promise<void>;
+  /** Whether its program runs, and its last lines. */
+  devLog(id: string): Promise<[boolean, string[]]>;
+  devRestart(id: string): Promise<void>;
+  /** A file in a plugin's folder, or in Swoop's own. */
+  devFolder(id: string | null): Promise<string>;
+  devInspect(window: "main" | "island"): Promise<void>;
+  devReload(): Promise<void>;
+  /** Whether it is fine, what to fix, and its picture. */
+  devCheck(folder: string): Promise<[boolean, string, string | null]>;
+  devTrying(): Promise<string | null>;
+  /** Installs it now and after each save; "developer:tried" follows. Null stops. */
+  devTry(folder: string | null): Promise<void>;
   pluginUninstall(id: string): Promise<PluginInfo[]>;
   /** Newest stable release from GitHub, when newer than this build. */
   updateCheck(): Promise<UpdateCheckResult>;
@@ -307,6 +325,17 @@ const tauriBridge: Bridge = {
   accountCheck: () => invoke<void>("account_check"),
   reviewOpen: (id) => invoke<PluginReview>("review_open", { id }),
   reviewDecide: (id, refused) => invoke<void>("review_decide", { id, refused }),
+  reviewTry: (id) => invoke<void>("review_try", { id }),
+  storeRemove: (id) => invoke<void>("store_remove", { id }),
+  editMenu: (name) => invoke<void>("edit_menu", { name }),
+  devLog: (id) => invoke<[boolean, string[]]>("developer_log", { id }),
+  devRestart: (id) => invoke<void>("developer_restart", { id }),
+  devFolder: (id) => invoke<string>("developer_folder", { id }),
+  devInspect: (window) => invoke<void>("developer_inspect", { window }),
+  devReload: () => invoke<void>("developer_reload"),
+  devCheck: (folder) => invoke<[boolean, string, string | null]>("developer_check", { folder }),
+  devTrying: () => invoke<string | null>("developer_trying"),
+  devTry: (folder) => invoke<void>("developer_try", { folder }),
   pluginUninstall: (id) => invoke<PluginInfo[]>("plugin_uninstall", { id }),
   updateCheck: () => invoke<UpdateCheckResult>("update_check"),
   updateInstall: (version) => invoke<void>("update_install", { version }),

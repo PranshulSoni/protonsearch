@@ -448,6 +448,8 @@ export interface SentPlugin extends Omit<PluginSubmission, "author" | "notes"> {
 }
 
 export interface Account {
+  /** How the Store knows this Swoop; not a secret. */
+  id: string;
   sent: Record<string, SentPlugin>;
   /** The Store's owner: `waiting` is what they have to look at. */
   reviewer: boolean;
@@ -465,6 +467,8 @@ export interface PluginReview {
   problems: string[];
   /** The version and author the Store has. */
   listed: [string, string] | null;
+  /** The version on this PC. */
+  installed: string | null;
 }
 
 export interface PluginInfo {

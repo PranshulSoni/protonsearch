@@ -471,6 +471,7 @@ pub fn publish(data_dir: &Path, id: &str, form: &Submission) -> Result<(), Strin
 }
 
 /// The catalog with one more version in it.
+#[cfg(any(test, feature = "developer"))]
 pub fn with(registry: &[u8], source: &Source, manifest: Manifest, sha256: String, size: u64) -> Result<Vec<u8>, String> {
     let mut registry = parse_registry(registry)?;
     if let Some(problem) = taken(&registry, &manifest, true) {
@@ -495,6 +496,20 @@ pub fn with(registry: &[u8], source: &Source, manifest: Manifest, sha256: String
     }
     top.versions = all.into_iter().map(|release| Release { manifest: plain(&release.manifest), ..release }).collect();
     registry.plugins.push(top);
+    text(registry)
+}
+
+/// The catalog without a plugin, and that plugin's name.
+#[cfg(any(test, feature = "developer"))]
+pub fn without(registry: &[u8], id: &str) -> Result<(Vec<u8>, String), String> {
+    let mut registry = parse_registry(registry)?;
+    let at = registry.plugins.iter().position(|release| release.manifest.id == id).ok_or("It isn't in the Store any more.")?;
+    let name = registry.plugins.remove(at).manifest.name;
+    Ok((text(registry)?, name))
+}
+
+#[cfg(any(test, feature = "developer"))]
+fn text(mut registry: Registry) -> Result<Vec<u8>, String> {
     registry.plugins.sort_by_key(|release| release.manifest.name.to_lowercase());
     // `versions` stays out of a release's own JSON: its approval is a hash of that.
     let plugins: Vec<serde_json::Value> = registry
@@ -513,6 +528,7 @@ pub fn with(registry: &[u8], source: &Source, manifest: Manifest, sha256: String
 }
 
 /// What the Store has of a plugin: its version and author.
+#[cfg(any(test, feature = "developer"))]
 pub fn listed(id: &str) -> Result<Option<(String, String)>, String> {
     Ok(fetch_registry()?.plugins.into_iter().find(|release| release.manifest.id == id).map(|release| (release.manifest.version, release.manifest.author)))
 }
@@ -716,6 +732,8 @@ mod tests {
         let catalog = add(empty, "1.0.0", Some("data:image/webp;base64,AAAA")).unwrap();
         assert!(add(&catalog, "1.0.0", None).unwrap_err().contains("already in the Store"));
         let catalog = add(&add(&catalog, "2.0.0-beta.1", None).unwrap(), "1.1.0", None).unwrap();
+        let (rest, name) = without(&catalog, "example").unwrap();
+        assert!(name == "Example" && parse_registry(&rest).unwrap().plugins.is_empty() && without(&rest, "example").is_err());
         let listed = parse_registry(&catalog).unwrap().plugins.remove(0);
         assert_eq!((listed.manifest.version.as_str(), listed.notes.as_str(), listed.size), ("1.1.0", "1.1.0", Some(7)));
         assert!(listed.manifest.photo.is_some(), "a version without a picture keeps the last one");

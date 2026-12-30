@@ -86,7 +86,7 @@ fn html(manifest: &Manifest, files: &Files) -> String {
     if let Some(example) = manifest.sample.as_ref().and_then(|sample| sample["config"].as_object()) {
         config.extend(example.clone());
     }
-    let card = [include_str!("../plugins/card-kit.html"), &card, include_str!("../plugins/card-check.html")].concat();
+    let card = [crate::CARD_KIT, &card, include_str!("../plugins/card-check.html")].concat();
     let data = serde_json::json!({
         "name": manifest.name,
         "icon": manifest.icon,
@@ -160,6 +160,7 @@ pub fn take(app: &AppHandle, manifest: &Manifest, files: &Files) -> Result<Shot,
         builder = builder.data_directory(dir);
     }
     let window = builder.build().map_err(|error| format!("Swoop couldn't open the card to take its picture: {error}"))?;
+    crate::edge_ui::hide(&window);
     // Visible, or WebView2 doesn't draw it, but far off every screen. Moved there while hidden: a new
     // window asked to start off screen opens in the middle of the main one instead.
     let result = window

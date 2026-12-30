@@ -18,6 +18,10 @@ mod plugin_rules;
 mod plugin_store;
 mod shot;
 mod plugins;
+#[cfg(feature = "developer")]
+mod developer;
+mod edge_ui;
+#[cfg(any(test, feature = "developer"))]
 mod review;
 mod themes;
 mod hover;
@@ -636,7 +640,7 @@ fn build_tray(app: &AppHandle, active_hotkey: &str) -> tauri::Result<()> {
     // absent and would silently produce an invisible tray entry.
     let tray_icon = tauri::image::Image::from_bytes(tray_icon_bytes())
         .map_err(|err| tauri::Error::AssetNotFound(err.to_string()))?;
-    let tooltip = format!("Swoop — {active_hotkey} to search");
+    let tooltip = format!("{NAME} — {active_hotkey} to search");
     let builder = TrayIconBuilder::with_id("swoop-tray")
         .menu(&menu)
         .show_menu_on_left_click(false)
@@ -798,7 +802,7 @@ fn build_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     let cdp = cdp_browser_args();
     let webview_dir = webview_data_dir();
     let mut builder = WebviewWindowBuilder::new(app, MAIN_LABEL, tauri::WebviewUrl::App("index.html".into()))
-        .title("Swoop")
+        .title(NAME)
         .inner_size(1180.0, 800.0)
         .min_inner_size(560.0, 480.0)
         .visible(false)
@@ -811,6 +815,7 @@ fn build_main_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         builder = builder.data_directory(dir.clone());
     }
     let main = builder.build()?;
+    edge_ui::hide(&main);
     let _ = main.set_icon(window_icon()?);
     if let Ok(Some(monitor)) = main.current_monitor() {
         let scale = monitor.scale_factor();
@@ -868,6 +873,7 @@ fn build_launcher_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         builder = builder.data_directory(dir.clone());
     }
     let launcher = builder.build()?;
+    edge_ui::hide(&launcher);
     let _ = launcher.set_icon(window_icon()?);
     place_launcher(
         app,
@@ -917,6 +923,7 @@ fn build_island_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         builder = builder.data_directory(dir.clone());
     }
     let island = builder.build()?;
+    edge_ui::hide(&island);
     let _ = island.set_icon(window_icon()?);
     #[cfg(windows)]
     if let Ok(hwnd) = island.hwnd() {
@@ -2260,6 +2267,16 @@ fn plugin_source(state: tauri::State<'_, AppState>, id: String, file: String) ->
     plugins::source(&state.data_dir, &id, &file)
 }
 
+/// What Swoop puts in front of every card.
+const CARD_KIT: &str = concat!(
+    include_str!("../plugins/card-kit.html"),
+    "\n<style>",
+    include_str!("../../src/styles/pickers.css"),
+    "</style>\n<script>",
+    include_str!("../../src/lib/pickers.js"),
+    "</script>\n"
+);
+
 /// Serves a plugin's card page at http://pscard.localhost/<id>/<file>. It gets its own
 /// strict policy: inline script and style only, no network, no other origins. The island
 /// shows it in an iframe sandboxed without same-origin, so it can't reach the app.
@@ -2309,7 +2326,7 @@ fn plugin_card_response(app: &AppHandle, path: &str) -> tauri::http::Response<Ve
                 ),
             )
             // Swoop's look and the card's swoop object come first, then the plugin's content.
-            .body([include_str!("../plugins/card-kit.html"), html.as_str()].concat().into_bytes())
+            .body([CARD_KIT, html.as_str()].concat().into_bytes())
             .unwrap(),
         Err(error) => tauri::http::Response::builder().status(404).body(error.into_bytes()).unwrap(),
     }
@@ -2317,6 +2334,9 @@ fn plugin_card_response(app: &AppHandle, path: &str) -> tauri::http::Response<Ve
 
 /// The plugins folder as the windows know it.
 static PLUGINS_SEEN: std::sync::Mutex<Option<std::time::SystemTime>> = std::sync::Mutex::new(None);
+
+/// What this app is called where both could be open: the tray and the main window.
+const NAME: &str = if cfg!(feature = "developer") { "Swoop Developer" } else { "Swoop" };
 
 /// Every window reloads its plugins on plugins:changed.
 fn plugins_changed(app: &AppHandle, result: Result<Vec<plugins::PluginInfo>, String>) -> Result<Vec<plugins::PluginInfo>, String> {
@@ -2680,26 +2700,6 @@ fn account_news(app: &AppHandle) -> Result<(), String> {
 #[tauri::command(async)]
 fn account_check(app: AppHandle) -> Result<(), String> {
     account_news(&app)
-}
-
-/// A plugin that waits for this reviewer.
-#[tauri::command(async)]
-fn review_open(state: tauri::State<'_, AppState>, id: String) -> Result<review::Review, String> {
-    review::open(&state.data_dir, &account::Inbox::default(), &id)
-}
-
-/// Puts it in the Store, or refuses it for a reason. "review:progress" says how far it is.
-#[tauri::command(async)]
-fn review_decide(app: AppHandle, state: tauri::State<'_, AppState>, id: String, refused: Option<String>) -> Result<(), String> {
-    let inbox = account::Inbox::default();
-    match refused {
-        Some(reason) => review::refuse(&state.data_dir, &inbox, &id, &reason),
-        None => review::approve(&state.data_dir, &inbox, &id, &|step| {
-            let _ = app.emit("review:progress", step);
-        }),
-    }?;
-    let _ = app.emit("account:changed", ());
-    Ok(())
 }
 
 #[tauri::command(async)]
@@ -3637,8 +3637,31 @@ fn main() {
             plugin_publish,
             account,
             account_check,
-            review_open,
-            review_decide,
+            edge_ui::edit_menu,
+            #[cfg(feature = "developer")]
+            developer::review_open,
+            #[cfg(feature = "developer")]
+            developer::review_decide,
+            #[cfg(feature = "developer")]
+            developer::review_try,
+            #[cfg(feature = "developer")]
+            developer::store_remove,
+            #[cfg(feature = "developer")]
+            developer::developer_log,
+            #[cfg(feature = "developer")]
+            developer::developer_restart,
+            #[cfg(feature = "developer")]
+            developer::developer_folder,
+            #[cfg(feature = "developer")]
+            developer::developer_inspect,
+            #[cfg(feature = "developer")]
+            developer::developer_reload,
+            #[cfg(feature = "developer")]
+            developer::developer_check,
+            #[cfg(feature = "developer")]
+            developer::developer_trying,
+            #[cfg(feature = "developer")]
+            developer::developer_try,
             plugin_uninstall,
             plugin_create,
             plugin_draft,
