@@ -390,12 +390,24 @@ export interface PluginResponse {
   body: string;
 }
 
+/** A .swoop file the user opened. */
+export interface PluginFile {
+  manifest: PluginManifest;
+  /** In bytes. */
+  size: number;
+  installedVersion: string | null;
+}
+
 export interface PluginStoreVersion {
   version: string;
   beta: boolean;
   /** What changed, in the author's words. */
   notes: string;
   permissions: string[];
+  /** It runs its own program, with full access to the PC. */
+  runs?: boolean;
+  /** Its download, in bytes. */
+  size?: number | null;
   /** Names this exact version for pluginStoreInstall. */
   approval: string;
   /** Newer than the installed one. */

@@ -14,6 +14,7 @@ import PluginStoreView from "./views/PluginStoreView";
 import ConnectView from "./views/ConnectView";
 import PluginsView from "./views/PluginsView";
 import PreferencesView from "./views/PreferencesView";
+import PluginFile from "./views/PluginFile";
 import PublishPlugin from "./views/PublishPlugin";
 import { pluginOf, publishOf, SECTION_TITLES, sectionOf, type Page, type Section } from "./sections";
 import { takeOnboardingCrossfade } from "./transition";
@@ -37,6 +38,7 @@ const NAV: NavItem[] = [
 export default function DesktopApp() {
   const { settings, status } = useApp();
   const [page, setPage] = useState<Page>("plugins");
+  const [opened, setOpened] = useState(0);
   const section = sectionOf(page);
   const publishing = publishOf(page);
   const [navFocus, setNavFocus] = useState(0);
@@ -86,6 +88,8 @@ export default function DesktopApp() {
 
   const navigate = (next: Page) => {
     setPage(next);
+    // Another file can be opened while the last one is still shown.
+    if (next === "file") setOpened((count) => count + 1);
     mainRef.current?.scrollTo?.(0, 0);
   };
 
@@ -95,6 +99,7 @@ export default function DesktopApp() {
   useEffect(() => {
     const page = takeWaitingPage();
     if (page) navigate(page as Page);
+    void api.pluginFileNew().then((waits) => waits && navigate("file"), () => undefined);
   }, []);
 
   const onNavKeyDown = (event: React.KeyboardEvent<HTMLElement>) => {
@@ -181,10 +186,11 @@ export default function DesktopApp() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.2, ease: "easeOut" }}
         >
-          {page === "connect" ? <ConnectView onBack={() => navigate("plugins")} /> : null}
+          {page === "connect" ? <ConnectView onBack={() => navigate("plugins")} onFile={() => navigate("file")} /> : null}
+          {page === "file" ? <PluginFile key={opened} onNavigate={navigate} /> : null}
           {publishing ? <PublishPlugin id={publishing} onNavigate={navigate} /> : null}
           {section === "account" ? <AccountView onNavigate={navigate} /> : null}
-          {section === "plugins" && page !== "connect" && !publishing ? <PluginsView open={pluginOf(page)} onNavigate={navigate} /> : null}
+          {section === "plugins" && page !== "connect" && page !== "file" && !publishing ? <PluginsView open={pluginOf(page)} onNavigate={navigate} /> : null}
           {section === "appearance" ? <AppearanceView /> : null}
           {section === "plugin-store" ? <PluginStoreView onOpen={(id) => navigate(`plugin:${id}`)} onPublish={() => navigate("account")} /> : null}
           {section === "preferences" ? <PreferencesView /> : null}

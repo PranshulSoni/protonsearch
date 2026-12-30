@@ -20,6 +20,7 @@ mod shot;
 mod plugins;
 mod themes;
 mod hover;
+mod image;
 mod orb;
 mod winkey;
 mod web;
@@ -2326,7 +2327,10 @@ fn plugins_changed(app: &AppHandle, result: Result<Vec<plugins::PluginInfo>, Str
         let _ = app.emit("plugins:changed", ());
         if let Some(state) = app.try_state::<AppState>() {
             let programs = state.programs.clone();
-            std::thread::spawn(move || programs.sync());
+            std::thread::spawn(move || {
+                programs.sync();
+                programs.pack();
+            });
         }
     }
     result
@@ -2353,6 +2357,118 @@ fn plugin_install(app: AppHandle, state: tauri::State<'_, AppState>, folder: Str
     plugins_changed(&app, plugins::install(&state.data_dir, Path::new(&folder)))
 }
 
+/// The `.swoop` file the user opened, waiting for their yes.
+static PLUGIN_FILE: std::sync::Mutex<Option<PathBuf>> = std::sync::Mutex::new(None);
+/// It was opened from Explorer and no page has shown it yet.
+static PLUGIN_FILE_NEW: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// A `.swoop` file among the words Windows started Swoop with (a double-click in Explorer).
+fn plugin_file_in(args: &[String]) -> Option<PathBuf> {
+    args.iter().skip(1).map(PathBuf::from).find(|path| path.extension().is_some_and(|end| end.eq_ignore_ascii_case("swoop")) && path.is_file())
+}
+
+fn show_plugin_file(app: &AppHandle, file: PathBuf) {
+    if let Ok(mut waiting) = PLUGIN_FILE.lock() {
+        *waiting = Some(file);
+    }
+    PLUGIN_FILE_NEW.store(true, Ordering::SeqCst);
+    show_main_window(app);
+    let _ = app.emit("pai:navigate", "file");
+}
+
+fn waiting_plugin_file() -> Option<PathBuf> {
+    PLUGIN_FILE.lock().ok()?.clone()
+}
+
+/// Whether a file waits to be shown, for a window that was still loading when it was opened.
+#[tauri::command]
+fn plugin_file_new() -> bool {
+    PLUGIN_FILE_NEW.load(Ordering::SeqCst)
+}
+
+/// The plugin in the opened file: what it is, its size, and the version the user has. None when no
+/// file waits.
+#[tauri::command(async)]
+fn plugin_file(state: tauri::State<'_, AppState>, file: Option<PathBuf>) -> Result<Option<serde_json::Value>, String> {
+    PLUGIN_FILE_NEW.store(false, Ordering::SeqCst);
+    let Some(file) = file.or_else(waiting_plugin_file) else { return Ok(None) };
+    let (manifest, _) = image::read(&file)?;
+    let size = std::fs::metadata(&file).map_err(|e| e.to_string())?.len();
+    let installed = plugins::list(&state.data_dir).into_iter().find(|p| p.manifest.id == manifest.id).map(|p| p.manifest.version);
+    Ok(Some(serde_json::json!({ "manifest": manifest, "size": size, "installedVersion": installed })))
+}
+
+/// Lets the user choose a `.swoop` file; true when one now waits.
+#[tauri::command]
+async fn plugin_file_pick(app: AppHandle) -> Result<bool, String> {
+    let picked = pick(&app, "main", false).await?.pop();
+    let some = picked.is_some();
+    if let (Some(file), Ok(mut waiting)) = (picked, PLUGIN_FILE.lock()) {
+        *waiting = Some(file.into());
+    }
+    Ok(some)
+}
+
+/// Installs the file the user looked at and said yes to.
+#[tauri::command]
+async fn plugin_file_install(app: AppHandle, state: tauri::State<'_, AppState>, file: Option<PathBuf>) -> Result<Vec<plugins::PluginInfo>, String> {
+    let data_dir = state.data_dir.clone();
+    let file = file.or_else(waiting_plugin_file).ok_or("Open the file again.")?;
+    let result = run_blocking(move || image::install(&data_dir, &file, false)).await?;
+    plugins_changed(&app, result)
+}
+
+/// Saves a plugin as one file in Downloads that works on any Windows PC; its path.
+#[tauri::command]
+async fn plugin_save(app: AppHandle, state: tauri::State<'_, AppState>, id: String, file: Option<PathBuf>) -> Result<String, String> {
+    let data_dir = state.data_dir.clone();
+    let saved = run_blocking(move || {
+        let (manifest, _) = plugins::package(&data_dir, &id)?;
+        let file = match file {
+            Some(file) => file,
+            None => downloads()?.join(format!("{}-{}.swoop", manifest.id, manifest.version)),
+        };
+        image::save(&data_dir, &manifest.id, &file)?;
+        Ok::<_, String>(file.display().to_string())
+    })
+    .await?;
+    // It may run from its new image now.
+    plugins_changed(&app, Ok(Vec::new()))?;
+    saved
+}
+
+fn downloads() -> Result<PathBuf, String> {
+    let home = std::env::var_os("USERPROFILE").map(PathBuf::from).ok_or("Windows didn't say where your folders are.")?;
+    let downloads = home.join("Downloads");
+    Ok(if downloads.is_dir() { downloads } else { home })
+}
+
+/// Makes a double-click on a `.swoop` file open it in Swoop, for this Windows user.
+fn register_plugin_files(on: bool) -> std::io::Result<()> {
+    use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+    let classes = RegKey::predef(HKEY_CURRENT_USER).create_subkey("Software\\Classes")?.0;
+    if !on {
+        let _ = classes.delete_subkey_all(".swoop");
+        return classes.delete_subkey_all("Swoop.Plugin");
+    }
+    let exe = std::env::current_exe()?.display().to_string();
+    let command = format!("\"{exe}\" \"%1\"");
+    let known = classes.open_subkey("Swoop.Plugin\\shell\\open\\command").and_then(|key| key.get_value::<String, _>(""));
+    if known.is_ok_and(|known| known == command) {
+        return Ok(());
+    }
+    for (key, value) in [(".swoop", "Swoop.Plugin"), ("Swoop.Plugin", "Swoop plugin"), ("Swoop.Plugin\\DefaultIcon", &format!("{exe},0")), ("Swoop.Plugin\\shell\\open\\command", &command)] {
+        classes.create_subkey(key)?.0.set_value("", &value)?;
+    }
+    // Explorer shows the new icon at once.
+    #[cfg(windows)]
+    unsafe {
+        use windows::Win32::UI::Shell::{SHChangeNotify, SHCNE_ASSOCCHANGED, SHCNF_IDLIST};
+        SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, None, None);
+    }
+    Ok(())
+}
+
 /// Saves a plugin an in-app agent wrote, after the user clicked its button.
 #[tauri::command(async)]
 fn plugin_create(
@@ -2363,7 +2479,11 @@ fn plugin_create(
     files: Option<std::collections::BTreeMap<String, String>>,
 ) -> Result<Vec<plugins::PluginInfo>, String> {
     let (mut manifest, files) = match (folder, manifest, files) {
-        (Some(folder), _, _) => plugins::read_folder(&folder)?,
+        (Some(folder), _, _) => {
+            let (mut manifest, files) = plugins::read_folder(&folder)?;
+            manifest.image = image::from_folder(&state.data_dir, &manifest, &files, &folder)?;
+            (manifest, files)
+        }
         (None, Some(manifest), Some(files)) => (manifest, files),
         _ => return Err("The plugin arrived incomplete. Ask again to retry.".into()),
     };
@@ -2538,9 +2658,7 @@ fn plugin_store_beta(state: tauri::State<'_, AppState>, id: String, on: bool) ->
 /// Checks a plugin the user made and sends it for review, or puts its package in Downloads.
 #[tauri::command(async)]
 fn plugin_publish(state: tauri::State<'_, AppState>, id: String, form: plugin_store::Submission) -> Result<plugin_store::Published, String> {
-    let home = std::env::var_os("USERPROFILE").map(PathBuf::from).ok_or("Windows didn't say where your folders are.")?;
-    let downloads = home.join("Downloads");
-    plugin_store::publish(&state.data_dir, if downloads.is_dir() { &downloads } else { &home }, &id, &form)
+    plugin_store::publish(&state.data_dir, &downloads()?, &id, &form)
 }
 
 /// The sign-in the app waits for; another one, or signing out, ends it.
@@ -3217,11 +3335,25 @@ fn main() {
     }
     if std::env::args().any(|arg| arg == "--remove-cli") {
         cli::remove(&ps_core::paths::v2_data_dir());
+        let _ = register_plugin_files(false);
+        return;
+    }
+    // For the Store's maintainers: Swoop.exe --pack <folder with a plugin> <file.swoop>
+    if let Some([from, to]) = std::env::args().skip_while(|arg| arg != "--pack").skip(1).collect::<Vec<_>>().first_chunk() {
+        if let Err(error) = image::save_folder(&ps_core::paths::v2_data_dir(), Path::new(from), Path::new(to)) {
+            // Swoop has no console of its own, so the reason goes next to the file.
+            let _ = std::fs::write(format!("{to}.error.txt"), error);
+            std::process::exit(1);
+        }
         return;
     }
     tauri::Builder::default()
         .register_uri_scheme_protocol("pscard", |ctx, request| plugin_card_response(ctx.app_handle(), request.uri().path()))
         .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if let Some(file) = plugin_file_in(&args) {
+                dispatch_window_action(app, move |app| show_plugin_file(app, file));
+                return;
+            }
             // Started quietly while already open (by the command line, or at sign-in): show nothing.
             if !args.iter().any(|arg| arg == AUTOSTART_ARG) {
                 dispatch_window_action(app, show_primary_launcher);
@@ -3380,6 +3512,12 @@ fn main() {
                     *seen = plugins::folder_stamp(&data_dir);
                 }
                 programs.sync();
+                // Packing can take a while, and starting Swoop comes first.
+                let packing = programs.clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(if cfg!(debug_assertions) { 2 } else { 20 }));
+                    packing.pack();
+                });
                 loop {
                     std::thread::sleep(std::time::Duration::from_secs(2));
                     programs.sweep(plugin_app.get_webview_window("island").is_some_and(|win| win.is_visible().unwrap_or(false)));
@@ -3388,6 +3526,8 @@ fn main() {
                     if PLUGINS_SEEN.lock().is_ok_and(|mut seen| std::mem::replace(&mut *seen, now) != now) {
                         let _ = plugin_app.emit("plugins:changed", ());
                         programs.sync();
+                        let packing = programs.clone();
+                        std::thread::spawn(move || packing.pack());
                     }
                     // An AI app made one: ask right away, on the island.
                     if let Some((id, update)) = plugins::take_made(&data_dir) {
@@ -3405,6 +3545,9 @@ fn main() {
             // A copy with its own data folder (portable, tests) leaves the sign-in entry alone.
             if std::env::var_os("SWOOP_DATA_DIR").is_none() {
                 sync_launch_at_login(engine.settings().launch_at_login);
+                if let Err(error) = register_plugin_files(true) {
+                    eprintln!("[setup] .swoop files won't open with a double-click: {error}");
+                }
             }
             // Started by Windows at sign-in: get the windows ready but show nothing.
             let autostart = std::env::args().any(|arg| arg == AUTOSTART_ARG) || started_by_startup_task();
@@ -3417,6 +3560,8 @@ fn main() {
                     if let Err(err) = create_windows(&window_app) {
                         eprintln!("[setup] failed to create launcher window: {err}");
                     }
+                } else if let Some(file) = plugin_file_in(&std::env::args().collect::<Vec<_>>()) {
+                    show_plugin_file(&window_app, file);
                 } else {
                     show_primary_launcher(&window_app);
                 }
@@ -3461,6 +3606,11 @@ fn main() {
             plugin_set_enabled,
             plugin_set_config,
             plugin_install,
+            plugin_file,
+            plugin_file_new,
+            plugin_file_pick,
+            plugin_file_install,
+            plugin_save,
             plugin_store_list,
             plugin_store_install,
             plugin_store_beta,

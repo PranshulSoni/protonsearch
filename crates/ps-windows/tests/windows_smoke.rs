@@ -57,8 +57,12 @@ fn rejects_non_http_urls() {
     }
 }
 
+/// There is one clipboard, and tests run at the same time.
+static CLIPBOARD: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn clipboard_text_roundtrip() {
+    let _clipboard = CLIPBOARD.lock().unwrap_or_else(|broken| broken.into_inner());
     let payload = format!("protonsearch clipboard test {}", std::process::id());
     ps_windows::set_clipboard_text(&payload).expect("set clipboard");
     let read = ps_windows::get_clipboard_text().expect("get clipboard");
@@ -196,6 +200,7 @@ fn packaged_app_icons_render_the_app_logo_not_a_generic_document() {
 
 #[test]
 fn clipboard_listener_can_restart_after_stop() {
+    let _clipboard = CLIPBOARD.lock().unwrap_or_else(|broken| broken.into_inner());
     // Regression: the window class stays registered for the process lifetime, so
     // a second ClipboardListener::start() must tolerate ERROR_CLASS_ALREADY_EXISTS
     // (1410). Without that, disabling and re-enabling clipboard history in the

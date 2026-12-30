@@ -111,7 +111,7 @@ export default function AccountView({ onNavigate }: { onNavigate: (page: Page) =
         {plugins.length ? (
           <ul className="prefs-rows account-plugins" aria-label="Your plugins">
             {plugins.map((plugin) => {
-              const { id, run } = plugin.manifest;
+              const { id } = plugin.manifest;
               const sent = account?.sent[id];
               const listed = store.find((one) => one.manifest.id === id)?.manifest.version;
               return (
@@ -119,7 +119,7 @@ export default function AccountView({ onNavigate }: { onNavigate: (page: Page) =
                   <PluginLogo manifest={plugin.manifest} />
                   <div className="prefs-row-copy">
                     <span className="prefs-row-title">{plugin.manifest.name}</span>
-                    <span className="prefs-row-desc">{publishState(plugin, sent, listed)}</span>
+                    <span className="prefs-row-desc">{publishState(sent, listed)}</span>
                   </div>
                   <div className="prefs-row-control">
                     {sent?.url && listed !== sent.version ? (
@@ -127,11 +127,9 @@ export default function AccountView({ onNavigate }: { onNavigate: (page: Page) =
                         See the review
                       </button>
                     ) : null}
-                    {run?.length ? null : (
-                      <button type="button" className="btn" aria-label={`Publish ${plugin.manifest.name}`} onClick={() => onNavigate(`publish:${id}`)}>
-                        {sent?.url || listed ? "Publish an update" : sent ? "Try again" : "Publish"}
-                      </button>
-                    )}
+                    <button type="button" className="btn" aria-label={`Publish ${plugin.manifest.name}`} onClick={() => onNavigate(`publish:${id}`)}>
+                      {sent?.url || listed ? "Publish an update" : sent ? "Try again" : "Publish"}
+                    </button>
                   </div>
                 </li>
               );

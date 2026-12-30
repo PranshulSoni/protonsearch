@@ -16,7 +16,7 @@ pub const API_VERSION: u32 = 1;
 /// "network": public internet. "local-network": this PC and its network.
 /// "pai": Swoop's agent may use the plugin's results and run its commands.
 const PERMISSIONS: &[&str] = &["network", "local-network", "clipboard", "pai"];
-const MAX_FILE_BYTES: u64 = 512 * 1024;
+pub const MAX_FILE_BYTES: u64 = 512 * 1024;
 const MAX_FILES: usize = 50;
 const MAX_TOTAL_BYTES: usize = 4 * 1024 * 1024;
 static MUTATION: Mutex<()> = Mutex::new(());
@@ -136,6 +136,13 @@ pub struct Manifest {
     /// The other files the plugin needs, besides main and card.
     #[serde(default)]
     pub files: Vec<String>,
+    /// Anything else the program needs that Windows doesn't have: programs, models, folders. They
+    /// travel in the plugin's image (image.rs), in the folder the program finds in SWOOP_FILES.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bundle: Vec<String>,
+    /// The image this version runs from; Swoop fills it in.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub image: String,
     /// Built-in island card this plugin is (calendar, notes, weather). Its on/off state is
     /// the island card's switch; it has no main or card file.
     #[serde(default)]
@@ -500,6 +507,10 @@ fn problems(manifest: &Manifest) -> Vec<String> {
     if manifest.files.len() > MAX_FILES || !manifest.files.iter().all(|f| valid_extra(f)) {
         issues.push(format!("files must be up to {MAX_FILES} plain names (letters, digits, dots, dashes), without folders."));
     }
+    let bundled = |name: &String| valid_extra(name) && !manifest.files.contains(name) && !crate::image::RESERVED.contains(&name.to_ascii_lowercase().as_str());
+    if manifest.bundle.len() > MAX_FILES || !manifest.bundle.iter().all(bundled) || (manifest.run.is_empty() && !manifest.bundle.is_empty()) {
+        issues.push(format!("bundle is for a plugin with run: up to {MAX_FILES} plain names of files or folders next to manifest.json that aren't in files."));
+    }
     if !manifest.run.is_empty() {
         if manifest.run.len() > 20 || manifest.run.iter().any(|part| part.trim().is_empty() || part.len() > 500 || part.contains(char::is_control)) {
             issues.push("run must be a command as a list, such as [\"python\", \"app.py\"].".into());
@@ -594,6 +605,8 @@ pub fn list(data_dir: &Path) -> Vec<PluginInfo> {
                             run: Vec::new(),
                             background: false,
                             files: Vec::new(),
+                            bundle: Vec::new(),
+                            image: String::new(),
                             native_card: None,
                             replaces: None,
                             changes: String::new(),
@@ -877,6 +890,12 @@ fn read_version(data_dir: &Path, id: &str, text: &str) -> Result<(Manifest, BTre
     serde_json::from_str(&body).map_err(|e| format!("Version {text} can't be read: {e}"))
 }
 
+/// Whether a version the user can go back to runs from this image.
+pub fn kept_version_uses(data_dir: &Path, image: &str) -> bool {
+    let files = |dir: PathBuf| std::fs::read_dir(dir).into_iter().flatten().flatten().map(|entry| entry.path());
+    files(data_dir.join("plugin-versions")).flat_map(files).any(|file| std::fs::read_to_string(file).is_ok_and(|text| text.contains(image)))
+}
+
 /// Keeps the installed version before another one takes its place.
 fn keep_version(data_dir: &Path, plugin: &PluginInfo) -> Result<(), String> {
     let id = &plugin.manifest.id;
@@ -1086,7 +1105,8 @@ pub fn set_config(data_dir: &Path, id: &str, values: BTreeMap<String, serde_json
 /// Copies a plugin folder in (install or update). The manifest must be valid and the
 /// version must not be older than what is installed.
 pub fn install(data_dir: &Path, folder: &Path) -> Result<Vec<PluginInfo>, String> {
-    let (manifest, files) = read_folder(folder)?;
+    let (mut manifest, files) = read_folder(folder)?;
+    manifest.image = crate::image::from_folder(data_dir, &manifest, &files, folder)?;
     install_files(data_dir, &manifest, &files, false)
 }
 
@@ -1146,8 +1166,8 @@ pub fn required_files(manifest: &Manifest) -> impl Iterator<Item = &str> {
 /// Windows PowerShell reads a script as UTF-8 only when it starts with this.
 const BOM: char = '\u{feff}';
 
-/// Installs a plugin the user chose (a folder or the Store). One that runs its own program
-/// starts switched off, updates included: turning it on is the user's approval.
+/// Installs a plugin the user chose. One that runs its own program starts switched off, updates
+/// included: turning it on is the user's approval.
 pub fn install_files(data_dir: &Path, manifest: &Manifest, files: &BTreeMap<String, String>, from_store: bool) -> Result<Vec<PluginInfo>, String> {
     let id = manifest.id.as_str();
     let switch_off = !manifest.run.is_empty() && !load_state(data_dir).disabled.iter().any(|d| d == id);
@@ -1155,23 +1175,39 @@ pub fn install_files(data_dir: &Path, manifest: &Manifest, files: &BTreeMap<Stri
         validate_install(manifest)?;
         set_enabled(data_dir, id, false)?;
     }
-    let result = write_files(data_dir, manifest, files, from_store);
+    let result = install_approved(data_dir, manifest, files, from_store);
     if result.is_err() && switch_off {
         set_enabled(data_dir, id, true)?;
     }
-    if result.is_ok() {
-        let _lock = MUTATION.lock().map_err(|e| e.to_string())?;
-        let mut state = load_state(data_dir);
-        state.store.retain(|other| other != id);
-        if from_store {
-            state.store.push(id.to_owned());
-            // An agent updating it later is a change to someone else's plugin: that needs a review.
-            state.agent_made.retain(|other| other != id);
-        }
-        save_state(data_dir, &state)?;
-        return Ok(list(data_dir));
-    }
     result
+}
+
+/// Installs a plugin after the user saw what it may do and said yes (the Store, a `.swoop` file).
+pub fn install_approved(data_dir: &Path, manifest: &Manifest, files: &BTreeMap<String, String>, from_store: bool) -> Result<Vec<PluginInfo>, String> {
+    let id = manifest.id.as_str();
+    write_files(data_dir, manifest, files, from_store)?;
+    let _lock = MUTATION.lock().map_err(|e| e.to_string())?;
+    let mut state = load_state(data_dir);
+    state.store.retain(|other| other != id);
+    if from_store {
+        state.store.push(id.to_owned());
+        // An agent updating it later is a change to someone else's plugin: that needs a review.
+        state.agent_made.retain(|other| other != id);
+    }
+    save_state(data_dir, &state)?;
+    Ok(list(data_dir))
+}
+
+/// Notes the image made for an installed plugin, unless it changed meanwhile.
+pub fn set_image(data_dir: &Path, manifest: &Manifest) -> Result<(), String> {
+    let _lock = MUTATION.lock().map_err(|e| e.to_string())?;
+    let (now, _) = package(data_dir, &manifest.id)?;
+    if (Manifest { image: String::new(), ..now }) != (Manifest { image: String::new(), ..manifest.clone() }) {
+        return Err("The plugin changed while it was packed. Try again.".into());
+    }
+    let folder = plugins_dir(data_dir).join(&manifest.id);
+    let text = serde_json::to_vec(manifest).map_err(|e| e.to_string())?;
+    std::fs::write(folder.join("manifest.new"), text).and_then(|()| std::fs::rename(folder.join("manifest.new"), folder.join("manifest.json"))).map_err(|e| e.to_string())
 }
 
 /// Whether the user wants beta versions of a plugin.
@@ -1212,6 +1248,14 @@ fn write_files(
             return Err(format!("{file} is too large."));
         }
     }
+    // Its own image, or the installed version's while that still has all it needs. Whatever an
+    // agent wrote there itself counts only when it is true.
+    let installed = std::fs::read_to_string(plugins_dir(data_dir).join(&manifest.id).join("manifest.json")).ok().and_then(|text| serde_json::from_str::<Manifest>(&text).ok());
+    let image = [Some(manifest.image.clone()), installed.map(|old| old.image)].into_iter().flatten().find(|key| crate::image::fits(data_dir, key, manifest, files)).unwrap_or_default();
+    if image.is_empty() && !manifest.bundle.is_empty() {
+        return Err(format!("The files in bundle are missing ({}). Put them next to manifest.json, and give the folder.", manifest.bundle.join(", ")));
+    }
+    let manifest = &Manifest { image, ..manifest.clone() };
     let text = serde_json::to_vec(manifest).map_err(|e| e.to_string())?;
     if text.len() as u64 > MAX_FILE_BYTES {
         return Err("manifest.json is too large.".into());

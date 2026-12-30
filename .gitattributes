@@ -5,3 +5,4 @@
 
 # Plugin Store packages are served byte for byte from main and checked by SHA-256.
 plugin-store/packages/*.psplugin.json -text
+*.swoop binary

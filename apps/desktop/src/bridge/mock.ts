@@ -699,6 +699,23 @@ export const mockBridge = {
   async pluginInstall(_folder: string): Promise<import("./types").PluginInfo[]> {
     throw new Error("Installing plugins needs the desktop app.");
   },
+  async pluginFile(): Promise<import("./types").PluginFile | null> {
+    if (!params.has("file")) return null;
+    return { manifest: { ...mockStore[0].manifest, run: ["python", "app.py"] }, size: 88_400_000, installedVersion: null };
+  },
+  async pluginFileNew() {
+    return false;
+  },
+  async pluginFilePick() {
+    return true;
+  },
+  async pluginFileInstall(): Promise<import("./types").PluginInfo[]> {
+    throw new Error("Installing plugins needs the desktop app.");
+  },
+  async pluginSave(id: string) {
+    await new Promise((resolve) => setTimeout(resolve, 900));
+    return `C:\\Users\\Alex\\Downloads\\${id}.swoop`;
+  },
   async pluginCreate(): Promise<import("./types").PluginInfo[]> {
     throw new Error("Installing plugins needs the desktop app.");
   },

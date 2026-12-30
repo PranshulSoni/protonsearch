@@ -119,6 +119,13 @@ fn icon_problems(icon: &str) -> Vec<&'static str> {
     found
 }
 
+/// A fixed path to somebody's own folder: "C:\Users\alex", also with other slashes. Not one built
+/// from a variable, and not the folder everyone shares.
+fn in_a_users_folder(code: &str) -> bool {
+    let code = code.to_lowercase().replace("\\\\", "/").replace('\\', "/");
+    code.match_indices(":/users/").any(|(at, start)| code[at + start.len()..].starts_with(|c: char| c.is_alphanumeric()) && !code[at + start.len()..].starts_with("public"))
+}
+
 /// Every rule the plugin breaks, in plain words; empty when it is fine.
 pub fn problems(manifest: &Manifest, files: &BTreeMap<String, String>) -> Vec<&'static str> {
     let mut found = match &manifest.icon {
@@ -169,6 +176,16 @@ pub fn content_problems(manifest: &Manifest, files: &BTreeMap<String, String>) -
         let script = |name: &str| [".py", ".ps1", ".js", ".mjs", ".cjs"].iter().any(|end| name.to_lowercase().ends_with(end)) && !name.contains(['/', '\\']);
         if manifest.run.iter().any(|part| script(part) && !manifest.files.contains(part)) {
             found.push("Every script named in run must also be listed in the manifest's files.");
+        }
+        let first = &manifest.run[0];
+        if !["powershell", "python", "node"].contains(&first.to_ascii_lowercase().as_str()) && !manifest.files.contains(first) && !manifest.bundle.contains(first) {
+            found.push("run must start with powershell, python, node, or a program listed in bundle: another PC doesn't have any other program.");
+        }
+        if manifest.files.iter().filter_map(|name| files.get(name)).any(|code| in_a_users_folder(code)) {
+            found.push("The program has a path in one person's Windows folder (C:\\Users\\...), so it only works on this PC. Use SWOOP_DATA, SWOOP_FILES, or ask Windows for the folder (%USERPROFILE%, %LOCALAPPDATA%).");
+        }
+        if manifest.files.iter().filter_map(|name| files.get(name)).any(|code| code.to_lowercase().contains("install-module") || code.contains("pip install") || code.contains("winget install")) {
+            found.push("The program installs things as it runs. Name Python packages in the list at the top of the script, and put anything else in bundle: Swoop packs both into the plugin.");
         }
         for name in manifest.files.iter().filter(|name| script(name)) {
             let code = files.get(name).map(|body| body.to_lowercase()).unwrap_or_default();
@@ -256,10 +273,17 @@ mod tests {
         };
         let (card, file) = ("<script>swoop.onShow(() => {})</script>", r#""app.py""#);
         assert_eq!(check(card, "while True:\n  time.sleep(1)", file), Vec::<&str>::new());
-        for (card, code, files, word) in [("<p>x</p>", "", file, "never talks"), (card, "while True:\n  show()", file, "never pauses"), (card, "", "", "listed")] {
+        for (card, code, files, word) in [("<p>x</p>", "", file, "never talks"), (card, "while True:\n  show()", file, "never pauses"), (card, "", "", "listed"),
+            (card, r"open('C:\\Users\\alex\\notes.txt')", file, "Windows folder"), (card, "open('c:/Users/alex/x')", file, "Windows folder"), (card, "os.system('pip install mss')", file, "installs things")] {
             let found = check(card, code, files);
             assert!(found.len() == 1 && found[0].contains(word), "{card}{code}: {found:?}");
         }
+        assert_eq!(check(card, r"open(r'C:\Users\Public\x'); open(home + '\\Users\\')", file), Vec::<&str>::new());
+        let other = |bundle: &str| {
+            let manifest = serde_json::from_str(&format!(r#"{{"id":"x1","name":"X","version":"1.0.0","apiVersion":1,"card":"card.html","icon":"{ICON}","description":"X.","run":["tool.exe"],"bundle":[{bundle}],"sample":{{"show":1}}}}"#)).unwrap();
+            problems(&manifest, &BTreeMap::from([("card.html".into(), card.into())]))
+        };
+        assert!(other("")[0].contains("listed in bundle") && other(r#""tool.exe""#).is_empty());
     }
 
     #[test]

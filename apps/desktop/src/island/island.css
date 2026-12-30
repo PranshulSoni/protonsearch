@@ -562,6 +562,53 @@ html[data-window="island"] #root {
   animation: island-fade-out calc(110ms * var(--pace, 1)) ease-in both;
 }
 
+/* Where the closed bar was, so the mouse is already on it: hold it to take the island anywhere.
+   As deep as a card's own margin, so it never covers what the card shows. */
+.island-grip {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 160px;
+  height: 14px;
+  color: var(--fg);
+  cursor: grab;
+  touch-action: none;
+  animation: island-fade-in calc(220ms * var(--pace, 1)) calc(110ms * var(--pace, 1)) both;
+}
+
+.island-grip:active { cursor: grabbing; }
+
+.island-grip::before {
+  content: "";
+  width: 37px;
+  height: 3px;
+  border-radius: 3px;
+  background: currentColor;
+  opacity: 0.22;
+  transition: opacity 120ms ease;
+}
+
+.island-grip:hover::before { opacity: 0.75; }
+
+.island-grip:is([data-grip="top"], [data-grip="bottom"]) { left: calc(50% - 80px); }
+
+.island-grip:is([data-grip="left"], [data-grip="right"]) { top: calc(50% - 80px); width: 14px; height: 160px; }
+
+.island-grip:is([data-grip="left"], [data-grip="right"])::before { width: 3px; height: 37px; }
+
+.island-grip[data-grip*="_"] { width: 26px; height: 26px; }
+
+.island-grip[data-grip*="_"]::before { width: 5px; height: 5px; }
+
+.island-grip[data-grip*="top"] { top: 0; }
+
+.island-grip[data-grip*="bottom"] { bottom: 0; }
+
+.island-grip[data-grip*="left"] { left: 0; }
+
+.island-grip[data-grip*="right"] { right: 0; }
+
 .island-dots {
   position: absolute;
   isolation: isolate;

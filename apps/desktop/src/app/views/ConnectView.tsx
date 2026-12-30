@@ -1,11 +1,11 @@
-// New card: made with an AI, or a plugin from a folder.
+// New card: made with an AI, or a plugin from a file or folder.
 
 import { useState } from "react";
 import { api } from "../../bridge/api";
 import { Icon, RouteHeading, StateNotice } from "../ui";
 import { MakeWithAi } from "./MakeWithAi";
 
-export default function ConnectView({ onBack }: { onBack: () => void }) {
+export default function ConnectView({ onBack, onFile }: { onBack: () => void; /** A .swoop file waits to be looked at. */ onFile: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const addFolder = async () => {
     setError(null);
@@ -31,8 +31,11 @@ export default function ConnectView({ onBack }: { onBack: () => void }) {
         <MakeWithAi what="card" />
       </section>
       <p className="connect-other">
+        <button type="button" className="link-btn" onClick={() => void api.pluginFilePick().then((picked) => picked && onFile(), (reason) => setError(String(reason)))}>
+          Open a .swoop file
+        </button>
         <button type="button" className="link-btn" onClick={() => void addFolder()}>
-          Add a plugin from a folder
+          Add from a folder
         </button>
       </p>
     </div>

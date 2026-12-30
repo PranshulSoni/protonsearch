@@ -86,6 +86,9 @@ export function ConfirmBar({
 const CAN: Record<string, string> = { network: "use the internet", "local-network": "reach devices on your network and apps on this PC", clipboard: "copy text", pai: "share its results with the Swoop agent" };
 
 /** "Can use the internet and copy text." Empty when it asks for nothing. */
+/** Said before the user adds a plugin with its own program. */
+export const FULL_ACCESS = "It runs its own program with full access to your PC. Add it only if you trust who made it.";
+
 export function canDo(permissions: string[]): string {
   const list = permissions.map((p) => CAN[p] ?? p);
   if (!list.length) return "";

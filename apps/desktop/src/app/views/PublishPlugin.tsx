@@ -18,26 +18,58 @@ import "./settings.css";
 const CATEGORIES = ["Productivity", "Information", "Media", "Developer", "System", "Home", "Fun", "Other"];
 
 /** Where a plugin the user made is. `inStore` is the version the Store has. */
-export function publishState(plugin: PluginInfo, sent?: SentPlugin, inStore?: string): string {
+export function publishState(sent?: SentPlugin, inStore?: string): string {
   if (inStore && inStore === (sent?.version ?? inStore)) return `In the Store, version ${inStore}`;
   if (sent) return sent.url ? `Version ${sent.version} is waiting for review` : "Finish sending it on GitHub";
-  return plugin.manifest.run?.length ? "Only on this PC. Plugins with their own program can't be in the Store yet." : "Only on this PC";
+  return "Only on this PC";
 }
 
 const openUrl = (url: string) => void api.openResult({ type: "open_url", url }).catch(() => undefined);
 
-/** The row on a plugin's own page. */
+/** Its two ways to other people, on a plugin's own page. */
 export function PublishRow({ plugin, onPublish }: { plugin: PluginInfo; onPublish: () => void }) {
   const [sent, setSent] = useState<SentPlugin>();
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
   useEffect(() => void api.account().then((account) => setSent(account.sent[plugin.manifest.id]), () => undefined), [plugin.manifest.id]);
+  const save = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      setSaved(await api.pluginSave(plugin.manifest.id));
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setSaving(false);
+    }
+  };
   return (
     <section className="prefs-group">
-      <h2 className="prefs-group-title">Plugin Store</h2>
+      <h2 className="prefs-group-title">Share</h2>
       <div className="prefs-rows">
-        <PrefRow title="Share it with everyone" description={publishState(plugin, sent)}>
-          <button type="button" className="btn" disabled={Boolean(plugin.manifest.run?.length)} onClick={onPublish}>
+        <PrefRow title="Plugin Store" description={publishState(sent)}>
+          <button type="button" className="btn" onClick={onPublish}>
             {sent ? "Publish again" : "Publish"}
           </button>
+        </PrefRow>
+        <PrefRow
+          title="As a file"
+          description={
+            <span role={error ? "alert" : "status"}>
+              {error ?? (saving ? "Packing everything it needs…" : saved ? "It's in your Downloads. Send it to anyone with Swoop." : "One .swoop file with everything it needs. It works on any Windows PC with Swoop.")}
+            </span>
+          }
+        >
+          {saved && !saving ? (
+            <button type="button" className="btn" onClick={() => void api.openResult({ type: "reveal_path", path: saved }).catch(() => undefined)}>
+              Show it
+            </button>
+          ) : (
+            <button type="button" className="btn" disabled={saving} onClick={() => void save()}>
+              {saving ? "Saving…" : "Save"}
+            </button>
+          )}
         </PrefRow>
       </div>
     </section>

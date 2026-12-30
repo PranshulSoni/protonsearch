@@ -6,7 +6,8 @@ import { api } from "../../bridge/api";
 import type { PluginStoreListing, PluginStoreVersion } from "../../bridge/types";
 import { onPai } from "../paiActions";
 import { Switch } from "../ui";
-import { canDo } from "./pluginLook";
+import { formatBytes } from "../../lib/format";
+import { canDo, FULL_ACCESS } from "./pluginLook";
 import { PrefRow } from "./PrefRow";
 import { Progress } from "./Progress";
 
@@ -39,7 +40,7 @@ export function StoreInstall({
   const [error, setError] = useState<string | null>(null);
   const version = versions.find((one) => one.approval === picked) ?? offered(listing);
   const installed = version.version === installedVersion;
-  const access = canDo(version.permissions) + (version.permissions.includes("network") ? " What you type in search may be sent online." : "");
+  const access = version.runs ? `${FULL_ACCESS}${version.size ? ` ${formatBytes(version.size)}.` : ""}` : canDo(version.permissions) + (version.permissions.includes("network") ? " What you type in search may be sent online." : "");
 
   useEffect(
     () =>

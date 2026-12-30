@@ -58,6 +58,8 @@ PLUGINS
   swoop plugins info <plugin>        what it does, its settings and problems
   swoop plugins set <plugin> <setting>=<value>
   swoop plugins add <folder>         install or update one you made
+  swoop plugins add <file.swoop>     install one someone sent you
+  swoop plugins pack <plugin> [file] save it as one .swoop file that works on any PC
   swoop plugins remove <plugin>
   swoop plugins log <plugin>         why it doesn't work
   swoop plugins check <folder>       what is wrong with one you are making, and its picture
@@ -351,7 +353,7 @@ export const functions = (): Record<string, string> =>
 
 /** The answer to a question Swoop asks the user; answering it for them would make it pointless. */
 const USER_ONLY = ["agentApprove", "openskyApprove", "confirmNativeAction"];
-const NEEDS_YES = ["pluginSetEnabled", "pluginUninstall", "pluginStoreInstall", "updateInstall", "agentDelete", "piProviderRemove", "aiConnect", "piInstall", "notificationsClear"];
+const NEEDS_YES = ["pluginSetEnabled", "pluginUninstall", "pluginStoreInstall", "pluginFileInstall", "updateInstall", "agentDelete", "piProviderRemove", "aiConnect", "piInstall", "notificationsClear"];
 
 const LAST_SEARCH = "swoop.cli.search";
 const COMMANDS = [...new Set([...HELP.matchAll(/^ {2}swoop ([a-z|]+)/gm)].flatMap(([, names]) => names.split("|")))];
@@ -495,9 +497,22 @@ async function run(input: Words, folder: string): Promise<unknown> {
         return say(data, [part("On", data.filter((one) => one.on)), part("Off", data.filter((one) => !one.on)), "Change one: swoop plugins off weather"].filter(Boolean).join("\n\n"));
       }
       if (first === "guide") return invoke<string>("cli_tool", { tool: "plugin_guide", args: {} });
+      if (first === "add" && /\.swoop$/i.test(more.join(" "))) {
+        const file = path(more.join(" "));
+        const { manifest } = (await api.pluginFile(file))!;
+        if (manifest.run?.length) agreed(input, `${manifest.name} runs its own program, with full access to this PC.`);
+        else if (manifest.permissions.length) agreed(input, `${manifest.name} asks for access: ${canDo(manifest.permissions)}`);
+        await api.pluginFileInstall(file);
+        return `${manifest.name} is installed and on.`;
+      }
+      if (first === "pack") {
+        const file = more.length > 1 && /\.swoop$/i.test(more[more.length - 1]) ? path(more.pop()!) : undefined;
+        const { manifest } = await plugin(more.join(" "));
+        return `Saved ${await api.pluginSave(manifest.id, file)}. Anyone with Swoop can open it.`;
+      }
       if (first === "add") return invoke<string>("cli_tool", { tool: "create_plugin", args: { folder: path(more.join(" ") || ".") } });
       if (first === "check") return invoke<string>("cli_tool", { tool: "check_plugin", args: { folder: path(more.join(" ") || ".") } });
-      oneOf(first, ["check", "info", "on", "off", "set", "remove", "log", "add", "guide", "versions", "back"], "thing to do with plugins");
+      oneOf(first, ["check", "info", "on", "off", "set", "remove", "log", "add", "pack", "guide", "versions", "back"], "thing to do with plugins");
       const back = first === "back" && more.length > 1 && /^(v?\d|previous$|original$)/i.test(more[more.length - 1]) ? more.pop()!.toLowerCase().replace(/^v/, "") : "previous";
       const found = await plugin(more.join(" "));
       const { id, name, nativeCard, permissions, config, run: program } = found.manifest;
@@ -572,7 +587,8 @@ async function run(input: Words, folder: string): Promise<unknown> {
       const listing = list.find(({ manifest }) => [manifest.id, manifest.name.toLowerCase()].includes(name)) ?? stop(`"${more.join(" ")}" isn't in the Store. See what is: swoop store`);
       if (listing.issue) return stop(listing.issue);
       const version = offered(listing);
-      if (version.permissions.length) agreed(input, `${listing.manifest.name} asks for access: ${canDo(version.permissions)}`);
+      if (version.runs) agreed(input, `${listing.manifest.name} runs its own program, with full access to this PC.`);
+      else if (version.permissions.length) agreed(input, `${listing.manifest.name} asks for access: ${canDo(version.permissions)}`);
       await api.pluginStoreInstall(listing.manifest.id, version.approval);
       return `${listing.manifest.name} is installed.`;
     }

@@ -40,6 +40,7 @@ import type {
   SettingsPatch,
   CardVersion,
   PluginDraft,
+  PluginFile,
   PluginInfo,
   PluginResponse,
   PluginStoreListing,
@@ -157,6 +158,16 @@ type Bridge = {
   pluginSetConfig(id: string, values: Record<string, unknown>): Promise<PluginInfo[]>;
   /** Installs or updates a plugin from a folder holding its manifest.json. */
   pluginInstall(folder: string): Promise<PluginInfo[]>;
+  /** What a .swoop file holds: this one, or the one the user opened. Null when none waits. */
+  pluginFile(file?: string): Promise<PluginFile | null>;
+  /** One was opened while this window was still loading. */
+  pluginFileNew(): Promise<boolean>;
+  /** Lets the user choose a .swoop file; true when one waits now. */
+  pluginFilePick(): Promise<boolean>;
+  /** Installs it and turns it on. Show the user what it may do first. */
+  pluginFileInstall(file?: string): Promise<PluginInfo[]>;
+  /** Saves a plugin as one .swoop file for any Windows PC, in Downloads unless `file` says where. Returns its path. */
+  pluginSave(id: string, file?: string): Promise<string>;
   /** Saves a plugin an AI agent wrote. A new one starts switched off. */
   pluginCreate(plugin: { folder?: unknown; manifest?: unknown; files?: unknown }): Promise<PluginInfo[]>;
   /** swoop.fetch: the answer's body is base64. */
@@ -268,6 +279,11 @@ const tauriBridge: Bridge = {
   pluginSetEnabled: (id, enabled) => invoke<PluginInfo[]>("plugin_set_enabled", { id, enabled }),
   pluginSetConfig: (id, values) => invoke<PluginInfo[]>("plugin_set_config", { id, values }),
   pluginInstall: (folder) => invoke<PluginInfo[]>("plugin_install", { folder }),
+  pluginFile: (file) => invoke<PluginFile | null>("plugin_file", { file }),
+  pluginFileNew: () => invoke<boolean>("plugin_file_new"),
+  pluginFilePick: () => invoke<boolean>("plugin_file_pick"),
+  pluginFileInstall: (file) => invoke<PluginInfo[]>("plugin_file_install", { file }),
+  pluginSave: (id, file) => invoke<string>("plugin_save", { id, file }),
   pluginCreate: ({ folder, manifest, files }) => invoke<PluginInfo[]>("plugin_create", { folder, manifest, files }),
   pluginDraft: ({ folder, manifest }) => invoke<PluginDraft>("plugin_draft", { folder, manifest }),
   pluginVersions: (id) => invoke<CardVersion[]>("plugin_versions", { id }),

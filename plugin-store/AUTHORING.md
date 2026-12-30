@@ -169,8 +169,9 @@ For anything on the PC: apps, files, hardware, Windows settings, devices, other 
 { "card": "card.html", "run": ["powershell", "app.ps1"], "files": ["app.ps1"] }
 ```
 
-- `run`: the command as a list. It starts with `powershell` (on every PC, no install), `python`, `node`, or any program on the PC. `list_plugins` says which languages this PC has. Prefer PowerShell when it does the job.
+- `run`: the command as a list. It starts with `powershell` (on every PC, no install), `python`, `node`, or a program from `bundle`. `list_plugins` says which languages this PC has. Prefer PowerShell when it does the job: the plugin stays tiny.
 - `files`: every other file the plugin needs, up to 50 text files and 4 MB in total. Plain names, no folders.
+- `bundle` (optional): anything else the program needs that a fresh Windows doesn't have, such as `["ffmpeg.exe", "model.onnx", "sounds"]`. See "One file that works on every PC".
 - `background` (optional, `true`): keep running while the island is closed. Only for timers and watching something; otherwise leave it out.
 
 The program and the card talk in lines of JSON, one object per line, UTF-8:
@@ -188,6 +189,20 @@ The program and the card talk in lines of JSON, one object per line, UTF-8:
 - Anything printed that isn't a JSON object goes to the plugin's log. Print errors there, never settings: they can hold keys.
 - Errors sent as `error` are shown to the user. Say what happened and what to do.
 - Never delete, send or change something the user didn't ask for by clicking. No admin rights, no hidden or encoded commands, no installers.
+
+### One file that works on every PC
+
+Every plugin becomes one `.swoop` file: an image, like Docker's, with the plugin and everything it needs. Whoever opens it, or presses Install in the Store, has it working at once: no Python, no installs, no setup. Swoop packs it by itself: your files, the whole language (Python or Node), every Python package, and `bundle`. What you didn't name is missing on their PC, so:
+
+- **Python packages**: name every one in the `# dependencies` list at the top of the script, also when this PC has it already. They must come ready-built for Windows (a wheel on PyPI). Plugins run on Python 3.13, without `tkinter`.
+- **Other programs, models, fonts, sounds, data**: put the file or folder next to `manifest.json` and name it in `bundle`. The program finds it in the folder named by the `SWOOP_FILES` environment variable, and can start a bundled `ffmpeg.exe` as `ffmpeg`. Bundle only what may be shared, and leave out what the plugin doesn't use.
+- **Node**: only what Node itself has, no npm packages.
+- **Never install or download a program while it runs**, and never depend on an app the user may not have. If the plugin is about an app (Spotify, OBS), say on the card when it isn't there.
+- **No path of this PC** (`C:\\Users\\...`, `D:\\`), account name, or screen size in the code. Ask Windows: `os.environ["LOCALAPPDATA"]`, `$env:USERPROFILE`.
+- **Everything personal is a setting** (`config`) or lives in `SWOOP_DATA`: keys, city, folders. It never goes into the file.
+- Work without what was on this PC: an empty `SWOOP_DATA`, no internet for a moment, another Windows language.
+
+`check_plugin` names what breaks these rules. When the plugin is on, Swoop packs it and runs it from its own image, so what works here works there; `plugin_status` says when that didn't work. `pack_plugin` (or `swoop plugins pack <id>`) saves the file when the user wants to share it.
 
 ### PowerShell
 
@@ -231,7 +246,7 @@ while ($true) {
 
 ### Python
 
-Runs through uv, which installs the packages listed at the top of the script. The first start can take a minute, so show a loading state.
+List every package at the top of the script; Swoop installs them and packs them with Python. The first start can take a minute, so show a loading state.
 
 ```python
 # app.py

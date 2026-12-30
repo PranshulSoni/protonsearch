@@ -24,7 +24,7 @@ it("connects an AI app with one click, and says when one refuses", async () => {
   const test = vi.spyOn(api, "aiTest").mockResolvedValue();
   const container = document.createElement("div");
   root = createRoot(container);
-  await act(async () => root.render(<ConnectView onBack={vi.fn()} />));
+  await act(async () => root.render(<ConnectView onBack={vi.fn()} onFile={vi.fn()} />));
   const button = (label: string) => [...container.querySelectorAll("button")].find((b) => (b.getAttribute("aria-label") ?? b.textContent) === label);
 
   await act(async () => [...container.querySelectorAll<HTMLElement>('[role="radio"]')].find((one) => one.textContent!.includes("Use MCP plugin"))!.click());

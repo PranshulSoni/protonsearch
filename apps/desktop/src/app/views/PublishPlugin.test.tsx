@@ -5,7 +5,8 @@ import * as app from "../../App";
 import { api } from "../../bridge/api";
 import type { Account, PluginInfo } from "../../bridge/types";
 import AccountView from "./AccountView";
-import PublishPlugin, { publishState } from "./PublishPlugin";
+import PluginFile from "./PluginFile";
+import PublishPlugin, { publishState, PublishRow } from "./PublishPlugin";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root;
@@ -68,11 +69,35 @@ it("hands over to the GitHub page without an account", async () => {
 
 it("says where each plugin is", () => {
   const sent = { name: "Moon", description: "", category: "Fun", version: "1.1.0", icon: null, photo: null, url: "https://github.com/x" };
-  expect(publishState(plugin())).toBe("Only on this PC");
-  expect(publishState(plugin(["python", "app.py"]))).toContain("own program");
-  expect(publishState(plugin(), { ...sent, url: "" })).toContain("Finish");
-  expect(publishState(plugin(), sent, "1.0.0")).toBe("Version 1.1.0 is waiting for review");
-  expect(publishState(plugin(), sent, "1.1.0")).toBe("In the Store, version 1.1.0");
+  expect(publishState()).toBe("Only on this PC");
+  expect(publishState({ ...sent, url: "" })).toContain("Finish");
+  expect(publishState(sent, "1.0.0")).toBe("Version 1.1.0 is waiting for review");
+  expect(publishState(sent, "1.1.0")).toBe("In the Store, version 1.1.0");
+});
+
+it("saves a plugin with its own program as one file, and says why when it can't", async () => {
+  const save = vi.spyOn(api, "pluginSave").mockRejectedValueOnce("Its program stops.").mockResolvedValue("C:\\moon.swoop");
+  const { container, button } = await show(<PublishRow plugin={plugin(["python", "app.py"])} onPublish={vi.fn()} />, nobody);
+  expect(button("Publish").disabled).toBe(false);
+  await act(async () => button("Save").click());
+  expect(container.querySelector('[role="alert"]')!.textContent).toBe("Its program stops.");
+  await act(async () => button("Save").click());
+  expect(save).toHaveBeenLastCalledWith("moon");
+  expect(container.textContent).toContain("It's in your Downloads");
+  expect(button("Show it")).toBeTruthy();
+});
+
+it("shows what an opened file may do before it is added", async () => {
+  const file = { manifest: plugin(["python", "app.py"]).manifest, size: 90_000_000, installedVersion: null };
+  vi.spyOn(api, "pluginFile").mockResolvedValue(file);
+  const add = vi.spyOn(api, "pluginFileInstall").mockResolvedValue([]);
+  const go = vi.fn();
+  const { container, button } = await show(<PluginFile onNavigate={go} />, nobody);
+  expect(container.textContent).toContain("full access to your PC");
+  expect(add).not.toHaveBeenCalled();
+  await act(async () => button("Add to Swoop").click());
+  expect(add).toHaveBeenCalledOnce();
+  expect(go).toHaveBeenCalledWith("plugin:moon");
 });
 
 it("signs in with a code and says when that didn't work", async () => {

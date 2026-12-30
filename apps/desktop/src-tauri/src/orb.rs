@@ -296,6 +296,20 @@ fn zone(spot: &Spot) -> [f64; 4] {
     [spot.x - rx, spot.y - ry, spot.x + rx, spot.y + ry]
 }
 
+/// Windows gives a click to whatever is behind where a picture is clear, so everywhere that opens
+/// a bar is made one step from clear: it can't be seen, and can be grabbed.
+fn grabbable((w, h, mut pixels): Pixels, spot: &Spot) -> Pixels {
+    let [left, top, right, bottom] = zone(spot);
+    let (x, y) = (spot.x - w as f64 / 2.0, spot.y - h as f64 / 2.0);
+    for (at, pixel) in pixels.chunks_exact_mut(4).enumerate() {
+        let (px, py) = (x + (at % w) as f64 + 0.5, y + (at / w) as f64 + 0.5);
+        if spot.side != (0, 0) && (left..=right).contains(&px) && (top..=bottom).contains(&py) {
+            pixel[3] = pixel[3].max(1);
+        }
+    }
+    (w, h, pixels)
+}
+
 /// The mouse is on the resting orb or bar.
 pub fn is_on(x: f64, y: f64) -> bool {
     ZONE.lock().ok().and_then(|zone| *zone).is_some_and(|[left, top, right, bottom]| x >= left && x <= right && y >= top && y <= bottom)
@@ -412,7 +426,7 @@ mod native {
         });
         match spot {
             Some(spot) if !COVERED.load(Ordering::SeqCst) && !crate::hover::busy() => {
-                draw(window, &pixels(picture(spot.side), spot.unit), spot, 255);
+                draw(window, &grabbable(pixels(picture(spot.side), spot.unit), &spot), spot, 255);
                 let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
                 set_zone(Some(zone(&spot)));
             }
@@ -751,6 +765,10 @@ mod tests {
         assert!(left < 990.0 && top < 430.0 && bottom > 570.0, "wider than the 9 x 104 bar");
         set_zone(Some(zone(&right)));
         assert!(is_on(999.0, 500.0) && !is_on(970.0, 500.0));
+        // An empty 89 x 184 picture around it: what opens it can also be grabbed, and nothing more.
+        let (w, _, pixels) = grabbable((89, 184, vec![0; 89 * 184 * 4]), &right);
+        let alpha = |x: f64, y: f64| pixels[(((y - (500.0 - 92.0)) as usize) * w + (x - (995.5 - 44.5)) as usize) * 4 + 3];
+        assert_eq!((alpha(988.0, 500.0), alpha(998.0, 435.0), alpha(975.0, 500.0), alpha(998.0, 415.0)), (1, 1, 0, 0));
         set_zone(None);
         assert!(!is_on(999.0, 500.0));
     }

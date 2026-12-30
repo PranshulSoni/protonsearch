@@ -87,8 +87,9 @@ const OPEN_MS = 680;
 const CLOSE_MS = 260;
 // Size the island grows out of and shrinks back into at its screen edge.
 const TUCKED_WIDTH = 190;
-// How far the mouse pulls the island before it comes off as an orb.
+// How far the mouse pulls the island before it comes off as an orb; less on the grip, which is only for that.
 const PULL = 16;
+const GRIP_PULL = 5;
 // Longest the morph runs. The native window grows before it and shrinks after.
 const MORPH_SETTLE_MS = 720;
 // Card swap: the old card fades up and out, the new one fades in from below.
@@ -228,7 +229,7 @@ export default function IslandView() {
   const pendingSwitchRef = useRef<[IslandCardId, IslandVariant] | null>(null);
   const switchCardRef = useRef<(card: IslandCardId, nextVariant?: IslandVariant) => void>(() => undefined);
   const wheelRef = useRef({ accum: 0, at: 0, spent: false, spentAt: 0, level: 0, peak: 0, floor: 0 });
-  const pointerStartRef = useRef<{ x: number; y: number; pull: boolean } | null>(null);
+  const pointerStartRef = useRef<{ x: number; y: number; pull: number } | null>(null);
   const typedAtRef = useRef(0);
   const hideRef = useRef<() => void>(() => undefined);
 
@@ -788,11 +789,11 @@ export default function IslandView() {
 
   const onPointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
-    // A drag that starts on a slider changes its value; it is not a swipe to another card.
     // A drag on a slider or inside a text field edits it; it is not a swipe to another card.
     const onControl = event.target instanceof Element && event.target.closest("input, textarea, [contenteditable]") !== null;
     // The pill, a card's header and the dots are the handles that pull the island off its place.
-    const pull = event.target instanceof Element && event.target.closest("header, .island-dots, .island-search-row") !== null;
+    const on = (handles: string) => event.target instanceof Element && event.target.closest(handles) !== null;
+    const pull = on(".island-grip") ? GRIP_PULL : on("header, .island-dots, .island-search-row") ? PULL : 0;
     pointerStartRef.current = onControl && !(pull && compact) ? null : { x: event.clientX, y: event.clientY, pull };
   }, [compact]);
 
@@ -800,8 +801,9 @@ export default function IslandView() {
     const start = pointerStartRef.current;
     if (!start?.pull || event.buttons !== 1) return;
     const [dx, dy] = [Math.abs(event.clientX - start.x), Math.abs(event.clientY - start.y)];
-    // Sideways is a swipe to another card.
-    if (dy < PULL || dy < dx) return;
+    // Sideways is a swipe to another card, except from a side of the screen: that is the way off it.
+    const atSide = event.currentTarget.closest('[data-edge="left"], [data-edge="right"]') !== null;
+    if (Math.max(dx, dy) < start.pull || (start.pull === PULL && dy < dx && !atSide)) return;
     pointerStartRef.current = null;
     window.getSelection()?.removeAllRanges();
     void api.orbGrab().catch(() => undefined);
@@ -1123,6 +1125,7 @@ export default function IslandView() {
             </motion.div>
           </AnimatePresence>
         </div>
+        {!tucked ? <span className="island-grip" data-grip={edge ?? "top"} title="Drag to move" /> : null}
         {dots}
         {showDots && !compact && cards.length > 1 ? (
           <button type="button" className="island-arrange" aria-label="Arrange cards" title="Arrange cards" onClick={() => setArranging(true)}>

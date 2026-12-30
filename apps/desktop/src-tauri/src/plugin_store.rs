@@ -6,17 +6,23 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::account;
+use crate::image;
 use crate::plugins::{self, Manifest, PluginInfo};
 
-/// The catalog and every package live in the main branch (plugin-store/), not in
-/// GitHub releases; each package is pinned by the SHA-256 in the catalog.
+/// The catalog and the small packages live in the main branch (plugin-store/); each package is
+/// pinned by the SHA-256 in the catalog.
 const STORE_BASE: &str = "https://raw.githubusercontent.com/PranshulSoni/protonsearch/main/plugin-store";
+/// Where `.swoop` files too large for the repository are: a program with its packages can be 100 MB.
+const LARGE_BASE: &str = "https://github.com/PranshulSoni/protonsearch/releases/download/plugins";
 /// Where people send plugins for review.
 const SUBMIT_URL: &str = "https://github.com/PranshulSoni/protonsearch/issues/new";
 /// ponytail: every listing's logo and photo are in the catalog itself; give them their own
 /// files once it passes a few MB.
 const MAX_REGISTRY_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_PACKAGE_BYTES: u64 = 5 * 1024 * 1024;
+const MAX_SWOOP_BYTES: u64 = 1024 * 1024 * 1024;
+/// GitHub takes text files up to this size for a review; `bundle` goes along as text.
+const MAX_BUNDLE_BYTES: u64 = 8 * 1024 * 1024;
 const CATEGORIES: &[&str] = &["Productivity", "Information", "Media", "Developer", "System", "Home", "Fun", "Other"];
 
 #[derive(Deserialize)]
@@ -32,6 +38,9 @@ struct Release {
     #[serde(default)]
     category: String,
     sha256: String,
+    /// The size of its `.swoop` file. Plugins from before those have a small text package instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    size: Option<u64>,
     /// What changed, in the author's words.
     #[serde(default)]
     notes: String,
@@ -60,6 +69,10 @@ pub struct Version {
     beta: bool,
     notes: String,
     permissions: Vec<String>,
+    /// It runs its own program, with full access to the PC.
+    runs: bool,
+    /// Its download, in bytes.
+    size: Option<u64>,
     approval: String,
     /// Newer than the installed one.
     newer: bool,
@@ -93,7 +106,24 @@ impl Release {
         plugins::validate_install(&self.manifest)?;
         store_problem(&self.manifest)?;
         let Manifest { id, version, .. } = &self.manifest;
-        Ok(format!("{STORE_BASE}/packages/{id}-{version}.psplugin.json"))
+        match self.size {
+            Some(size) if size > MAX_SWOOP_BYTES => Err("This plugin is too large.".into()),
+            Some(size) if size > MAX_PACKAGE_BYTES => Ok(format!("{LARGE_BASE}/{id}-{version}.swoop")),
+            Some(_) => Ok(format!("{STORE_BASE}/packages/{id}-{version}.swoop")),
+            None if !self.manifest.run.is_empty() || !self.manifest.image.is_empty() => Err("This plugin's listing is incomplete.".into()),
+            None => Ok(format!("{STORE_BASE}/packages/{id}-{version}.psplugin.json")),
+        }
+    }
+
+    /// Checks a downloaded `.swoop` file against the listing the user saw.
+    fn verify_file(&self, file: &Path, hash: &str) -> Result<(), String> {
+        if hash != self.sha256 {
+            return Err("The download failed its SHA-256 integrity check.".into());
+        }
+        if plain(&image::read(file)?.0) != plain(&self.manifest) {
+            return Err("The downloaded plugin manifest differs from the catalog listing.".into());
+        }
+        Ok(())
     }
 
     fn verify(&self, bytes: &[u8]) -> Result<Package, String> {
@@ -116,18 +146,22 @@ fn store_problem(manifest: &Manifest) -> Result<(), String> {
     if manifest.version != plain && manifest.version != format!("{plain}-beta.{beta}") {
         return Err("The version must look like 1.2.3, or 1.2.3-beta.1 for a beta.".into());
     }
-    if !manifest.run.is_empty() {
-        return Err("Plugins with their own program can't be in the Store yet.".into());
-    }
     Ok(())
 }
 
 /// `progress` gets how much has arrived, in percent, when GitHub says how large the file is.
 fn get(url: &str, limit: u64, progress: &dyn Fn(u64)) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    download(url, limit, 0, Duration::from_secs(15), &mut bytes, progress)?;
+    Ok(bytes)
+}
+
+fn download(url: &str, limit: u64, redirects: u32, time: Duration, to: &mut dyn std::io::Write, progress: &dyn Fn(u64)) -> Result<(), String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .https_only(true)
-        .max_redirects(0)
-        .timeout_global(Some(Duration::from_secs(15)))
+        .max_redirects(redirects)
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .timeout_global(Some(time))
         .build()
         .into();
     let request = |target: &str| {
@@ -142,15 +176,16 @@ fn get(url: &str, limit: u64, progress: &dyn Fn(u64)) -> Result<Vec<u8>, String>
     }
     let size = response.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok());
     let mut reader = response.body_mut().with_config().limit(limit).reader();
-    let (mut bytes, mut chunk) = (Vec::new(), [0; 32 * 1024]);
+    let (mut arrived, mut chunk) = (0, [0; 32 * 1024]);
     loop {
         let read = std::io::Read::read(&mut reader, &mut chunk).map_err(|_| "The GitHub response was incomplete or too large.")?;
         if read == 0 {
-            return Ok(bytes);
+            return Ok(());
         }
-        bytes.extend_from_slice(&chunk[..read]);
+        to.write_all(&chunk[..read]).map_err(|error| format!("The download couldn't be saved: {error}"))?;
+        arrived += read as u64;
         if let Some(size) = size.filter(|size| *size > 0) {
-            progress((bytes.len() as u64 * 100 / size).min(100));
+            progress((arrived * 100 / size).min(100));
         }
     }
 }
@@ -198,6 +233,8 @@ fn listings(registry: Registry, local: &[PluginInfo], beta: &[String]) -> Result
                         beta: plugins::is_beta(&one.manifest.version),
                         notes: one.notes.clone(),
                         permissions: one.manifest.permissions.clone(),
+                        runs: !one.manifest.run.is_empty(),
+                        size: one.size,
                         approval: one.approval()?,
                         newer: installed_version.as_deref().is_some_and(|have| plugins::version(have) < plugins::version(&one.manifest.version)),
                         issue: one.url().err(),
@@ -231,11 +268,35 @@ pub fn install(data_dir: &Path, id: &str, approval: &str, progress: &dyn Fn(&str
         .chain(versions)
         .find(|release| release.approval().is_ok_and(|have| have == approval))
         .ok_or("This listing changed. Refresh the store and review it again.")?;
+    if let Some(size) = release.size {
+        return install_file(data_dir, &release, size, progress);
+    }
     let bytes = get(&release.url()?, MAX_PACKAGE_BYTES, &|percent| progress("download", percent))?;
     progress("check", 100);
     let package = release.verify(&bytes)?;
     progress("install", 100);
-    plugins::install_files(data_dir, &package.manifest, &package.files, true)
+    plugins::install_approved(data_dir, &package.manifest, &package.files, true)
+}
+
+/// The user saw in the listing what it may do, so it is on at once.
+fn install_file(data_dir: &Path, release: &Release, size: u64, progress: &dyn Fn(&str, u64)) -> Result<Vec<PluginInfo>, String> {
+    let folder = data_dir.join("plugin-staging");
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let file = folder.join(format!("{}.swoop", release.manifest.id));
+    let result = (|| {
+        let mut save = std::fs::File::create(&file).map_err(|e| e.to_string())?;
+        // GitHub sends large files from another address of its own.
+        download(&release.url()?, size, 3, Duration::from_secs(3600), &mut save, &|percent| progress("download", percent))?;
+        drop(save);
+        progress("check", 100);
+        let mut hash = Sha256::new();
+        std::fs::File::open(&file).and_then(|mut file| std::io::copy(&mut file, &mut hash)).map_err(|e| e.to_string())?;
+        release.verify_file(&file, &format!("{:x}", hash.finalize()))?;
+        progress("install", 100);
+        image::install(data_dir, &file, true)
+    })();
+    let _ = std::fs::remove_file(file);
+    result
 }
 
 /// What the user filled in to publish a plugin.
@@ -354,11 +415,14 @@ fn prepare(data_dir: &Path, id: &str, form: &Submission) -> Result<Ready, String
     if let Some(problem) = files.values().chain([&shared, &notes]).find_map(|text| private(text)) {
         return Err(problem.into());
     }
+    // The Store packs it again from what was reviewed, so its own image stays here.
+    let bundle = image::bundle(data_dir, &manifest, MAX_BUNDLE_BYTES)?;
+    manifest.image = String::new();
     Ok(Ready {
         file: format!("{id}-{}.psplugin.json", manifest.version),
         title: format!("Plugin: {} {}", manifest.name, manifest.version),
         about: format!("{}\n\nBy {}. Category: {}\n\n{notes}", manifest.description, manifest.author, form.category),
-        text: serde_json::json!({"manifest": manifest, "files": files, "category": form.category, "notes": notes}).to_string(),
+        text: serde_json::json!({"manifest": manifest, "files": files, "bundle": bundle, "category": form.category, "notes": notes}).to_string(),
         manifest,
     })
 }
@@ -387,6 +451,8 @@ fn taken(registry: &Registry, manifest: &Manifest) -> Option<String> {
 /// package goes to `folder` and the user attaches it on GitHub: nothing is sent.
 pub fn publish(data_dir: &Path, folder: &Path, id: &str, form: &Submission) -> Result<Published, String> {
     let ready = prepare(data_dir, id, form)?;
+    // What can't be packed doesn't work on another PC.
+    image::ready(data_dir, id)?;
     if let Some(problem) = taken(&fetch_registry()?, &ready.manifest) {
         return Err(problem);
     }
@@ -460,12 +526,18 @@ mod tests {
             manifest: package.manifest.clone(),
             category: "Utilities".into(),
             sha256: sha256(bytes),
+            size: None,
             notes: String::new(),
             versions: Vec::new(),
         };
         let approval = release.approval().unwrap();
         assert!(release.verify(b"corrupt").is_err());
-        // Packages come from plugin-store/packages in main, never from GitHub releases.
+        // Text packages and small files come from main; large files from the release for them.
+        for (size, start) in [(4_000_000, STORE_BASE), (90_000_000, LARGE_BASE)] {
+            let url = Release { size: Some(size), ..release.clone() }.url().unwrap();
+            assert!(url.starts_with(start) && url.ends_with("/example-1.0.0.swoop"), "{url}");
+        }
+        assert!(Release { size: Some(u64::MAX), ..release.clone() }.url().is_err());
         assert_eq!(
             release.url().unwrap(),
             "https://raw.githubusercontent.com/PranshulSoni/protonsearch/main/plugin-store/packages/example-1.0.0.psplugin.json"
@@ -524,8 +596,14 @@ mod tests {
         let registry = parse_registry(&std::fs::read(store.join("registry.json")).unwrap()).unwrap();
         for release in registry.plugins.iter().flat_map(|top| std::iter::once(top).chain(&top.versions)) {
             let url = release.url().unwrap();
+            // Large files are in a GitHub release, not in the repository.
+            if url.starts_with(LARGE_BASE) {
+                continue;
+            }
             let package = store.join("packages").join(url.rsplit('/').next().unwrap());
-            release.verify(&std::fs::read(&package).unwrap()).unwrap_or_else(|error| panic!("{}: {error}", package.display()));
+            let bytes = std::fs::read(&package).unwrap();
+            let checked = if release.size.is_some() { release.verify_file(&package, &sha256(&bytes)) } else { release.verify(&bytes).map(drop) };
+            checked.unwrap_or_else(|error| panic!("{}: {error}", package.display()));
         }
     }
 

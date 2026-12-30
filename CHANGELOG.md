@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Every plugin is now one `.swoop` file with everything it needs, like a Docker image: also the Python or Node its program runs on, its packages, and the programs and models it brings. Save one from the plugin's page, send it to anyone, and it works on their PC after a double-click, without installing anything else. Plugins you already have are packed by themselves and run from their own image.
+- Plugins with their own program can be in the Plugin Store. Swoop says what they may do before you install one.
+- AIs that make plugins get rules for this: name every package, bring every other program and file along, and use nothing that only this PC has. Swoop checks it. `swoop plugins pack` and `pack_plugin` save the file.
+- The island is easy to grab. The whole area around the slim bar can be held, and an open island has a grip where the bar was, on every card. From the left and right edges you can pull it straight off.
 - Publish your own plugin to the Plugin Store from a page that shows it as others will see it: name, description, category, logo and picture, each checked before it is sent.
 - Your account: click your name at the top right for your name and all the plugins you made, with where each one is: only on this PC, waiting for review, or in the Store.
 - A card's colour now works on every card: also the switches, sliders and buttons of Media, Quick Settings, Weather, Git, Clipboard, Notes and Unit Converter.

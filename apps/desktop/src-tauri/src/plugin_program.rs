@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
+use crate::image;
 use crate::plugin_log;
 use crate::plugins::{self, PluginInfo};
 
@@ -156,6 +157,13 @@ impl Programs {
         }
         for (id, _) in wanted.iter().filter(|(_, (_, background))| *background) {
             let _ = self.start(id);
+        }
+    }
+
+    /// Packs the plugins that aren't yet, and moves their programs into their images.
+    pub fn pack(self: &Arc<Self>) {
+        if image::convert(&self.data_dir) {
+            self.sync();
         }
     }
 
@@ -427,10 +435,14 @@ fn find(name: &str, places: &[(&str, &str)]) -> Option<PathBuf> {
     std::env::split_paths(&std::env::var_os("PATH")?).chain(known).map(|dir| dir.join(name)).find(|path| path.is_file())
 }
 
+pub fn uv() -> Option<PathBuf> {
+    find("uv.exe", &[("USERPROFILE", ".local/bin"), ("LOCALAPPDATA", "Microsoft/WinGet/Links")])
+}
+
 /// Python and the arguments before a script. uv comes first: it fetches Python and the
 /// packages a script lists at its top.
 fn python() -> Option<(PathBuf, &'static [&'static str])> {
-    if let Some(uv) = find("uv.exe", &[("USERPROFILE", ".local/bin"), ("LOCALAPPDATA", "Microsoft/WinGet/Links")]) {
+    if let Some(uv) = uv() {
         return Some((uv, &["run", "--quiet", "--no-project"]));
     }
     if let Some(py) = find("py.exe", &[]) {
@@ -440,7 +452,7 @@ fn python() -> Option<(PathBuf, &'static [&'static str])> {
     find("python.exe", &[]).filter(|path| !path.display().to_string().contains("WindowsApps")).map(|path| (path, &[] as &[&str]))
 }
 
-fn node() -> Option<PathBuf> {
+pub fn node() -> Option<PathBuf> {
     find("node.exe", &[("ProgramFiles", "nodejs")])
 }
 
@@ -483,7 +495,7 @@ pub fn install_language(name: &str) -> Result<(), String> {
     Err(format!("{name} couldn't be installed: {last}"))
 }
 
-fn no_window(command: &mut Command) {
+pub fn no_window(command: &mut Command) {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     command.creation_flags(CREATE_NO_WINDOW);
@@ -493,8 +505,13 @@ fn no_window(command: &mut Command) {
 /// plugin's own, which an update has to be able to replace.
 fn command(data_dir: &Path, plugin: &PluginInfo) -> Result<Command, String> {
     let manifest = &plugin.manifest;
-    let own: BTreeMap<&str, PathBuf> =
+    let image = image::folder(data_dir, manifest);
+    let packed = |file: &str| image.as_ref().map(|image| image.join(file)).filter(|path| path.is_file());
+    let mut own: BTreeMap<&str, PathBuf> =
         manifest.files.iter().map(|file| (file.as_str(), plugins::file_path(data_dir, &manifest.id, file))).collect();
+    if let Some(image) = &image {
+        own.extend(manifest.bundle.iter().map(|name| (name.as_str(), image.join(name))));
+    }
     let args: Vec<String> = manifest.run[1..]
         .iter()
         .map(|arg| own.get(arg.as_str()).map_or_else(|| arg.clone(), |path| path.display().to_string()))
@@ -510,13 +527,18 @@ fn command(data_dir: &Path, plugin: &PluginInfo) -> Result<Command, String> {
         }
         // PluginCard.tsx turns these two messages into an Install button.
         "node" => {
-            let mut command = Command::new(node().ok_or("This plugin needs Node, which isn't on this PC.")?);
+            let mut command = Command::new(packed("node.exe").or_else(node).ok_or("This plugin needs Node, which isn't on this PC.")?);
             command.args(&args);
             command
         }
         "python" => {
-            let (exe, first) = python().ok_or("This plugin needs Python, which isn't on this PC.")?;
+            let own: Option<(PathBuf, &[&str])> = packed("python/python.exe").map(|exe| (exe, &["-s"] as _));
+            let (exe, first) = own.clone().or_else(python).ok_or("This plugin needs Python, which isn't on this PC.")?;
             let mut command = Command::new(exe);
+            if own.is_some() {
+                // Settings for another Python on this PC would break this one.
+                command.env_remove("PYTHONHOME").env_remove("PYTHONPATH");
+            }
             command.args(first).args(&args).env("PYTHONUNBUFFERED", "1").env("PYTHONUTF8", "1");
             command
         }
@@ -528,9 +550,68 @@ fn command(data_dir: &Path, plugin: &PluginInfo) -> Result<Command, String> {
     };
     let folder = plugins::program_data(data_dir, &manifest.id);
     std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    if let Some(image) = image {
+        // So that "ffmpeg" finds the ffmpeg.exe it brought.
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        if let Ok(path) = std::env::join_paths(std::iter::once(image.clone()).chain(std::env::split_paths(&path))) {
+            command.env("PATH", path);
+        }
+        command.env("SWOOP_FILES", image);
+    }
     command.current_dir(&folder).env("SWOOP_DATA", &folder).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     no_window(&mut command);
     Ok(command)
+}
+
+/// Sees that a plugin's program starts, with an empty folder for its data and beside the one that
+/// may be running. Only for a plugin the user turned on.
+pub fn trial(data_dir: &Path, plugin: &PluginInfo) -> Result<(), String> {
+    let folder = data_dir.join("plugin-staging").join(format!("{}-trial", plugin.manifest.id));
+    let _ = std::fs::remove_dir_all(&folder);
+    std::fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let result = (|| {
+        let mut child = command(data_dir, plugin)?.current_dir(&folder).env("SWOOP_DATA", &folder).spawn().map_err(|e| format!("Its program couldn't start: {e}."))?;
+        let job = job::Job::holding(&child).inspect_err(|_| drop(child.kill()))?;
+        let mut input = child.stdin.take().ok_or("Its program has no input.")?;
+        let _ = writeln!(input, "{}", json!({ "config": plugin.config })).and_then(|()| input.flush());
+        let (tell, told) = channel();
+        if let Some(output) = child.stdout.take() {
+            std::thread::spawn(move || {
+                let mut output = BufReader::new(output);
+                while let Some(line) = read_line(&mut output) {
+                    let _ = tell.send(line);
+                }
+            });
+        }
+        let errors = child.stderr.take().map(|mut errors| {
+            std::thread::spawn(move || {
+                let mut text = Vec::new();
+                let _ = errors.read_to_end(&mut text);
+                String::from_utf8_lossy(&text).into_owned()
+            })
+        });
+        let until = Instant::now() + Duration::from_secs(20);
+        // Showing something means it works. One that waits quietly for the card does too.
+        let mut ended = None;
+        while Instant::now() < until && ended.is_none() {
+            if told.recv_timeout(Duration::from_millis(100)).is_ok_and(|line| serde_json::from_str::<Value>(&line).is_ok_and(|line| line.get("show").is_some())) {
+                break;
+            }
+            ended = child.try_wait().ok().flatten();
+        }
+        drop(input);
+        job.kill();
+        let _ = child.wait();
+        job.wait_empty(Duration::from_secs(2));
+        if ended.is_none_or(|status| status.success()) {
+            return Ok(());
+        }
+        let text = errors.and_then(|errors| errors.join().ok()).unwrap_or_default();
+        let last = text.lines().rfind(|line| !line.trim().is_empty()).unwrap_or("It didn't say why.");
+        Err(format!("Its program stops when it runs from the file: {}", last.trim().chars().take(300).collect::<String>()))
+    })();
+    let _ = std::fs::remove_dir_all(&folder);
+    result
 }
 
 /// A Windows job object: the program and everything it starts end together, and Windows ends
