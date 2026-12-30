@@ -38,8 +38,10 @@ const NAV: NavItem[] = [
 ];
 
 // Not in the normal app at all.
-const DeveloperView = DEVELOPER ? lazy(() => import("./views/DeveloperView")) : null;
-const ReviewPlugin = DEVELOPER ? lazy(() => import("./views/ReviewPlugin")) : null;
+// Spelled out: behind the imported DEVELOPER, the build puts these files in the normal app, unused.
+const MAY = import.meta.env.DEV || import.meta.env.VITE_DEVELOPER === "1";
+const DeveloperView = MAY ? lazy(() => import("./views/DeveloperView")) : null;
+const ReviewPlugin = MAY ? lazy(() => import("./views/ReviewPlugin")) : null;
 
 export default function DesktopApp() {
   const { settings, status } = useApp();
