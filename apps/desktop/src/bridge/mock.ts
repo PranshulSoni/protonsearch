@@ -351,11 +351,11 @@ function mockPlugins(): import("./types").PluginInfo[] {
 }
 
 
-/** ?account=on shows the account signed in. */
+/** ?reviewer=1 shows the Store owner's side. */
 const mockAccount: import("./types").Account = {
-  person: params.get("account") === "on" ? { login: "alex", name: "Alex", picture: "" } : null,
-  canSignIn: true,
   sent: {},
+  reviewer: params.get("reviewer") === "1",
+  waiting: params.get("reviewer") === "1" ? [{ id: "r1", plugin: "rain-radar", version: "1.0.0", name: "Rain Radar", created_at: new Date().toISOString(), stranger: false }] : [],
 };
 
 export const mockBridge = {
@@ -783,22 +783,26 @@ export const mockBridge = {
   },
   async pluginStoreBeta() {},
   async pluginPublish(id: string, form: import("./types").PluginSubmission) {
-    mockAccount.sent = { ...mockAccount.sent, [id]: { ...form, url: mockAccount.person ? "https://github.com/" : "" } };
-    return { file: mockAccount.person ? null : `C:\\Users\\Alex\\Downloads\\${id}-${form.version}.psplugin.json`, url: "https://github.com/" };
+    await new Promise((done) => setTimeout(done, 400));
+    mockAccount.sent = { ...mockAccount.sent, [id]: { ...form, state: "waiting", reason: "" } };
   },
   async account() {
     return { ...mockAccount };
   },
-  async accountSignIn() {
-    setTimeout(() => {
-      mockAccount.person = { login: "alex", name: "Alex", picture: "" };
-      window.dispatchEvent(new CustomEvent("account:changed", { detail: null }));
-    }, 6000);
-    return { code: "WDJB-MJHT", url: "https://github.com/login/device" };
+  async accountCheck() {},
+  async reviewOpen(_id: string): Promise<import("./types").PluginReview> {
+    return {
+      manifest: { ...mockStore[0].manifest, id: "rain-radar", name: "Rain Radar", version: "1.0.0", description: "Shows rain coming to your town in the next hour.", run: ["python", "app.py"], card: "card.html" },
+      category: "Information", notes: "First version", problems: [], listed: null, bundle: [],
+      files: { "app.py": "import json\nimport urllib.request\n\n# Asks for the rain of the next hour\n", "card.html": "<h2 id=\"when\"></h2>\n" },
+    };
   },
-  async accountSignOut() {
-    mockAccount.person = null;
-    return { ...mockAccount };
+  async reviewDecide(id: string, refused: string | null) {
+    for (const step of refused === null ? ["pack", "upload"] : []) {
+      window.dispatchEvent(new CustomEvent("review:progress", { detail: step }));
+      await new Promise((done) => setTimeout(done, 700));
+    }
+    mockAccount.waiting = mockAccount.waiting.filter((one) => one.id !== id);
   },
   async pluginUninstall(_id: string): Promise<import("./types").PluginInfo[]> {
     throw new Error("Built-in plugins can be turned off but not removed.");

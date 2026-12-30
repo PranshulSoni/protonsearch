@@ -42,6 +42,7 @@ import type {
   PluginDraft,
   PluginFile,
   PluginInfo,
+  PluginReview,
   PluginResponse,
   PluginStoreListing,
   Account,
@@ -196,12 +197,13 @@ type Bridge = {
   pluginStoreBeta(id: string, on: boolean): Promise<void>;
   /** Saves the package to Downloads and returns the GitHub page to attach it to. */
   /** Without `file` it is sent and `url` is its review; with it the user attaches that file at `url`. */
-  pluginPublish(id: string, form: PluginSubmission): Promise<{ file: string | null; url: string }>;
+  pluginPublish(id: string, form: PluginSubmission): Promise<void>;
   account(): Promise<Account>;
-  /** Gives the code to type at `url`; "account:changed" follows, with an error or null. */
-  accountSignIn(): Promise<{ code: string; url: string }>;
-  /** Also ends a sign-in that is waiting. */
-  accountSignOut(): Promise<Account>;
+  /** Asks the Store for news; "account:changed" follows when there is some. */
+  accountCheck(): Promise<void>;
+  reviewOpen(id: string): Promise<PluginReview>;
+  /** Without a reason it goes in the Store; "review:progress" gives the step. */
+  reviewDecide(id: string, refused: string | null): Promise<void>;
   pluginUninstall(id: string): Promise<PluginInfo[]>;
   /** Newest stable release from GitHub, when newer than this build. */
   updateCheck(): Promise<UpdateCheckResult>;
@@ -300,10 +302,11 @@ const tauriBridge: Bridge = {
   pluginStoreList: () => invoke<PluginStoreListing[]>("plugin_store_list"),
   pluginStoreInstall: (id, approval) => invoke<PluginInfo[]>("plugin_store_install", { id, approval }),
   pluginStoreBeta: (id, on) => invoke<void>("plugin_store_beta", { id, on }),
-  pluginPublish: (id, form) => invoke<{ file: string | null; url: string }>("plugin_publish", { id, form }),
+  pluginPublish: (id, form) => invoke<void>("plugin_publish", { id, form }),
   account: () => invoke<Account>("account"),
-  accountSignIn: () => invoke<{ code: string; url: string }>("account_sign_in"),
-  accountSignOut: () => invoke<Account>("account_sign_out"),
+  accountCheck: () => invoke<void>("account_check"),
+  reviewOpen: (id) => invoke<PluginReview>("review_open", { id }),
+  reviewDecide: (id, refused) => invoke<void>("review_decide", { id, refused }),
   pluginUninstall: (id) => invoke<PluginInfo[]>("plugin_uninstall", { id }),
   updateCheck: () => invoke<UpdateCheckResult>("update_check"),
   updateInstall: (version) => invoke<void>("update_install", { version }),

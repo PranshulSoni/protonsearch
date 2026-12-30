@@ -18,6 +18,7 @@ mod plugin_rules;
 mod plugin_store;
 mod shot;
 mod plugins;
+mod review;
 mod themes;
 mod hover;
 mod image;
@@ -2655,42 +2656,50 @@ fn plugin_store_beta(state: tauri::State<'_, AppState>, id: String, on: bool) ->
     plugins::set_beta(&state.data_dir, &id, on)
 }
 
-/// Checks a plugin the user made and sends it for review, or puts its package in Downloads.
+/// Checks a plugin the user made and sends it for review.
 #[tauri::command(async)]
-fn plugin_publish(state: tauri::State<'_, AppState>, id: String, form: plugin_store::Submission) -> Result<plugin_store::Published, String> {
-    plugin_store::publish(&state.data_dir, &downloads()?, &id, &form)
+fn plugin_publish(app: AppHandle, state: tauri::State<'_, AppState>, id: String, form: plugin_store::Submission) -> Result<(), String> {
+    plugin_store::publish(&state.data_dir, &id, &form)?;
+    let _ = app.emit("account:changed", ());
+    Ok(())
 }
-
-/// The sign-in the app waits for; another one, or signing out, ends it.
-static SIGN_IN: AtomicUsize = AtomicUsize::new(0);
 
 #[tauri::command(async)]
 fn account(state: tauri::State<'_, AppState>) -> account::Account {
     account::get(&state.data_dir)
 }
 
-/// Starts signing in to GitHub: gives the code to type, and "account:changed" follows with an
-/// error, or without one once the user is signed in.
-#[tauri::command(async)]
-fn account_sign_in(app: AppHandle, state: tauri::State<'_, AppState>) -> Result<account::Code, String> {
-    let github = account::GitHub::default();
-    let code = github.code()?;
-    let (data_dir, waiting) = (state.data_dir.clone(), code.clone());
-    let turn = SIGN_IN.fetch_add(1, Ordering::SeqCst) + 1;
-    std::thread::spawn(move || {
-        let stop = || SIGN_IN.load(Ordering::SeqCst) != turn;
-        let error = github.wait(&data_dir, &waiting, &stop).err();
-        if !stop() {
-            let _ = app.emit("account:changed", error);
-        }
-    });
-    Ok(code)
+/// Asks the Store's inbox for news; "account:changed" follows when there is some.
+fn account_news(app: &AppHandle) -> Result<(), String> {
+    if account::Inbox::default().check(&app.state::<AppState>().data_dir)? {
+        let _ = app.emit("account:changed", ());
+    }
+    Ok(())
 }
 
 #[tauri::command(async)]
-fn account_sign_out(state: tauri::State<'_, AppState>) -> Result<account::Account, String> {
-    SIGN_IN.fetch_add(1, Ordering::SeqCst);
-    account::sign_out(&state.data_dir)
+fn account_check(app: AppHandle) -> Result<(), String> {
+    account_news(&app)
+}
+
+/// A plugin that waits for this reviewer.
+#[tauri::command(async)]
+fn review_open(state: tauri::State<'_, AppState>, id: String) -> Result<review::Review, String> {
+    review::open(&state.data_dir, &account::Inbox::default(), &id)
+}
+
+/// Puts it in the Store, or refuses it for a reason. "review:progress" says how far it is.
+#[tauri::command(async)]
+fn review_decide(app: AppHandle, state: tauri::State<'_, AppState>, id: String, refused: Option<String>) -> Result<(), String> {
+    let inbox = account::Inbox::default();
+    match refused {
+        Some(reason) => review::refuse(&state.data_dir, &inbox, &id, &reason),
+        None => review::approve(&state.data_dir, &inbox, &id, &|step| {
+            let _ = app.emit("review:progress", step);
+        }),
+    }?;
+    let _ = app.emit("account:changed", ());
+    Ok(())
 }
 
 #[tauri::command(async)]
@@ -3501,6 +3510,17 @@ fn main() {
                 eprintln!("[setup] warning: could not create system tray icon: {err}");
             }
 
+            // What became of the user's published plugins, and what waits for a reviewer. Someone
+            // who never published anything is never asked about.
+            let news_app = app.handle().clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_secs(60));
+                if account::expects_news(&news_app.state::<AppState>().data_dir) {
+                    let _ = account_news(&news_app);
+                }
+                std::thread::sleep(std::time::Duration::from_secs(3600));
+            });
+
             // Plugins created through `Swoop.exe --mcp` load without a restart.
             let plugin_app = app.handle().clone();
             std::thread::spawn(move || {
@@ -3616,8 +3636,9 @@ fn main() {
             plugin_store_beta,
             plugin_publish,
             account,
-            account_sign_in,
-            account_sign_out,
+            account_check,
+            review_open,
+            review_decide,
             plugin_uninstall,
             plugin_create,
             plugin_draft,

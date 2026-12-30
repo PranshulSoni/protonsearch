@@ -240,7 +240,7 @@ Swoop is local-first.
 - Your index, clipboard history, notes, reminders and browser history are stored only on your PC, in `%APPDATA%\protonsearch\v2`.
 - There is **no account and no telemetry**. Swoop does not collect anything about you or how you use it.
 - OCR and document reading run on your PC. Your files are never uploaded.
-- Features that need the internet only connect when you use them: agents (to the AI provider you chose), Google Search and Lens, weather, update checks and the Plugin Store.
+- Features that need the internet only connect when you use them: agents (to the AI provider you chose), Google Search and Lens, weather, update checks and the Plugin Store. A plugin you publish is sent for review and becomes public; nothing else of yours goes with it.
 
 [PRIVACY.md](PRIVACY.md) lists exactly what each of those features sends, and where.
 

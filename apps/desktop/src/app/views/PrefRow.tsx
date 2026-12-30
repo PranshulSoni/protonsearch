@@ -8,7 +8,7 @@ export function PrefRow({
 }: {
   title: string;
   description?: ReactNode;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <div className="prefs-row">

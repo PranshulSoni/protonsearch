@@ -1,4 +1,5 @@
-// The user's account: their name, their GitHub account for publishing, and the plugins they made.
+// The user's account: their name, the plugins they made and, for the Store's owner, the ones that
+// wait for them. Nobody signs in.
 
 import { useCallback, useEffect, useState } from "react";
 import { useApp } from "../../App";
@@ -10,13 +11,14 @@ import { RouteHeading, StateNotice } from "../ui";
 import { PrefRow } from "./PrefRow";
 import { PluginLogo } from "./pluginLook";
 import { publishState } from "./PublishPlugin";
+import { versionName } from "./StoreInstall";
 import "./settings.css";
 
-/** The user's picture, or the first letter of their name. */
-export function Avatar({ name, picture }: { name: string | null; picture?: string }) {
+/** The first letter of the user's name. */
+export function Avatar({ name }: { name: string | null }) {
   return (
     <span className="avatar" aria-hidden="true">
-      {picture ? <img src={picture} alt="" /> : (name?.charAt(0).toUpperCase() ?? "?")}
+      {name?.charAt(0).toUpperCase() ?? "?"}
     </span>
   );
 }
@@ -24,7 +26,6 @@ export function Avatar({ name, picture }: { name: string | null; picture?: strin
 export default function AccountView({ onNavigate }: { onNavigate: (page: Page) => void }) {
   const { settings, updateSettings } = useApp();
   const [account, setAccount] = useState<Account | null>(null);
-  const [code, setCode] = useState<{ code: string; url: string } | null>(null);
   const [plugins, setPlugins] = useState<PluginInfo[]>([]);
   const [store, setStore] = useState<PluginStoreListing[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -36,35 +37,25 @@ export default function AccountView({ onNavigate }: { onNavigate: (page: Page) =
     void api.pluginsList().then((all) => setPlugins(all.filter((one) => !one.builtin && !one.fromStore && !one.hidden)), () => undefined);
     // Offline, the rows only say what this PC knows.
     void api.pluginStoreList().then(setStore, () => undefined);
-    return onPai<string | null>("account:changed", (problem) => {
-      setCode(null);
-      setError(problem);
-      load();
-    });
+    // Offline, what this PC knows is shown.
+    void api.accountCheck().catch(() => undefined);
+    return onPai("account:changed", load);
   }, [load]);
 
   const attempt = (work: Promise<unknown>) => {
     setError(null);
     work.catch((reason) => setError(String(reason)));
   };
-  const signIn = () =>
-    attempt(
-      api.accountSignIn().then(async (next) => {
-        setCode(next);
-        await navigator.clipboard?.writeText(next.code).catch(() => undefined);
-      }),
-    );
-  const signOut = () => attempt(api.accountSignOut().then((next) => (setCode(null), setAccount(next))));
   const saveName = () => {
     if (name.trim() !== (settings.userName ?? "")) attempt(updateSettings({ userName: name.trim() }));
   };
-  const person = account?.person;
+  const waiting = account?.waiting ?? [];
 
   return (
     <div className="view plugin-page">
       <div className="plugin-hero-head account-head">
-        <Avatar name={name.trim() || null} picture={person?.picture} />
-        <RouteHeading>{name.trim() || person?.name || "Your account"}</RouteHeading>
+        <Avatar name={name.trim() || null} />
+        <RouteHeading>{name.trim() || "Your account"}</RouteHeading>
       </div>
       {error ? <StateNotice tone="error" role="alert" title="That didn't work." body={error} /> : null}
       <section className="prefs-group">
@@ -81,31 +72,26 @@ export default function AccountView({ onNavigate }: { onNavigate: (page: Page) =
               onKeyDown={(event) => event.key === "Enter" && saveName()}
             />
           </PrefRow>
-          {person ? (
-            <PrefRow title="GitHub" description={`Signed in as ${person.login}. Your plugins are sent with this account.`}>
-              <button type="button" className="btn" onClick={signOut}>
-                Sign out
-              </button>
-            </PrefRow>
-          ) : code ? (
-            <PrefRow title="Type this code on GitHub" description="It's copied, so you can paste it. Swoop goes on by itself.">
-              <output className="account-code">{code.code}</output>
-              <button type="button" className="btn btn-primary" onClick={() => attempt(api.openResult({ type: "open_url", url: code.url }))}>
-                Open GitHub
-              </button>
-              <button type="button" className="btn btn-ghost" onClick={signOut}>
-                Cancel
-              </button>
-            </PrefRow>
-          ) : account?.canSignIn ? (
-            <PrefRow title="GitHub" description="Free. Sign in to publish plugins in one click.">
-              <button type="button" className="btn" onClick={signIn}>
-                Sign in
-              </button>
-            </PrefRow>
-          ) : null}
         </div>
       </section>
+      {account?.reviewer ? (
+        <section className="prefs-group">
+          <h2 className="prefs-group-title">Waiting for you</h2>
+          <div className="prefs-rows">
+            {waiting.length ? (
+              waiting.map((one) => (
+                <PrefRow key={one.id} title={one.name} description={`Version ${versionName(one.version)}, sent ${new Date(one.created_at).toLocaleDateString()}.${one.stranger ? " From someone new." : ""}`}>
+                  <button type="button" className="btn" aria-label={`Look at ${one.name}`} onClick={() => onNavigate(`review:${one.id}`)}>
+                    Look at it
+                  </button>
+                </PrefRow>
+              ))
+            ) : (
+              <PrefRow title="Nothing" description="Plugins people publish wait here for your yes." />
+            )}
+          </div>
+        </section>
+      ) : null}
       <section className="prefs-group">
         <h2 className="prefs-group-title">Your plugins</h2>
         {plugins.length ? (
@@ -122,13 +108,8 @@ export default function AccountView({ onNavigate }: { onNavigate: (page: Page) =
                     <span className="prefs-row-desc">{publishState(sent, listed)}</span>
                   </div>
                   <div className="prefs-row-control">
-                    {sent?.url && listed !== sent.version ? (
-                      <button type="button" className="btn btn-ghost" onClick={() => attempt(api.openResult({ type: "open_url", url: sent.url }))}>
-                        See the review
-                      </button>
-                    ) : null}
                     <button type="button" className="btn" aria-label={`Publish ${plugin.manifest.name}`} onClick={() => onNavigate(`publish:${id}`)}>
-                      {sent?.url || listed ? "Publish an update" : sent ? "Try again" : "Publish"}
+                      {listed || sent?.state === "live" ? "Publish an update" : sent?.state ? "Send again" : "Publish"}
                     </button>
                   </div>
                 </li>

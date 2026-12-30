@@ -1,6 +1,5 @@
 // A plugin the user made: keep it on this PC, or put it in the Plugin Store for everyone. The
-// page shows it as the Store will. Swoop checks it and sends it for review with the user's
-// GitHub account; without one it saves the package and the user attaches it on GitHub.
+// page shows it as the Store will, filled in from the card itself, so one button sends it.
 
 import { useEffect, useState } from "react";
 import { useApp } from "../../App";
@@ -17,14 +16,26 @@ import "./settings.css";
 /** Also in src-tauri/src/plugin_store.rs. */
 const CATEGORIES = ["Productivity", "Information", "Media", "Developer", "System", "Home", "Fun", "Other"];
 
+/** The category a plugin most likely belongs in. The user sees it and can pick another. */
+const LIKELY: [string, RegExp][] = [
+  ["Fun", /\b(games?|jokes?|dice|pets?|memes?|quiz)\b/],
+  ["Developer", /\b(git|code|api|json|regex|docker|deploys?|terminal|colou?rs?)\b/],
+  ["Media", /\b(music|songs?|videos?|youtube|spotify|podcasts?|photos?|sounds?)\b/],
+  ["System", /\b(cpu|memory|ram|battery|disk|fans?|wi-?fi|network|screen|windows?|volume|brightness|system)\b/],
+  ["Home", /\b(lights?|home|lamps?|thermostat|plants?|tea|coffee|recipes?)\b/],
+  ["Information", /\b(weather|news|stocks?|prices?|moon|sky|flights?|maps?|world|currency|rain|sun)\b/],
+  ["Productivity", /\b(to-?dos?|tasks?|timers?|focus|notes?|calendar|habits?|study|exams?|track(er|s)?|practice)\b/],
+];
+export const likelyCategory = ({ name, description }: { name: string; description: string }) =>
+  LIKELY.find(([, words]) => words.test(`${name} ${description}`.toLowerCase()))?.[0] ?? "Other";
+
 /** Where a plugin the user made is. `inStore` is the version the Store has. */
 export function publishState(sent?: SentPlugin, inStore?: string): string {
-  if (inStore && inStore === (sent?.version ?? inStore)) return `In the Store, version ${inStore}`;
-  if (sent) return sent.url ? `Version ${sent.version} is waiting for review` : "Finish sending it on GitHub";
-  return "Only on this PC";
+  const live = sent?.state === "live" ? sent.version : inStore;
+  if (sent?.state === "waiting" && inStore !== sent.version) return `Version ${sent.version} is waiting for review`;
+  if (sent?.state === "refused") return `Needs a change: ${sent.reason}`;
+  return live ? `In the Store, version ${live}` : "Only on this PC";
 }
-
-const openUrl = (url: string) => void api.openResult({ type: "open_url", url }).catch(() => undefined);
 
 /** Its two ways to other people, on a plugin's own page. */
 export function PublishRow({ plugin, onPublish }: { plugin: PluginInfo; onPublish: () => void }) {
@@ -50,7 +61,7 @@ export function PublishRow({ plugin, onPublish }: { plugin: PluginInfo; onPublis
       <div className="prefs-rows">
         <PrefRow title="Plugin Store" description={publishState(sent)}>
           <button type="button" className="btn" onClick={onPublish}>
-            {sent ? "Publish again" : "Publish"}
+            {sent?.state === "live" ? "Publish an update" : sent?.state ? "Send again" : "Publish"}
           </button>
         </PrefRow>
         <PrefRow
@@ -126,10 +137,10 @@ function PublishForm({ plugin, account, onNavigate }: { plugin: PluginInfo; acco
   const [form, setForm] = useState({
     name: before?.name ?? manifest.name,
     description: before?.description ?? manifest.description,
-    author: account.person?.name || settings.userName?.trim() || manifest.author,
-    category: before?.category ?? "",
-    // An update needs a higher number than the one that was sent.
-    version: before?.url && before.version === stable ? stable.replace(/\d+$/, (last) => String(Number(last) + 1)) : stable,
+    author: settings.userName?.trim() || manifest.author,
+    category: before?.category ?? likelyCategory(manifest),
+    // An update needs a higher number than the one in the Store.
+    version: before?.state === "live" && before.version === stable ? stable.replace(/\d+$/, (last) => String(Number(last) + 1)) : stable,
     notes: "",
     icon: before?.icon ?? null,
     photo: before?.photo ?? null,
@@ -137,9 +148,11 @@ function PublishForm({ plugin, account, onNavigate }: { plugin: PluginInfo; acco
   const [channel, setChannel] = useState<"stable" | "beta">(number ? "beta" : "stable");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ file: string | null; url: string } | null>(null);
+  const [done, setDone] = useState(false);
   const set = (patch: Partial<typeof form>) => setForm((now) => ({ ...now, ...patch }));
   const shown = { ...manifest, name: form.name || "Name", icon: form.icon ?? manifest.icon, photo: form.photo ?? manifest.photo };
+  // The card says all of this itself, mostly. Open when something is missing.
+  const [editing, setEditing] = useState(form.name.length < 2 || form.name.length > 30 || form.description.length < 15 || form.description.length > 80 || !form.author.trim() || !(form.photo ?? manifest.photo));
   const text = (key: "name" | "description" | "author" | "notes" | "version") => ({
     className: "input",
     value: form[key],
@@ -159,12 +172,8 @@ function PublishForm({ plugin, account, onNavigate }: { plugin: PluginInfo; acco
     try {
       const version = form.version.trim();
       const full = channel === "beta" ? `${version}-beta.${number && version === stable ? number : 1}` : version;
-      const result = await api.pluginPublish(manifest.id, { ...form, version: full });
-      setDone(result);
-      if (result.file) {
-        openUrl(result.url);
-        await api.openResult({ type: "reveal_path", path: result.file }).catch(() => undefined);
-      }
+      await api.pluginPublish(manifest.id, { ...form, version: full });
+      setDone(true);
     } catch (reason) {
       setError(String(reason));
     } finally {
@@ -176,22 +185,12 @@ function PublishForm({ plugin, account, onNavigate }: { plugin: PluginInfo; acco
     return (
       <div className="publish-sent">
         <PluginLogo manifest={shown} />
-        <RouteHeading>{done.file ? "One step left" : "Sent for review"}</RouteHeading>
+        <RouteHeading>{form.name} is on its way</RouteHeading>
         <p className="plugin-hero-desc" role="status">
-          {done.file
-            ? "Drag the file from your Downloads into the GitHub page and press Create. It's in the Store after a review."
-            : `${form.name} is in the Store as soon as it's reviewed. GitHub tells you when.`}
+          It&apos;s in the Store as soon as it&apos;s reviewed. Your account page says when.
         </p>
         <div className="page-actions">
-          <button type="button" className="btn btn-primary" onClick={() => openUrl(done.url)}>
-            {done.file ? "Open GitHub" : "See the review"}
-          </button>
-          {done.file ? (
-            <button type="button" className="btn" onClick={() => void api.openResult({ type: "reveal_path", path: done.file! }).catch(() => undefined)}>
-              Show the file
-            </button>
-          ) : null}
-          <button type="button" className="btn btn-ghost" onClick={() => onNavigate("account")}>
+          <button type="button" className="btn btn-primary" onClick={() => onNavigate("account")}>
             Done
           </button>
         </div>
@@ -201,6 +200,7 @@ function PublishForm({ plugin, account, onNavigate }: { plugin: PluginInfo; acco
   return (
     <form
       aria-label={`Publish ${manifest.name}`}
+      onInvalidCapture={() => setEditing(true)}
       onSubmit={(event) => {
         event.preventDefault();
         void send();
@@ -217,8 +217,28 @@ function PublishForm({ plugin, account, onNavigate }: { plugin: PluginInfo; acco
           {form.description || "What it does, in one line."} <span>By {form.author.trim() || "you"}.</span>
         </p>
       </div>
+      {before?.state === "refused" ? <StateNotice tone="error" title="It needed a change last time." body={before.reason} /> : null}
       <section className="prefs-group">
-        <h2 className="prefs-group-title">What people see</h2>
+        <div className="prefs-rows">
+          <PrefRow title="Category">
+            <select className="input" aria-label="Category" required value={form.category} onChange={(event) => set({ category: event.target.value })}>
+              <option value="" disabled>
+                Choose
+              </option>
+              {CATEGORIES.map((name) => (
+                <option key={name}>{name}</option>
+              ))}
+            </select>
+          </PrefRow>
+          {before?.state === "live" ? (
+          <PrefRow title="What's new">
+            <input {...text("notes")} className="input input-wide" aria-label="What's new" maxLength={500} placeholder="Faster, new colours" />
+          </PrefRow>
+          ) : null}
+        </div>
+      </section>
+      <details className="more" open={editing} onToggle={(event) => setEditing(event.currentTarget.open)}>
+        <summary>Change what people see</summary>
         <div className="prefs-rows">
           <PrefRow title="Name">
             <input {...text("name")} aria-label="Name" required minLength={2} maxLength={30} />
@@ -242,24 +262,9 @@ function PublishForm({ plugin, account, onNavigate }: { plugin: PluginInfo; acco
             ) : null}
             <PickPicture label="Choose picture" onPick={pick("photo")} />
           </PrefRow>
-          <PrefRow title="Category">
-            <select className="input" aria-label="Category" required value={form.category} onChange={(event) => set({ category: event.target.value })}>
-              <option value="" disabled>
-                Choose
-              </option>
-              {CATEGORIES.map((name) => (
-                <option key={name}>{name}</option>
-              ))}
-            </select>
-          </PrefRow>
           <PrefRow title="Your name">
             <input {...text("author")} aria-label="Your name" required maxLength={40} />
           </PrefRow>
-        </div>
-      </section>
-      <section className="prefs-group">
-        <h2 className="prefs-group-title">This version</h2>
-        <div className="prefs-rows">
           <PrefRow title="Version">
             <input {...text("version")} className="input input-version" aria-label="Version" required pattern="\d+\.\d+\.\d+" title="Three numbers, such as 1.0.0" />
             <SegmentedControl
@@ -269,25 +274,17 @@ function PublishForm({ plugin, account, onNavigate }: { plugin: PluginInfo; acco
               onChange={setChannel}
             />
           </PrefRow>
-          <PrefRow title="What's new">
-            <input {...text("notes")} className="input input-wide" aria-label="What's new" maxLength={500} placeholder={before ? "Faster, new colours" : "First version"} />
-          </PrefRow>
         </div>
-      </section>
-      <p className="plugin-desc">Its code becomes public. Your settings and data stay here.</p>
+      </details>
+      <p className="plugin-desc">Its code becomes public. Your settings and data stay on this PC.</p>
       {error ? <StateNotice tone="error" role="alert" title="Not ready yet." body={error} /> : null}
       <div className="page-actions">
         <button type="submit" className="btn btn-primary" disabled={busy}>
-          {busy ? "Checking…" : account.person ? "Send for review" : "Continue on GitHub"}
+          {busy ? "Sending…" : before?.state === "live" ? "Publish update" : "Publish"}
         </button>
         {error?.startsWith("The card needs a fix") ? (
           <button type="button" className="btn" onClick={() => void runPaiAction({ do: "card", card: "swoop", draft: `Change the ${manifest.name} card: ${error}` })}>
             Ask Swoop to fix it
-          </button>
-        ) : null}
-        {!account.person && account.canSignIn ? (
-          <button type="button" className="btn btn-ghost" onClick={() => onNavigate("account")}>
-            Sign in to send it in one click
           </button>
         ) : null}
       </div>

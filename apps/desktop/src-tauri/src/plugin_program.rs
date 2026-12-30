@@ -430,7 +430,7 @@ fn read_line(from: &mut impl BufRead) -> Option<String> {
 
 /// An installed program: on the path, or where its installer puts it (`(variable, folder)`),
 /// since a path that changed while Swoop runs isn't seen until Swoop restarts.
-fn find(name: &str, places: &[(&str, &str)]) -> Option<PathBuf> {
+pub fn find(name: &str, places: &[(&str, &str)]) -> Option<PathBuf> {
     let known = places.iter().filter_map(|(variable, folder)| Some(Path::new(&std::env::var_os(variable)?).join(folder)));
     std::env::split_paths(&std::env::var_os("PATH")?).chain(known).map(|dir| dir.join(name)).find(|path| path.is_file())
 }

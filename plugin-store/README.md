@@ -1,20 +1,19 @@
 # Swoop Plugin Store
 
-Everything the Store serves lives in this folder on the `main` branch: the app reads `registry.json` and downloads packages from `packages/` (through raw.githubusercontent.com) on every Store visit and refresh. A change here reaches the Store without an app update.
+Everything the Store serves lives in this folder on the `main` branch: the app reads `catalog.json` and downloads packages from `packages/` (through raw.githubusercontent.com) on every Store visit and refresh. A change here reaches the Store without an app update. Until the first plugin is approved there is only `registry.json`, the list that Swoop 2.0 reads; it can't install `.swoop` files, so new plugins don't go in it.
 
 To write a plugin, start with [AUTHORING.md](AUTHORING.md).
 
 ## Publish your plugin
 
 1. In Swoop, click your name at the top right. **Your plugins** lists what you made: press **Publish**. (The plugin's own page has the same button.)
-2. The page shows your plugin as the Store will. Fill in:
-   - **Name**: 2 to 30 letters, and not the name of another plugin.
-   - **Description**: one line of 15 to 80 letters that says what it does.
-   - **Logo** and **picture**: Swoop uses the plugin's own logo and the picture it took of the card, with made-up data. You can choose others: a square logo of at least 128 pixels, and a picture of at least 960 by 540.
-   - **Category**, **your name**, the **version**, and whether it is **Stable** or **Beta**.
-3. Press **Send for review**. Swoop checks the plugin first: the rules for cards, and that no key or folder of yours is in the code. Without a GitHub account in Swoop it saves the file in Downloads and opens GitHub, where you drag it in and press Create.
+2. The page shows your plugin as the Store will, filled in from the card itself. Press **Publish**. No account is needed.
 
-Your account page says when it is waiting for review and when it is in the Store.
+To change something first, open **Change what people see**: the name (2 to 30 letters, not taken by another plugin), a description of one line (15 to 80 letters), the logo (square, at least 128 pixels), the picture (at least 960 by 540), your name, and the version, **Stable** or **Beta**.
+
+Swoop checks the plugin before it goes: the rules for cards, and that no key or folder of yours is in the code. Your account page says when it is waiting for review, in the Store, or needs a change, and why. Sent it again before the review? The newest one counts.
+
+An update is published from the same PC. Your Swoop has a key of its own that says the plugin is yours; from another PC, the reviewer is told someone new sent it.
 
 A plugin you don't publish stays on your PC. To give it to someone yourself, press **Save** under **As a file** on the plugin's page, and send them the `.swoop` file.
 
@@ -32,25 +31,20 @@ A plugin with its own program can do anything on the PC. Swoop says so before it
 - A published version never changes. A fix is a new version.
 - People get stable versions, unless they turn on betas for that plugin. They can go back to any older version.
 
-## Signing in (maintainers)
+## Review and approve (maintainers)
 
-Swoop has no server. "Sign in" is GitHub's device sign-in for a GitHub App owned by this repository's owner:
+What people send is the plugin's source, not a `.swoop` file: a packed Python can't be read, so the Store packs it itself from what was reviewed.
 
-1. On GitHub: Settings > Developer settings > GitHub Apps > New GitHub App. Turn **Webhook** off, turn **Enable Device Flow** on, and turn **Expire user authorization tokens** off.
-2. Permissions: Repository > **Issues: Read and write**, Account > **Gists: Read and write**. Nothing else.
-3. Install it on this repository only.
-4. Put its Client ID (not a secret) in `CLIENT_ID` in `apps/desktop/src-tauri/src/account.rs`.
+1. Your account page lists it under **Waiting for you**. Look at its picture, what it may do and all of its code. With `run`, read it as a program that can do anything on people's PCs: what it reads, sends, starts and deletes, which packages it lists, and where every file in `bundle` comes from. Refuse a `bundle` you can't verify.
+2. Press **Put it in the Store**. Swoop packs exactly what you read as a `.swoop` file and commits it with its hash in `catalog.json` to `main`. A file over 5 MB goes to the `plugins` release instead, a pre-release so the app's updater never sees it. The newest stable version is the listing, and the others are kept under `versions`. Or press **Refuse** and say why.
+3. Install it once from the Store.
 
-While `CLIENT_ID` is empty, Swoop doesn't offer signing in, and publishing goes through the GitHub page. A person who signs in lets Swoop open issues here and make gists for them, and nothing in their own repositories.
+This uses the GitHub sign-in of the [GitHub CLI](https://cli.github.com) on your PC (`gh auth login`), with an account that may push to this repository.
 
-## Review and add a plugin (maintainers)
+`cargo test -p swoop the_catalog` checks every package in the repository against the catalogs.
 
-People send their plugin's source, not a `.swoop` file: a packed Python can't be read, so the Store packs it itself from what was reviewed.
+## The inbox
 
-1. Download the file from the issue (the attachment, or the "Package" link) and read all of its code. Look at its name, logo and picture too. With `run`, read it as a program that can do anything on people's PCs: what it reads, sends, starts and deletes, which packages it lists, and where every file in `bundle` comes from. Refuse a `bundle` you can't verify.
-2. `node plugin-store/add.mjs <file> <path to Swoop.exe>` packs it as a `.swoop` file, works out its hash and updates `registry.json`: the newest stable version is the listing, and the other versions are kept under `versions`.
-3. A file over 5 MB doesn't go into the repository: the script prints the `gh` command that uploads it to the `plugins` release. Create that release once, as a pre-release, so the app's updater never sees it.
-4. `cargo test -p swoop the_catalog` checks every package in the repository against the catalog.
-5. Commit the package and `registry.json` together to `main`, then install it once from the Store.
+Plugins wait for review in a Supabase project: [`inbox/schema.sql`](inbox/schema.sql) is its database and [`inbox/index.ts`](inbox/index.ts) the one function that may touch it. Who sent a plugin is only the hash of their Swoop's random key, and the plugin itself is deleted there once it is approved or refused. To make someone a reviewer, add the `id` in their `%APPDATA%\protonsearch\v2\account.json` to the `reviewers` table; it is there once they opened their account page.
 
-Each source file may be at most 512 KiB, a plugin's source 4 MiB and its `bundle` 8 MiB for a review. `.gitattributes` keeps packages byte for byte, which the hash check depends on. The app checks every download against the catalog's hash before it opens it.
+Each source file may be at most 512 KiB, a plugin's source 4 MiB and its `bundle` 8 MiB; packed, 14 MiB in all. `.gitattributes` keeps packages byte for byte, which the hash check depends on. The app checks every download against the catalog's hash before it opens it.

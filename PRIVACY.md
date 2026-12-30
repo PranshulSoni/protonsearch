@@ -1,6 +1,6 @@
 # Swoop privacy policy
 
-_Applies to Swoop 2.0 for Windows. Last updated: 4 December 2026._
+_Applies to Swoop 2.0 for Windows. Last updated: 30 December 2026._
 
 Swoop indexes and searches your PC on your PC. Your files, file names, search text,
 clipboard, browser history, notes and reminders are stored only in your user folder and are
@@ -34,7 +34,7 @@ Uninstalling Swoop removes the app. To remove your data too, delete that folder.
 | Weather card | When the card shows weather | The city you set (or its coordinates) | Open-Meteo |
 | Update check | When you check for updates, or once after each start if you turn on automatic checks | A request for the latest release | GitHub |
 | Plugin Store | When you open it or install a plugin | Requests for the catalog and the plugin | GitHub |
-| Publishing a plugin | Only when you press **Continue on GitHub** and send the form there | The plugin's code, logo, picture and the name you type; it becomes public. Your settings for it stay on your PC. | GitHub |
+| Publishing a plugin | Only when you press **Publish**; after that, Swoop asks now and then whether it was approved, also when you open your account page | The plugin's code, logo, picture and the name you type; they become public once it is approved. A random key that tells the Store which plugins are yours, and a scrambled form of your internet address until the review, against floods. Your settings for the plugin stay on your PC. | Swoop's inbox, hosted by Supabase; approved plugins are on GitHub |
 | Plugins with the "network" permission | When you use them | Whatever that plugin sends; you approve the permission before installing | The plugin's own services |
 | OCR engines | Only when you choose to download one | A download request | Hugging Face or GitHub, and PyPI for the runtime they share |
 | Installing Pi or Tesseract | Only when you choose to install them | A package download request (Pi from the npm registry, Tesseract through winget) | npm or Microsoft winget sources |

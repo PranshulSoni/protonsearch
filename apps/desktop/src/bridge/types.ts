@@ -439,16 +439,32 @@ export interface PluginSubmission {
   notes: string;
 }
 
-/** What the user filled in when they last published a plugin. `url` is its review, empty when they sent it themselves. */
+/** What the user filled in when they last published a plugin, and what became of it. */
 export interface SentPlugin extends Omit<PluginSubmission, "author" | "notes"> {
-  url: string;
+  /** Empty: it never arrived. */
+  state: "waiting" | "live" | "refused" | "";
+  /** Why it was refused. */
+  reason: string;
 }
 
 export interface Account {
-  /** Their GitHub account, while signed in. */
-  person: { login: string; name: string; picture: string } | null;
-  canSignIn: boolean;
   sent: Record<string, SentPlugin>;
+  /** The Store's owner: `waiting` is what they have to look at. */
+  reviewer: boolean;
+  waiting: { id: string; plugin: string; version: string; name: string; created_at: string; stranger: boolean }[];
+}
+
+/** A plugin someone sent, for the Store's owner (see src-tauri/src/review.rs). */
+export interface PluginReview {
+  manifest: PluginManifest;
+  category: string;
+  notes: string;
+  files: Record<string, string>;
+  /** Names and sizes of what it brings besides its code. */
+  bundle: [string, number][];
+  problems: string[];
+  /** The version and author the Store has. */
+  listed: [string, string] | null;
 }
 
 export interface PluginInfo {

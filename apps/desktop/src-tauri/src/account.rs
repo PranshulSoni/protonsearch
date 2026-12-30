@@ -1,35 +1,29 @@
-//! The user's GitHub account, which plugins are published with, and what they published. Swoop
-//! has no server of its own: signing in is GitHub's device sign-in (a code typed on github.com),
-//! and what a plugin is sent for review with is an issue in Swoop's repository.
-//! All of it is in <data>/account.json; GitHub's key in it is encrypted for this Windows user.
+//! What the user published, and the Store's inbox it waits in (plugin-store/inbox). Nobody signs
+//! in: this Swoop makes a random key the first time it is needed, and the inbox knows by it which
+//! plugins are whose. A reviewer's key also gets what waits for a review.
+//! All of it is in <data>/account.json; the key in it is encrypted for this Windows user.
 
 use std::collections::BTreeMap;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
-/// Swoop's GitHub App: public, not a secret. It may only open issues in Swoop's repository and
-/// make gists. Empty: no signing in, and publishing goes through the GitHub page.
-/// See "Signing in" in plugin-store/README.md.
-const CLIENT_ID: &str = "";
-const REPO: &str = "PranshulSoni/protonsearch";
+use crate::plugins::Manifest;
+
+const INBOX: &str = "https://ulbuomlcboqxsbavzcca.supabase.co/functions/v1/inbox";
+/// Also in plugin-store/inbox/index.ts.
+const MAX_SENT_BYTES: usize = 14 * 1024 * 1024;
 
 static FILE: Mutex<()> = Mutex::new(());
 
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct Person {
-    pub login: String,
-    pub name: String,
-    /// data:image/...
-    pub picture: String,
-}
-
-/// What the user filled in for a plugin when they sent it, for next time.
-#[derive(Serialize, Deserialize, Clone, Debug)]
+/// What the user filled in for a plugin when they sent it, for next time, and what became of it.
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Sent {
     pub name: String,
     pub description: String,
@@ -40,38 +34,42 @@ pub struct Sent {
     pub icon: Option<String>,
     #[serde(default)]
     pub photo: Option<String>,
-    /// The review on GitHub; empty when the user sent it on the page themselves.
+    /// "waiting", "live" or "refused"; empty when it never arrived.
     #[serde(default)]
-    pub url: String,
+    pub state: String,
+    /// Why it was refused.
+    #[serde(default)]
+    pub reason: String,
 }
 
-#[derive(Serialize, Deserialize, Default)]
+/// A plugin that waits for this reviewer.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Waiting {
+    pub id: String,
+    pub plugin: String,
+    pub version: String,
+    pub name: String,
+    pub created_at: String,
+    /// Another Swoop published this plugin before.
+    pub stranger: bool,
+}
+
+#[derive(Serialize, Deserialize, Default, Clone, PartialEq)]
 #[serde(default)]
 struct Saved {
-    person: Option<Person>,
-    key: String,
+    /// The key's hash, as the inbox knows this Swoop. Not a secret.
+    id: String,
+    secret: String,
     sent: BTreeMap<String, Sent>,
+    reviewer: bool,
+    waiting: Vec<Waiting>,
 }
 
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 pub struct Account {
-    person: Option<Person>,
-    can_sign_in: bool,
     sent: BTreeMap<String, Sent>,
-}
-
-/// A sign-in waiting for the user to type `code` at `url`.
-#[derive(Serialize, Clone, Debug)]
-pub struct Code {
-    pub code: String,
-    pub url: String,
-    #[serde(skip)]
-    device: String,
-    #[serde(skip)]
-    every: u64,
-    #[serde(skip)]
-    until: Instant,
+    reviewer: bool,
+    waiting: Vec<Waiting>,
 }
 
 fn path(data_dir: &Path) -> PathBuf {
@@ -90,17 +88,20 @@ fn change(data_dir: &Path, edit: impl FnOnce(&mut Saved)) -> Result<(), String> 
     std::fs::write(path(data_dir), serde_json::to_string_pretty(&saved).map_err(|e| e.to_string())?).map_err(|e| format!("Couldn't save your account: {e}"))
 }
 
+/// What this PC knows, without asking the inbox.
 pub fn get(data_dir: &Path) -> Account {
-    let saved = load(data_dir);
-    Account { person: saved.person, can_sign_in: !CLIENT_ID.is_empty(), sent: saved.sent }
+    let Saved { sent, reviewer, waiting, .. } = load(data_dir);
+    Account { sent, reviewer, waiting }
 }
 
-pub fn sign_out(data_dir: &Path) -> Result<Account, String> {
-    change(data_dir, |saved| {
-        saved.person = None;
-        saved.key.clear();
-    })?;
-    Ok(get(data_dir))
+pub fn published(data_dir: &Path, plugin: &str) -> bool {
+    load(data_dir).sent.get(plugin).is_some_and(|sent| !sent.state.is_empty())
+}
+
+/// Whether there can be news: a plugin of the user waits, or they review.
+pub fn expects_news(data_dir: &Path) -> bool {
+    let saved = load(data_dir);
+    saved.reviewer || saved.sent.values().any(|sent| sent.state == "waiting")
 }
 
 pub fn note_sent(data_dir: &Path, id: &str, sent: Sent) -> Result<(), String> {
@@ -128,209 +129,201 @@ fn sealed(bytes: &[u8], open: bool) -> Option<Vec<u8>> {
     }
 }
 
-fn key(data_dir: &Path) -> Option<String> {
-    let sealed_key = STANDARD.decode(load(data_dir).key).ok().filter(|key| !key.is_empty())?;
-    String::from_utf8(sealed(&sealed_key, true)?).ok()
+/// This Swoop's key, made the first time.
+fn key(data_dir: &Path) -> Result<String, String> {
+    use windows::Win32::Security::Cryptography::{BCryptGenRandom, BCRYPT_USE_SYSTEM_PREFERRED_RNG};
+    static MAKING: Mutex<()> = Mutex::new(());
+    let _one = MAKING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let kept = STANDARD.decode(load(data_dir).secret).ok().filter(|secret| !secret.is_empty());
+    if let Some(key) = kept.and_then(|secret| String::from_utf8(sealed(&secret, true)?).ok()) {
+        return Ok(key);
+    }
+    let failed = "Windows couldn't make a key for your plugins.";
+    let mut bytes = [0u8; 32];
+    // SAFETY: Windows fills the whole buffer.
+    unsafe { BCryptGenRandom(None, &mut bytes, BCRYPT_USE_SYSTEM_PREFERRED_RNG) }.ok().map_err(|_| failed)?;
+    let key: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
+    let secret = STANDARD.encode(sealed(key.as_bytes(), false).ok_or(failed)?);
+    change(data_dir, |saved| {
+        saved.id = format!("{:x}", Sha256::digest(&key));
+        saved.secret = secret;
+    })?;
+    Ok(key)
 }
 
-/// Where GitHub is; tests use their own.
-pub struct GitHub {
-    web: String,
-    api: String,
-    client: String,
+/// Where the inbox is; tests use their own.
+pub struct Inbox {
+    url: String,
     agent: ureq::Agent,
 }
 
-impl Default for GitHub {
+impl Default for Inbox {
     fn default() -> Self {
-        Self::at("https://github.com", "https://api.github.com", CLIENT_ID, true)
+        Self::at(INBOX, true)
     }
 }
 
-impl GitHub {
-    fn at(web: &str, api: &str, client: &str, https_only: bool) -> Self {
-        let agent = ureq::Agent::config_builder().https_only(https_only).http_status_as_error(false).timeout_global(Some(Duration::from_secs(60))).build().into();
-        Self { web: web.into(), api: api.into(), client: client.into(), agent }
+impl Inbox {
+    pub fn at(url: &str, https_only: bool) -> Self {
+        // Long enough for the largest plugin on a slow connection.
+        let agent = ureq::Agent::config_builder().https_only(https_only).http_status_as_error(false).timeout_connect(Some(Duration::from_secs(15))).timeout_global(Some(Duration::from_secs(300))).build().into();
+        Self { url: url.into(), agent }
     }
 
-    /// The answer, and its status.
-    fn send(&self, url: &str, key: Option<&str>, body: Option<&Value>) -> Result<(u16, Value), String> {
-        let offline = |_| "Couldn't connect to GitHub. Check your connection and try again.".to_owned();
-        let key = key.map(|key| format!("Bearer {key}")).unwrap_or_default();
-        let mut response = match body {
-            Some(body) => {
-                let request = self.agent.post(url).header("Accept", "application/json").header("User-Agent", "Swoop");
-                (if key.is_empty() { request } else { request.header("Authorization", &key) }).send_json(body).map_err(offline)?
-            }
-            None => {
-                let request = self.agent.get(url).header("Accept", "application/json").header("User-Agent", "Swoop");
-                (if key.is_empty() { request } else { request.header("Authorization", &key) }).call().map_err(offline)?
-            }
+    /// The answer's bytes, or in plain words why there is none. `id` names a waiting plugin.
+    fn ask(&self, data_dir: &Path, id: Option<&str>, about: Option<&str>, body: Option<&[u8]>) -> Result<Vec<u8>, String> {
+        let url = id.map_or_else(|| self.url.clone(), |id| format!("{}?id={id}", self.url));
+        let key = key(data_dir)?;
+        let answer = match body {
+            Some(body) => self.agent.post(&url).header("X-Swoop-Key", &key).header("X-Swoop-Plugin", about.unwrap_or_default()).send(body),
+            None => self.agent.get(&url).header("X-Swoop-Key", &key).call(),
         };
-        let status = response.status().as_u16();
-        Ok((status, response.body_mut().read_json().unwrap_or(Value::Null)))
-    }
-
-    /// Asks GitHub for a code for the user to type.
-    pub fn code(&self) -> Result<Code, String> {
-        if self.client.is_empty() {
-            return Err("Signing in isn't ready yet in this version of Swoop.".into());
+        let mut answer = answer.map_err(|_| "Couldn't reach the Plugin Store. Check your connection and try again.")?;
+        let bytes = answer.body_mut().with_config().limit(MAX_SENT_BYTES as u64 + 1).read_to_vec().map_err(|_| "The Plugin Store's answer didn't arrive. Try again.")?;
+        if answer.status().is_success() {
+            return Ok(bytes);
         }
-        let (_, answer) = self.send(&format!("{}/login/device/code", self.web), None, Some(&json!({"client_id": self.client})))?;
-        let text = |name: &str| answer[name].as_str().map(str::to_owned).ok_or("GitHub didn't start the sign-in. Try again.");
-        Ok(Code {
-            code: text("user_code")?,
-            // Opened in the browser, so only ever GitHub's own page.
-            url: format!("{}/login/device", self.web),
-            device: text("device_code")?,
-            every: answer["interval"].as_u64().unwrap_or(5),
-            until: Instant::now() + Duration::from_secs(answer["expires_in"].as_u64().unwrap_or(900)),
-        })
+        let why = serde_json::from_slice::<Value>(&bytes).ok().and_then(|why| why["error"].as_str().map(str::to_owned));
+        Err(why.unwrap_or_else(|| "The Plugin Store can't take plugins right now. Try again later.".into()))
     }
 
-    /// Waits until the user typed the code, then keeps who they are. `stop` says they gave up.
-    pub fn wait(&self, data_dir: &Path, code: &Code, stop: &dyn Fn() -> bool) -> Result<Account, String> {
-        let mut every = code.every;
-        let ask = json!({"client_id": self.client, "device_code": code.device, "grant_type": "urn:ietf:params:oauth:grant-type:device_code"});
-        loop {
-            let next = Instant::now() + Duration::from_secs(every);
-            while Instant::now() < next {
-                if stop() {
-                    return Err("Cancelled.".into());
-                }
-                std::thread::sleep(Duration::from_millis(100));
-            }
-            if Instant::now() > code.until {
-                return Err("The code expired. Try again.".into());
-            }
-            // A moment without internet doesn't end the sign-in.
-            let Ok((_, answer)) = self.send(&format!("{}/login/oauth/access_token", self.web), None, Some(&ask)) else { continue };
-            if let Some(key) = answer["access_token"].as_str() {
-                self.keep(data_dir, key)?;
-                return Ok(get(data_dir));
-            }
-            match answer["error"].as_str() {
-                Some("authorization_pending") => {}
-                Some("slow_down") => every = answer["interval"].as_u64().unwrap_or(every + 5),
-                Some("access_denied") => return Err("You said no on GitHub.".into()),
-                _ => return Err("GitHub didn't finish the sign-in. Try again.".into()),
-            }
+    /// Asks what became of the user's plugins, and for a reviewer what waits. True when something changed.
+    pub fn check(&self, data_dir: &Path) -> Result<bool, String> {
+        #[derive(Deserialize)]
+        struct State {
+            plugin: String,
+            version: String,
+            state: String,
+            reason: String,
         }
-    }
-
-    fn keep(&self, data_dir: &Path, key: &str) -> Result<(), String> {
-        let (status, who) = self.send(&format!("{}/user", self.api), Some(key), None)?;
-        let login = who["login"].as_str().filter(|_| status == 200).ok_or("GitHub didn't say who you are. Try again.")?.to_owned();
-        let name = who["name"].as_str().filter(|name| !name.trim().is_empty()).unwrap_or(&login).to_owned();
-        let picture = who["avatar_url"].as_str().and_then(|url| self.picture(url)).unwrap_or_default();
-        let sealed_key = STANDARD.encode(sealed(key.as_bytes(), false).ok_or("Windows couldn't protect your sign-in.")?);
+        #[derive(Deserialize)]
+        struct News {
+            reviewer: bool,
+            sent: Vec<State>,
+            waiting: Vec<Waiting>,
+        }
+        let news: News = serde_json::from_slice(&self.ask(data_dir, None, None, None)?).map_err(|_| "The Plugin Store's answer can't be read. Try again later.")?;
+        let before = load(data_dir);
         change(data_dir, |saved| {
-            saved.person = Some(Person { login, name, picture });
-            saved.key = sealed_key;
-        })
+            saved.reviewer = news.reviewer;
+            saved.waiting = news.waiting;
+            for (plugin, sent) in &mut saved.sent {
+                // The newest comes first.
+                if let Some(now) = news.sent.iter().find(|one| one.plugin == *plugin && one.version == sent.version) {
+                    sent.state.clone_from(&now.state);
+                    sent.reason.clone_from(&now.reason);
+                }
+            }
+        })?;
+        Ok(load(data_dir) != before)
     }
 
-    fn picture(&self, url: &str) -> Option<String> {
-        let mut response = self.agent.get(url).call().ok().filter(|response| response.status().is_success())?;
-        let kind = response.headers().get("content-type")?.to_str().ok()?.to_owned();
-        let bytes = response.body_mut().with_config().limit(1024 * 1024).read_to_vec().ok()?;
-        kind.starts_with("image/").then(|| format!("data:{kind};base64,{}", STANDARD.encode(bytes)))
-    }
-
-    /// Sends a package for review and gives the review's address. None: not signed in, or GitHub
-    /// doesn't let Swoop do it, so the user does it on the page.
-    pub fn submit(&self, data_dir: &Path, file: &str, package: &str, title: &str, about: &str) -> Result<Option<String>, String> {
-        let Some(key) = key(data_dir) else { return Ok(None) };
-        let (status, gist) = self.send(&format!("{}/gists", self.api), Some(&key), Some(&json!({"description": title, "public": false, "files": {file: {"content": package}}})))?;
-        if status == 401 {
-            sign_out(data_dir)?;
-            return Err("GitHub signed you out. Sign in again, then try once more.".into());
+    /// Sends a checked plugin for review.
+    pub fn send(&self, data_dir: &Path, manifest: &Manifest, package: &str) -> Result<(), String> {
+        let mut zip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        let packed = zip.write_all(package.as_bytes()).and_then(|()| zip.finish()).map_err(|e| e.to_string())?;
+        if packed.len() > MAX_SENT_BYTES {
+            return Err("The plugin is too large to send. Save it as a .swoop file and share that instead.".into());
         }
-        let Some(raw) = gist["files"][file]["raw_url"].as_str().filter(|_| status == 201) else { return Ok(None) };
-        let body = format!("{about}\n\nPackage: [{file}]({raw})\n");
-        let (status, issue) = self.send(&format!("{}/repos/{REPO}/issues", self.api), Some(&key), Some(&json!({"title": title, "body": body})))?;
-        Ok(issue["html_url"].as_str().filter(|_| status == 201).map(str::to_owned))
+        let about = STANDARD.encode(json!({"plugin": manifest.id, "version": manifest.version, "name": manifest.name}).to_string());
+        self.ask(data_dir, None, Some(&about), Some(&packed)).map(drop)
     }
+
+    /// A waiting plugin's package, for a reviewer.
+    pub fn open(&self, data_dir: &Path, id: &str) -> Result<Vec<u8>, String> {
+        self.ask(data_dir, Some(id), None, None)
+    }
+
+    /// The reviewer's answer: in the Store, or why not.
+    pub fn decide(&self, data_dir: &Path, id: &str, refused: Option<&str>) -> Result<(), String> {
+        self.ask(data_dir, Some(id), None, Some(json!({"live": refused.is_none(), "reason": refused}).to_string().as_bytes()))?;
+        change(data_dir, |saved| saved.waiting.retain(|one| one.id != id))
+    }
+}
+
+/// A tiny server for tests: answers each request with the next of `answers`, and keeps what was asked.
+#[cfg(test)]
+pub fn stand_in(answers: Vec<(u16, Vec<u8>)>) -> (Inbox, std::sync::Arc<Mutex<Vec<(String, Vec<u8>)>>>) {
+    use std::io::{BufRead, BufReader, Read};
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", server.local_addr().unwrap());
+    let asked = std::sync::Arc::new(Mutex::new(Vec::new()));
+    let log = asked.clone();
+    std::thread::spawn(move || {
+        for (status, answer) in answers {
+            let (mut stream, _) = server.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let (mut head, mut size) = (String::new(), 0);
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if let Some(length) = line.to_lowercase().strip_prefix("content-length:") {
+                    size = length.trim().parse().unwrap();
+                }
+                if line.trim().is_empty() {
+                    break;
+                }
+                head += &line;
+            }
+            let mut body = vec![0; size];
+            reader.read_exact(&mut body).unwrap();
+            log.lock().unwrap().push((head, body));
+            write!(stream, "HTTP/1.1 {status} OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n", answer.len()).unwrap();
+            stream.write_all(&answer).unwrap();
+        }
+    });
+    (Inbox::at(&base, false), asked)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::{BufRead, BufReader, Read, Write};
-    use std::sync::Arc;
-
-    /// A tiny GitHub: answers each request with the next of `answers`, and keeps what was asked.
-    fn github(answers: Vec<(u16, Value)>) -> (GitHub, Arc<Mutex<Vec<String>>>) {
-        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-        let base = format!("http://{}", server.local_addr().unwrap());
-        let asked = Arc::new(Mutex::new(Vec::new()));
-        let log = asked.clone();
-        std::thread::spawn(move || {
-            for (status, answer) in answers {
-                let (mut stream, _) = server.accept().unwrap();
-                let mut reader = BufReader::new(stream.try_clone().unwrap());
-                let (mut head, mut size) = (String::new(), 0);
-                loop {
-                    let mut line = String::new();
-                    reader.read_line(&mut line).unwrap();
-                    if let Some(length) = line.to_lowercase().strip_prefix("content-length:") {
-                        size = length.trim().parse().unwrap();
-                    }
-                    if line.trim().is_empty() {
-                        break;
-                    }
-                    head += &line;
-                }
-                let mut body = vec![0; size];
-                reader.read_exact(&mut body).unwrap();
-                log.lock().unwrap().push(head + &String::from_utf8_lossy(&body));
-                let answer = answer.to_string();
-                write!(stream, "HTTP/1.1 {status} OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}", answer.len()).unwrap();
-            }
-        });
-        (GitHub::at(&base, &base, "swoop-app", false), asked)
-    }
 
     #[test]
-    fn signs_in_sends_a_plugin_and_signs_out() {
+    fn sends_a_plugin_and_hears_what_became_of_it() {
         let data = std::env::temp_dir().join(format!("ps-account-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&data);
-        let (hub, asked) = github(vec![
-            (200, json!({"device_code": "d1", "user_code": "WDJB-MJHT", "interval": 0, "expires_in": 900})),
-            (200, json!({"error": "authorization_pending"})),
-            (200, json!({"access_token": "key-of-alex"})),
-            (200, json!({"login": "alex", "name": "Alex"})),
-            (201, json!({"files": {"moon-1.0.0.psplugin.json": {"raw_url": "https://gist.example/raw"}}})),
-            (201, json!({"html_url": "https://github.com/x/issues/7"})),
-            (201, json!({"files": {"m.json": {"raw_url": "https://gist.example/raw"}}})),
-            (403, json!({"message": "Resource not accessible by integration"})),
-            (401, json!({"message": "Bad credentials"})),
+        let news = |state: &str, waiting: Value| json!({"reviewer": waiting != json!([]), "sent": [{"plugin": "moon", "version": "1.0.0", "state": state, "reason": if state == "refused" { "Too bright." } else { "" }}], "waiting": waiting}).to_string().into_bytes();
+        let one = json!([{"id": "7", "plugin": "sun", "version": "1.0.0", "name": "Sun", "created_at": "2026-12-30", "stranger": false}]);
+        let (inbox, asked) = stand_in(vec![
+            (429, br#"{"error": "Try again tomorrow."}"#.to_vec()),
+            (201, b"{}".to_vec()),
+            (200, news("waiting", json!([]))),
+            (200, news("refused", one)),
+            (200, b"{}".to_vec()),
         ]);
-        let send = |file: &str| hub.submit(&data, file, "{}", "Plugin: Moon 1.0.0", "The moon.");
-        assert_eq!(send("m.json"), Ok(None), "not signed in: nothing is sent");
+        let manifest: Manifest = serde_json::from_value(json!({"id": "moon", "name": "Möon", "version": "1.0.0", "apiVersion": 1})).unwrap();
+        assert_eq!(inbox.send(&data, &manifest, "code").unwrap_err(), "Try again tomorrow.");
+        inbox.send(&data, &manifest, "code").unwrap();
+        note_sent(&data, "moon", Sent { version: "1.0.0".into(), state: "waiting".into(), ..Sent::default() }).unwrap();
+        assert!(expects_news(&data) && !inbox.check(&data).unwrap(), "nothing new");
+        assert!(inbox.check(&data).unwrap());
+        let now = get(&data);
+        assert_eq!((now.sent["moon"].state.as_str(), now.sent["moon"].reason.as_str(), now.waiting.len()), ("refused", "Too bright.", 1));
+        inbox.decide(&data, "7", Some("No.")).unwrap();
+        assert!(get(&data).waiting.is_empty());
 
-        let code = hub.code().unwrap();
-        assert_eq!(code.code, "WDJB-MJHT");
-        let account = hub.wait(&data, &code, &|| false).unwrap();
-        assert_eq!(account.person, Some(Person { login: "alex".into(), name: "Alex".into(), picture: String::new() }));
-        assert!(!std::fs::read_to_string(path(&data)).unwrap().contains("key-of-alex"), "the key is saved encrypted");
-
-        assert_eq!(send("moon-1.0.0.psplugin.json").unwrap().as_deref(), Some("https://github.com/x/issues/7"));
-        let last = asked.lock().unwrap().last().unwrap().clone();
-        assert!(last.starts_with("POST /repos/PranshulSoni/protonsearch/issues") && last.contains("Bearer key-of-alex") && last.contains("https://gist.example/raw"), "{last}");
-        assert_eq!(send("m.json"), Ok(None), "GitHub refuses the issue: the user does it on the page");
-        assert!(send("m.json").is_err());
-        assert!(get(&data).person.is_none(), "signed out once GitHub no longer takes the key");
+        let asked = asked.lock().unwrap();
+        let header = |at: usize, name: &str| asked[at].0.lines().find_map(|line| line.to_lowercase().starts_with(name).then(|| line[name.len()..].trim().to_owned())).unwrap();
+        let key = header(0, "x-swoop-key:");
+        assert!(key.len() == 64 && asked.iter().enumerate().all(|(at, _)| header(at, "x-swoop-key:") == key), "one key for good");
+        assert!(String::from_utf8(STANDARD.decode(header(1, "x-swoop-plugin:")).unwrap()).unwrap().contains("Möon"));
+        let mut text = String::new();
+        std::io::Read::read_to_string(&mut flate2::read::GzDecoder::new(&asked[1].1[..]), &mut text).unwrap();
+        assert_eq!(text, "code");
+        assert!(asked[4].0.starts_with("POST /?id=7 ") && asked[4].1.starts_with(br#"{"live":false,"reason":"No."}"#), "{}", asked[4].0);
+        let file = std::fs::read_to_string(path(&data)).unwrap();
+        assert!(!file.contains(&key) && file.contains(&format!("{:x}", Sha256::digest(&key))), "the key is saved encrypted");
         std::fs::remove_dir_all(&data).unwrap();
     }
 
     #[test]
-    fn a_sign_in_can_be_cancelled_or_refused() {
-        let data = std::env::temp_dir().join("ps-account-none");
-        let code = |every| Code { code: String::new(), url: String::new(), device: String::new(), every, until: Instant::now() + Duration::from_secs(60) };
-        assert_eq!(github(vec![]).0.wait(&data, &code(60), &|| true).err().as_deref(), Some("Cancelled."));
-        let refused = github(vec![(200, json!({"error": "access_denied"}))]).0.wait(&data, &code(0), &|| false);
-        assert_eq!(refused.err().as_deref(), Some("You said no on GitHub."));
-        assert!(!path(&data).exists());
+    fn reads_an_account_from_before_the_inbox() {
+        let data = std::env::temp_dir().join(format!("ps-account-old-{}", std::process::id()));
+        std::fs::create_dir_all(&data).unwrap();
+        std::fs::write(path(&data), r#"{"person":null,"key":"","sent":{"moon":{"name":"Moon","description":"","category":"Fun","version":"1.0.0","url":""}}}"#).unwrap();
+        assert_eq!(get(&data).sent["moon"].category, "Fun");
+        assert!(!published(&data, "moon") && !expects_news(&data));
+        std::fs::remove_dir_all(&data).unwrap();
     }
 }

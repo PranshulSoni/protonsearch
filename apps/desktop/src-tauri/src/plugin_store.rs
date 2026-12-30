@@ -14,16 +14,16 @@ use crate::plugins::{self, Manifest, PluginInfo};
 const STORE_BASE: &str = "https://raw.githubusercontent.com/PranshulSoni/protonsearch/main/plugin-store";
 /// Where `.swoop` files too large for the repository are: a program with its packages can be 100 MB.
 const LARGE_BASE: &str = "https://github.com/PranshulSoni/protonsearch/releases/download/plugins";
-/// Where people send plugins for review.
-const SUBMIT_URL: &str = "https://github.com/PranshulSoni/protonsearch/issues/new";
+/// The catalog in plugin-store/. It is made when the first plugin is approved (review.rs).
+pub const CATALOG: &str = "catalog.json";
 /// ponytail: every listing's logo and photo are in the catalog itself; give them their own
 /// files once it passes a few MB.
 const MAX_REGISTRY_BYTES: u64 = 16 * 1024 * 1024;
-const MAX_PACKAGE_BYTES: u64 = 5 * 1024 * 1024;
+pub const MAX_PACKAGE_BYTES: u64 = 5 * 1024 * 1024;
 const MAX_SWOOP_BYTES: u64 = 1024 * 1024 * 1024;
-/// GitHub takes text files up to this size for a review; `bundle` goes along as text.
+/// What a plugin may bring for a review: the inbox takes 14 MB in all.
 const MAX_BUNDLE_BYTES: u64 = 8 * 1024 * 1024;
-const CATEGORIES: &[&str] = &["Productivity", "Information", "Media", "Developer", "System", "Home", "Fun", "Other"];
+pub const CATEGORIES: &[&str] = &["Productivity", "Information", "Media", "Developer", "System", "Home", "Fun", "Other"];
 
 #[derive(Deserialize)]
 struct Registry {
@@ -140,7 +140,7 @@ impl Release {
 }
 
 /// Why the Store can't carry a plugin.
-fn store_problem(manifest: &Manifest) -> Result<(), String> {
+pub fn store_problem(manifest: &Manifest) -> Result<(), String> {
     let (major, minor, patch, beta) = plugins::version(&manifest.version).ok_or("Invalid version.")?;
     let plain = format!("{major}.{minor}.{patch}");
     if manifest.version != plain && manifest.version != format!("{plain}-beta.{beta}") {
@@ -211,7 +211,12 @@ fn parse_registry(bytes: &[u8]) -> Result<Registry, String> {
 }
 
 fn fetch_registry() -> Result<Registry, String> {
-    parse_registry(&get(&format!("{STORE_BASE}/registry.json"), MAX_REGISTRY_BYTES, &|_| ())?)
+    // Swoop 2.0 reads registry.json, up to 1 MB and without .swoop files, so that one stays as it is.
+    let bytes = match get(&format!("{STORE_BASE}/{CATALOG}"), MAX_REGISTRY_BYTES, &|_| ()) {
+        Err(error) if error.contains("HTTP 404") => get(&format!("{STORE_BASE}/registry.json"), MAX_REGISTRY_BYTES, &|_| ()),
+        answer => answer,
+    };
+    parse_registry(&bytes?)
 }
 
 pub fn list(data_dir: &Path) -> Result<Vec<Listing>, String> {
@@ -315,19 +320,20 @@ pub struct Submission {
 
 /// A checked package.
 struct Ready {
-    file: String,
     text: String,
-    title: String,
-    about: String,
     manifest: Manifest,
 }
 
-/// How a plugin went out. Without `file` it is sent and `url` is its review; with it, the user
-/// attaches that file on the page at `url` themselves.
-#[derive(Serialize, Debug)]
-pub struct Published {
-    file: Option<std::path::PathBuf>,
-    url: String,
+/// What is sent for a review: the plugin's source, not a packed file nobody can read.
+#[derive(Serialize, Deserialize)]
+pub struct Source {
+    pub manifest: Manifest,
+    pub files: BTreeMap<String, String>,
+    #[serde(default)]
+    pub bundle: BTreeMap<String, String>,
+    pub category: String,
+    #[serde(default)]
+    pub notes: String,
 }
 
 /// Text that must never be published: keys, and the Windows account's folder.
@@ -418,17 +424,13 @@ fn prepare(data_dir: &Path, id: &str, form: &Submission) -> Result<Ready, String
     // The Store packs it again from what was reviewed, so its own image stays here.
     let bundle = image::bundle(data_dir, &manifest, MAX_BUNDLE_BYTES)?;
     manifest.image = String::new();
-    Ok(Ready {
-        file: format!("{id}-{}.psplugin.json", manifest.version),
-        title: format!("Plugin: {} {}", manifest.name, manifest.version),
-        about: format!("{}\n\nBy {}. Category: {}\n\n{notes}", manifest.description, manifest.author, form.category),
-        text: serde_json::json!({"manifest": manifest, "files": files, "bundle": bundle, "category": form.category, "notes": notes}).to_string(),
-        manifest,
-    })
+    let source = Source { manifest, files, bundle, category: form.category.clone(), notes };
+    Ok(Ready { text: serde_json::to_string(&source).map_err(|e| e.to_string())?, manifest: source.manifest })
 }
 
-/// Why the Store can't take this version of a plugin beside what it has.
-fn taken(registry: &Registry, manifest: &Manifest) -> Option<String> {
+/// Why the Store can't take this version of a plugin beside what it has. `known`: it is the
+/// author's own, so they may have changed their name.
+fn taken(registry: &Registry, manifest: &Manifest, known: bool) -> Option<String> {
     let same = |a: &str, b: &str| a.trim().to_lowercase() == b.trim().to_lowercase();
     for listed in &registry.plugins {
         if listed.manifest.id != manifest.id {
@@ -437,7 +439,7 @@ fn taken(registry: &Registry, manifest: &Manifest) -> Option<String> {
             }
             continue;
         }
-        if !same(&listed.manifest.author, &manifest.author) {
+        if !known && !same(&listed.manifest.author, &manifest.author) {
             return Some(format!("The Store already has this plugin, by {}.", listed.manifest.author));
         }
         if std::iter::once(listed).chain(&listed.versions).any(|one| one.manifest.version == manifest.version) {
@@ -447,26 +449,15 @@ fn taken(registry: &Registry, manifest: &Manifest) -> Option<String> {
     None
 }
 
-/// Checks a plugin and sends it for review with the user's GitHub account. Not signed in, its
-/// package goes to `folder` and the user attaches it on GitHub: nothing is sent.
-pub fn publish(data_dir: &Path, folder: &Path, id: &str, form: &Submission) -> Result<Published, String> {
+/// Checks a plugin and sends it for review.
+pub fn publish(data_dir: &Path, id: &str, form: &Submission) -> Result<(), String> {
     let ready = prepare(data_dir, id, form)?;
     // What can't be packed doesn't work on another PC.
     image::ready(data_dir, id)?;
-    if let Some(problem) = taken(&fetch_registry()?, &ready.manifest) {
+    if let Some(problem) = taken(&fetch_registry()?, &ready.manifest, account::published(data_dir, id)) {
         return Err(problem);
     }
-    let sent = account::GitHub::default().submit(data_dir, &ready.file, &ready.text, &ready.title, &ready.about)?;
-    let published = match &sent {
-        Some(url) => Published { file: None, url: url.clone() },
-        None => {
-            let file = folder.join(&ready.file);
-            std::fs::write(&file, &ready.text).map_err(|error| format!("Couldn't save the file: {error}"))?;
-            let body = format!("**Drag `{}` from your Downloads folder into this box, then press Create.**\n\n{}", ready.file, ready.about);
-            let url = url::Url::parse_with_params(SUBMIT_URL, [("title", &ready.title), ("body", &body)]).map_err(|e| e.to_string())?;
-            Published { file: Some(file), url: url.into() }
-        }
-    };
+    account::Inbox::default().send(data_dir, &ready.manifest, &ready.text)?;
     account::note_sent(data_dir, id, account::Sent {
         name: ready.manifest.name,
         description: ready.manifest.description,
@@ -474,9 +465,56 @@ pub fn publish(data_dir: &Path, folder: &Path, id: &str, form: &Submission) -> R
         version: ready.manifest.version,
         icon: form.icon.clone(),
         photo: form.photo.clone(),
-        url: sent.unwrap_or_default(),
-    })?;
-    Ok(published)
+        state: "waiting".into(),
+        reason: String::new(),
+    })
+}
+
+/// The catalog with one more version in it.
+pub fn with(registry: &[u8], source: &Source, manifest: Manifest, sha256: String, size: u64) -> Result<Vec<u8>, String> {
+    let mut registry = parse_registry(registry)?;
+    if let Some(problem) = taken(&registry, &manifest, true) {
+        return Err(problem);
+    }
+    let old = registry.plugins.iter().position(|release| release.manifest.id == manifest.id).map(|at| registry.plugins.remove(at));
+    let new = Release { manifest, category: source.category.clone(), sha256, size: Some(size), notes: source.notes.clone(), versions: Vec::new() };
+    let art = |release: &Release| release.manifest.photo.is_some().then(|| (release.manifest.icon.clone(), release.manifest.photo.clone()));
+    let pictures = art(&new).or_else(|| old.as_ref().and_then(art));
+    let mut all = vec![new];
+    if let Some(mut old) = old {
+        all.append(&mut old.versions);
+        all.push(old);
+    }
+    all.sort_by_key(|release| std::cmp::Reverse(plugins::version(&release.manifest.version)));
+    // The newest stable version is the listing; the others keep only what installing them needs.
+    let mut top = all.remove(all.iter().position(|release| !plugins::is_beta(&release.manifest.version)).unwrap_or(0));
+    top.category.clone_from(&source.category);
+    if let (None, Some((icon, photo))) = (&top.manifest.photo, pictures) {
+        top.manifest.icon = top.manifest.icon.or(icon);
+        top.manifest.photo = photo;
+    }
+    top.versions = all.into_iter().map(|release| Release { manifest: plain(&release.manifest), ..release }).collect();
+    registry.plugins.push(top);
+    registry.plugins.sort_by_key(|release| release.manifest.name.to_lowercase());
+    // `versions` stays out of a release's own JSON: its approval is a hash of that.
+    let plugins: Vec<serde_json::Value> = registry
+        .plugins
+        .iter()
+        .map(|release| {
+            let mut entry = serde_json::to_value(release)?;
+            entry["versions"] = serde_json::to_value(&release.versions)?;
+            Ok(entry)
+        })
+        .collect::<serde_json::Result<_>>()
+        .map_err(|e| e.to_string())?;
+    let text = serde_json::to_vec_pretty(&serde_json::json!({"schema_version": registry.schema_version, "plugins": plugins})).map_err(|e| e.to_string())?;
+    parse_registry(&text)?;
+    Ok(text)
+}
+
+/// What the Store has of a plugin: its version and author.
+pub fn listed(id: &str) -> Result<Option<(String, String)>, String> {
+    Ok(fetch_registry()?.plugins.into_iter().find(|release| release.manifest.id == id).map(|release| (release.manifest.version, release.manifest.author)))
 }
 
 #[cfg(test)]
@@ -593,8 +631,10 @@ mod tests {
     #[test]
     fn the_catalog_matches_its_packages() {
         let store = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plugin-store");
-        let registry = parse_registry(&std::fs::read(store.join("registry.json")).unwrap()).unwrap();
-        for release in registry.plugins.iter().flat_map(|top| std::iter::once(top).chain(&top.versions)) {
+        let lists = ["registry.json", CATALOG].iter().filter_map(|name| std::fs::read(store.join(name)).ok());
+        let plugins: Vec<_> = lists.flat_map(|text| parse_registry(&text).unwrap().plugins).collect();
+        assert!(!plugins.is_empty());
+        for release in plugins.iter().flat_map(|top| std::iter::once(top).chain(&top.versions)) {
             let url = release.url().unwrap();
             // Large files are in a GitHub release, not in the repository.
             if url.starts_with(LARGE_BASE) {
@@ -631,14 +671,9 @@ mod tests {
             photo: Some("data:image/webp;base64,AAAA".into()),
         };
         let check = |form: Submission| prepare(&data, "moon", &form);
-        // With SWOOP_LIVE=1, against the real catalog too. Not signed in, so nothing is sent.
-        if std::env::var_os("SWOOP_LIVE").is_some() {
-            let out = publish(&data, &data, "moon", &form()).unwrap();
-            assert!(out.file.is_some_and(|file| file.is_file()) && out.url.starts_with(SUBMIT_URL), "{}", out.url);
-            assert!(serde_json::to_string(&account::get(&data)).unwrap().contains("Moon Phase"));
-        }
         let ready = check(form()).unwrap_or_else(|error| panic!("{error}"));
-        assert_eq!((ready.manifest.name.as_str(), ready.file.as_str()), ("Moon Phase", "moon-1.0.0.psplugin.json"));
+        assert_eq!(ready.manifest.name, "Moon Phase");
+        assert_eq!(serde_json::from_str::<Source>(&ready.text).unwrap().files["card.html"], "<p>Full moon</p>");
         for (what, wrong) in [
             ("name", Submission { name: "M".into(), ..form() }),
             ("Describe", Submission { description: "Moon.".into(), ..form() }),
@@ -661,11 +696,31 @@ mod tests {
         let registry = |listed: serde_json::Value| parse_registry(&serde_json::to_vec(&serde_json::json!({"schema_version": 1, "plugins": [listed]})).unwrap()).unwrap();
         let mine = |id: &str, name: &str, version: &str, author: &str| Manifest { id: id.into(), name: name.into(), version: version.into(), author: author.into(), ..ready.manifest.clone() };
         let registry = registry(listed);
-        assert!(taken(&registry, &mine("moon", "example", "1.0.0", "Mira")).unwrap().contains("another name"));
-        assert!(taken(&registry, &mine("example", "Example", "1.1.0", "Mira")).unwrap().contains("by Alex"));
-        assert!(taken(&registry, &mine("example", "Example", "1.0.0", "alex")).unwrap().contains("higher number"));
-        assert!(taken(&registry, &mine("example", "Example", "1.1.0", "Alex")).is_none());
+        assert!(taken(&registry, &mine("moon", "example", "1.0.0", "Mira"), false).unwrap().contains("another name"));
+        assert!(taken(&registry, &mine("example", "Example", "1.1.0", "Mira"), false).unwrap().contains("by Alex"));
+        assert!(taken(&registry, &mine("example", "Example", "1.1.0", "Mira"), true).is_none(), "the author changed their name");
+        assert!(taken(&registry, &mine("example", "Example", "1.0.0", "alex"), false).unwrap().contains("higher number"));
+        assert!(taken(&registry, &mine("example", "Example", "1.1.0", "Alex"), false).is_none());
         std::fs::remove_dir_all(&data).unwrap();
+    }
+
+    #[test]
+    fn an_approved_plugin_joins_the_catalog() {
+        let add = |catalog: &[u8], version: &str, photo: Option<&str>| {
+            let mut manifest: Manifest = serde_json::from_value(release(version)["manifest"].clone()).unwrap();
+            manifest.photo = photo.map(str::to_owned);
+            let source = Source { manifest: manifest.clone(), files: BTreeMap::new(), bundle: BTreeMap::new(), category: "Fun".into(), notes: version.into() };
+            with(catalog, &source, manifest, "0".repeat(64), 7)
+        };
+        let empty = br#"{"schema_version": 1, "plugins": []}"#;
+        let catalog = add(empty, "1.0.0", Some("data:image/webp;base64,AAAA")).unwrap();
+        assert!(add(&catalog, "1.0.0", None).unwrap_err().contains("already in the Store"));
+        let catalog = add(&add(&catalog, "2.0.0-beta.1", None).unwrap(), "1.1.0", None).unwrap();
+        let listed = parse_registry(&catalog).unwrap().plugins.remove(0);
+        assert_eq!((listed.manifest.version.as_str(), listed.notes.as_str(), listed.size), ("1.1.0", "1.1.0", Some(7)));
+        assert!(listed.manifest.photo.is_some(), "a version without a picture keeps the last one");
+        let others: Vec<_> = listed.versions.iter().map(|one| (one.manifest.version.as_str(), one.manifest.photo.is_none())).collect();
+        assert_eq!(others, [("2.0.0-beta.1", true), ("1.0.0", true)]);
     }
 
     #[test]

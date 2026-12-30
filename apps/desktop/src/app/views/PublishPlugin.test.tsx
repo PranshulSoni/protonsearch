@@ -3,10 +3,11 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import * as app from "../../App";
 import { api } from "../../bridge/api";
-import type { Account, PluginInfo } from "../../bridge/types";
+import type { Account, PluginInfo, SentPlugin } from "../../bridge/types";
 import AccountView from "./AccountView";
 import PluginFile from "./PluginFile";
-import PublishPlugin, { publishState, PublishRow } from "./PublishPlugin";
+import PublishPlugin, { likelyCategory, publishState, PublishRow } from "./PublishPlugin";
+import ReviewPlugin from "./ReviewPlugin";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root;
@@ -20,59 +21,56 @@ const plugin = (run: string[] = []): PluginInfo => ({
   manifest: { id: "moon", name: "Moon", version: "1.0.0", description: "Shows tonight's moon.", author: "", apiVersion: 1, permissions: [], config: [], dependencies: {}, card: "card.html", run },
   builtin: false, enabled: true, runnable: true, issues: [], config: {},
 });
-const nobody: Account = { person: null, canSignIn: true, sent: {} };
-const alex: Account = { ...nobody, person: { login: "alex", name: "Alex", picture: "" } };
+const nobody: Account = { sent: {}, reviewer: false, waiting: [] };
+const moon: SentPlugin = { name: "Moon", description: "Shows tonight's moon.", category: "Fun", version: "1.0.0", icon: null, photo: null, state: "waiting", reason: "" };
 
-async function show(page: ReactNode, account: Account) {
+async function show(page: ReactNode, account: Account, photo?: string) {
   vi.spyOn(app, "useApp").mockReturnValue({ settings: { userName: "Mira" }, updateSettings: vi.fn() } as never);
-  vi.spyOn(api, "pluginsList").mockResolvedValue([plugin()]);
+  vi.spyOn(api, "pluginsList").mockResolvedValue([{ ...plugin(), manifest: { ...plugin().manifest, photo } }]);
   vi.spyOn(api, "pluginStoreList").mockResolvedValue([]);
   vi.spyOn(api, "account").mockResolvedValue(account);
+  vi.spyOn(api, "accountCheck").mockResolvedValue();
   const container = document.body.appendChild(document.createElement("div"));
   root = createRoot(container);
   await act(async () => root.render(page));
   const button = (label: string) => [...container.querySelectorAll("button")].find((item) => item.textContent === label)!;
   return { container, button };
 }
-async function choose(container: HTMLElement, category: string) {
-  await act(async () => {
-    const select = container.querySelector("select")!;
-    select.value = category;
-    select.dispatchEvent(new Event("change", { bubbles: true }));
-  });
-  await act(async () => container.querySelector("form")!.requestSubmit());
-}
 
-it("sends a plugin for review once everything people see is filled in", async () => {
-  const publish = vi.spyOn(api, "pluginPublish").mockResolvedValue({ file: null, url: "https://github.com/x/issues/7" });
-  const opened = vi.spyOn(api, "openResult").mockResolvedValue({ ok: true, message: "" });
-  const { container, button } = await show(<PublishPlugin id="moon" onNavigate={vi.fn()} />, alex);
-  expect(container.querySelector(".publish-preview")!.textContent).toContain("By Alex.");
-  await act(async () => button("Beta").click());
-  await act(async () => container.querySelector("form")!.requestSubmit());
-  expect(publish, "a category is required").not.toHaveBeenCalled();
-  await choose(container, "Fun");
-  expect(publish).toHaveBeenCalledWith("moon", { name: "Moon", description: "Shows tonight's moon.", author: "Alex", category: "Fun", version: "1.0.0-beta.1", notes: "", icon: null, photo: null });
-  expect(container.textContent).toContain("Sent for review");
-  expect(opened, "nothing opens by itself").not.toHaveBeenCalled();
+it("publishes a finished card with one click", async () => {
+  const publish = vi.spyOn(api, "pluginPublish").mockResolvedValue();
+  const go = vi.fn();
+  const { container, button } = await show(<PublishPlugin id="moon" onNavigate={go} />, nobody, "data:image/webp;base64,AAAA");
+  expect(container.querySelector(".publish-preview")!.textContent).toContain("By Mira.");
+  expect(container.querySelector("details")!.open, "nothing is missing").toBe(false);
+  await act(async () => button("Publish").click());
+  expect(publish).toHaveBeenCalledWith("moon", { name: "Moon", description: "Shows tonight's moon.", author: "Mira", category: "Information", version: "1.0.0", notes: "", icon: null, photo: null });
+  expect(container.textContent).toContain("Moon is on its way");
+  await act(async () => button("Done").click());
+  expect(go).toHaveBeenCalledWith("account");
 });
 
-it("hands over to the GitHub page without an account", async () => {
-  vi.spyOn(api, "pluginPublish").mockResolvedValue({ file: "C:\\moon.json", url: "https://github.com/x" });
-  const opened = vi.spyOn(api, "openResult").mockResolvedValue({ ok: true, message: "" });
-  const { container, button } = await show(<PublishPlugin id="moon" onNavigate={vi.fn()} />, nobody);
-  expect(button("Continue on GitHub")).toBeTruthy();
-  await choose(container, "Fun");
-  expect(opened.mock.calls.map(([action]) => action.type)).toEqual(["open_url", "reveal_path"]);
-  expect(container.querySelector('[role="status"]')?.textContent).toContain("Drag the file");
+it("shows what is missing, why it was refused, and offers the next version of one in the Store", async () => {
+  const { container } = await show(<PublishPlugin id="moon" onNavigate={vi.fn()} />, { ...nobody, sent: { moon: { ...moon, state: "refused", reason: "Too bright." } } });
+  expect(container.querySelector("details")!.open, "it has no picture").toBe(true);
+  expect(container.textContent).toContain("Too bright.");
+  await act(async () => root.unmount());
+  const live = await show(<PublishPlugin id="moon" onNavigate={vi.fn()} />, { ...nobody, sent: { moon: { ...moon, state: "live" } } });
+  expect(live.container.querySelector<HTMLInputElement>('[aria-label="Version"]')!.value).toBe("1.0.1");
+  expect(live.button("Publish update")).toBeTruthy();
+});
+
+it("guesses the category", () => {
+  const guess = (name: string, description = "") => likelyCategory({ name, description });
+  expect([guess("Tea Timer"), guess("Fan Speed"), guess("YouTube Time"), guess("Latest", "The newest headlines")]).toEqual(["Home", "System", "Media", "Other"]);
 });
 
 it("says where each plugin is", () => {
-  const sent = { name: "Moon", description: "", category: "Fun", version: "1.1.0", icon: null, photo: null, url: "https://github.com/x" };
   expect(publishState()).toBe("Only on this PC");
-  expect(publishState({ ...sent, url: "" })).toContain("Finish");
-  expect(publishState(sent, "1.0.0")).toBe("Version 1.1.0 is waiting for review");
-  expect(publishState(sent, "1.1.0")).toBe("In the Store, version 1.1.0");
+  expect(publishState({ ...moon, state: "" })).toBe("Only on this PC");
+  expect(publishState({ ...moon, version: "1.1.0" }, "1.0.0")).toBe("Version 1.1.0 is waiting for review");
+  expect(publishState({ ...moon, state: "live" })).toBe("In the Store, version 1.0.0");
+  expect(publishState({ ...moon, state: "refused", reason: "Too bright." }, "0.9.0")).toBe("Needs a change: Too bright.");
 });
 
 it("saves a plugin with its own program as one file, and says why when it can't", async () => {
@@ -100,15 +98,35 @@ it("shows what an opened file may do before it is added", async () => {
   expect(go).toHaveBeenCalledWith("plugin:moon");
 });
 
-it("signs in with a code and says when that didn't work", async () => {
-  vi.spyOn(api, "accountSignIn").mockResolvedValue({ code: "WDJB-MJHT", url: "https://github.com/login/device" });
-  const { container, button } = await show(<AccountView onNavigate={vi.fn()} />, nobody);
-  await act(async () => button("Sign in").click());
-  expect(container.querySelector("output")!.textContent).toBe("WDJB-MJHT");
-  await act(async () => void window.dispatchEvent(new CustomEvent("account:changed", { detail: "The code expired. Try again." })));
-  expect(container.querySelector('[role="alert"]')!.textContent).toContain("expired");
-  vi.spyOn(api, "account").mockResolvedValue(alex);
-  await act(async () => void window.dispatchEvent(new CustomEvent("account:changed", { detail: null })));
-  expect(container.textContent).toContain("Signed in as alex");
-  expect(container.querySelector('[role="alert"]')).toBeNull();
+it("shows the Store's owner what waits, its code, and takes a yes or a reason", async () => {
+  const waiting = [{ id: "r1", plugin: "moon", version: "1.0.0", name: "Moon", created_at: "2026-12-30T08:00:00Z", stranger: true }];
+  const go = vi.fn();
+  const account = await show(<AccountView onNavigate={go} />, { ...nobody, reviewer: true, waiting });
+  await act(async () => account.button("Look at it").click());
+  expect(go).toHaveBeenCalledWith("review:r1");
+  await act(async () => root.unmount());
+
+  vi.spyOn(api, "reviewOpen").mockResolvedValue({ manifest: plugin(["python", "app.py"]).manifest, category: "Fun", notes: "", files: { "app.py": "print(1)" }, bundle: [["tool.exe", 2048]], problems: [], listed: null });
+  const decide = vi.spyOn(api, "reviewDecide").mockRejectedValueOnce("GitHub didn't take it.").mockResolvedValue();
+  const { container, button } = await show(<ReviewPlugin id="r1" onNavigate={go} />, { ...nobody, reviewer: true, waiting });
+  expect(container.querySelector('[role="alert"]')!.textContent).toContain("Someone else published");
+  for (const text of ["print(1)", "tool.exe", "Everything: it runs its own program"]) expect(container.textContent).toContain(text);
+  await act(async () => button("Put it in the Store").click());
+  expect(decide).toHaveBeenLastCalledWith("r1", null);
+  expect(container.textContent).toContain("GitHub didn't take it.");
+  await act(async () => button("Refuse").click());
+  expect(button("Refuse it").disabled, "a reason is needed").toBe(true);
+  await act(async () => {
+    const box = container.querySelector("textarea")!;
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, "Too bright.");
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => button("Refuse it").click());
+  expect(decide).toHaveBeenLastCalledWith("r1", "Too bright.");
+  expect(go).toHaveBeenLastCalledWith("account");
+});
+
+it("doesn't show the owner's side to anyone else", async () => {
+  const { container } = await show(<AccountView onNavigate={vi.fn()} />, nobody);
+  expect(container.textContent).not.toContain("Waiting for you");
 });

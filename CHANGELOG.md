@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Publishing a plugin is one click. The page is filled in from the card itself, and nobody needs an account or GitHub. Your account page says when it is in the Store, or what it needs first.
+- For the Store's owner: plugins people send wait on the account page, with everything they run. One button packs one and puts it in the Store, or sends back why not.
 - Every plugin is now one `.swoop` file with everything it needs, like a Docker image: also the Python or Node its program runs on, its packages, and the programs and models it brings. Save one from the plugin's page, send it to anyone, and it works on their PC after a double-click, without installing anything else. Plugins you already have are packed by themselves and run from their own image.
 - Plugins with their own program can be in the Plugin Store. Swoop says what they may do before you install one.
 - AIs that make plugins get rules for this: name every package, bring every other program and file along, and use nothing that only this PC has. Swoop checks it. `swoop plugins pack` and `pack_plugin` save the file.
