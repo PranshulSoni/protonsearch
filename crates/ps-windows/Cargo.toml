@@ -6,8 +6,13 @@ license.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 winreg = { workspace = true }
+# What #[implement] writes its code with; the version windows itself uses.
+windows-core = "0.58"
 windows = { workspace = true, features = [
+    "implement",
     "Win32_Foundation",
+    "Win32_System_Ole",
+    "Win32_System_SystemServices",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Shell",
     "Win32_UI_Shell_Common",

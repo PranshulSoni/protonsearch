@@ -231,6 +231,40 @@ pub fn list_appsfolder() -> anyhow::Result<Vec<AppsFolderEntry>> {
     }
 }
 
+/// Files dragged onto a window: their paths.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Drag {
+    Enter(Vec<String>),
+    Drop(Vec<String>),
+}
+
+/// Lets files be dragged onto a window of this program, from the thread that made it. `on` runs on
+/// that thread; its answer to Enter is whether the files can be dropped.
+pub fn accept_files(window: isize, on: impl Fn(Drag) -> bool + 'static) -> anyhow::Result<()> {
+    #[cfg(windows)]
+    {
+        imp::drop_target::accept_files(window, on)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, on);
+        Ok(())
+    }
+}
+
+/// What Explorer shows for a file or folder, as a PNG at most `size` pixels across.
+pub fn file_picture_png(path: &Path, size: u32) -> Option<Vec<u8>> {
+    #[cfg(windows)]
+    {
+        imp::icons::file_picture_png(path, size).ok()
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (path, size);
+        None
+    }
+}
+
 /// Extract a real Windows icon to a cached PNG and return its path.
 ///
 /// Icons are resolved from the target of a .lnk (so no shortcut overlay arrow)

@@ -116,6 +116,14 @@ type Bridge = {
   pickFolder(): Promise<string | null>;
   /** Files for a message to the agent; empty when cancelled. */
   pickFiles(): Promise<string[]>;
+  /** Asking is what makes nekodrop search for iPhones. */
+  airdropDevices(): Promise<import("./types").AirNearby>;
+  /** Starts nekodrop: in the background, or at its settings. */
+  airdropStart(settings: boolean): Promise<void>;
+  airdropFiles(paths: string[]): Promise<import("./types").AirFile[]>;
+  airdropSend(target: import("./types").AirDevice["target"], paths: string[]): Promise<import("./types").AirJob>;
+  airdropTransfer(id: string): Promise<import("./types").AirJob>;
+  airdropCancel(id: string): Promise<void>;
   /** Files copied in Explorer, or a copied picture saved as a file. Empty when neither was copied. */
   pasteFiles(): Promise<string[]>;
   /** An attached picture to show; null for any other file. */
@@ -393,6 +401,12 @@ const tauriBridge: Bridge = {
   openWindowsLanguageSettings: () => invoke<void>("open_windows_language_settings"),
   pickFolder: () => invoke<string | null>("pick_folder"),
   pickFiles: () => invoke<string[]>("pick_files"),
+  airdropDevices: () => invoke("airdrop_devices"),
+  airdropStart: (settings) => invoke("airdrop_start", { settings }),
+  airdropFiles: (paths) => invoke("airdrop_files", { paths }),
+  airdropSend: (target, paths) => invoke("airdrop_send", { target, paths }),
+  airdropTransfer: (id) => invoke("airdrop_transfer", { id }),
+  airdropCancel: (id) => invoke("airdrop_cancel", { id }),
   pasteFiles: () => invoke<string[]>("paste_files"),
   picture: (path) => invoke<string | null>("picture", { path }),
   indexCommand: (command) => invoke<void>("index_command", { command }),

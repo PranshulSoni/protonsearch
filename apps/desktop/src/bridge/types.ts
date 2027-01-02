@@ -312,8 +312,44 @@ export type IslandCardId =
   | "calendar"
   | "proton"
   | "opensky"
+  | "airdrop"
   /** A card plugin's own island card. */
   | `plugin:${string}`;
+
+/** A file or folder in the AirDrop card. */
+export interface AirFile {
+  path: string;
+  name: string;
+  /** None for a folder. */
+  size: number | null;
+  /** What Explorer shows for it, as a data address. */
+  picture: string | null;
+}
+
+export interface AirDevice {
+  name: string;
+  /** phone, tablet, laptop or desktop. */
+  kind: string;
+  available: boolean;
+  /** Goes back to nekodrop exactly as it came. */
+  target: { id: string };
+}
+
+export interface AirNearby {
+  /** What is still to do before sending: install nekodrop, start it, let it work with other apps, allow Swoop. */
+  state: "missing" | "closed" | "off" | "locked" | "ready";
+  devices: AirDevice[];
+}
+
+export interface AirJob {
+  id: string;
+  /** preparing, asking, sending, finishing, sent, declined, cancelled, partial, interrupted or failed. */
+  state: string;
+  /** From 0 to 1. */
+  progress: number;
+  terminal: boolean;
+  error?: string;
+}
 
 /** An island calendar entry (kept on this PC). start/end are local ISO, or YYYY-MM-DD when allDay. */
 export interface CalendarEvent {

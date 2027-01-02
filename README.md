@@ -121,6 +121,7 @@ Swoop is built to grow. Every plugin can be turned on or off, and its settings l
 | Plugin | What it does |
 |---|---|
 | **Notes** | Quick notes in the island. `Alt + Shift + N` starts a new one. |
+| **AirDrop** | Drag files onto the island and send them to a nearby iPhone. Needs [nekodrop](https://github.com/zheznanohana/nekodrop), a free app. |
 | **Weather** | Current weather and the forecast for your city. |
 | **Calendar** | See your month, and pin notes to a day. |
 | **Unit Converter** | `10 km to mi`, `72 f in c`, data sizes and more. |

@@ -341,7 +341,7 @@ mod native {
     use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
     use std::sync::OnceLock;
     use std::time::{Duration, Instant};
-    use tauri::{AppHandle, Manager};
+    use tauri::{AppHandle, Emitter, Manager};
     use windows::core::w;
     use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE as PIXELS, WPARAM};
     use windows::Win32::Graphics::Dwm::DwmFlush;
@@ -413,6 +413,26 @@ mod native {
             let style = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
             let Ok(window) = CreateWindowExW(style, w!("SwoopOrb"), w!("Swoop orb"), WS_POPUP, 0, 0, 1, 1, None, None, module, None) else { return };
             WINDOW.store(window.0 as isize, Ordering::SeqCst);
+            if let Some(app) = APP.get() {
+                // Files dragged onto the bar open the island, whose page shows where to drop them.
+                let taken = ps_windows::accept_files(window.0 as isize, |drag| {
+                    let takes = crate::airdrop::has_card(app);
+                    match drag {
+                        ps_windows::Drag::Enter(files) if takes => crate::dispatch_window_action(app, move |app| {
+                            // First, so that a quick drop is not overtaken by it.
+                            let _ = app.emit_to(crate::ISLAND_LABEL, "island:drag", files);
+                            crate::open_island_window(app, true);
+                        }),
+                        // Let go of before the island was there.
+                        ps_windows::Drag::Drop(files) => crate::dispatch_window_action(app, move |app| crate::open_island_card(app, serde_json::json!({ "do": "airdrop", "files": files }))),
+                        _ => {}
+                    }
+                    takes
+                });
+                if let Err(error) = taken {
+                    eprintln!("[island] files can't be dropped on the bar: {error}");
+                }
+            }
             // Out of the way of games, films and presentations, and never lost.
             SetTimer(window, 1, 1000, None);
             show(window);

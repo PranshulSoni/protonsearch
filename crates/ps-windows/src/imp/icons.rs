@@ -22,7 +22,7 @@ use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL;
 use windows::Win32::System::Com::IBindCtx;
 use windows::Win32::UI::Shell::{
     ExtractIconExW, IShellItemImageFactory, SHCreateItemFromParsingName, SHGetFileInfoW, SHFILEINFOW,
-    SHGFI_ICON, SHGFI_LARGEICON, SIIGBF_BIGGERSIZEOK, SIIGBF_RESIZETOFIT,
+    SHGFI_ICON, SHGFI_LARGEICON, SIIGBF_BIGGERSIZEOK, SIIGBF_ICONONLY, SIIGBF_RESIZETOFIT, SIIGBF_THUMBNAILONLY,
 };
 use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO};
 
@@ -269,7 +269,42 @@ unsafe fn read_bitmap_bgra(bitmap: HBITMAP) -> anyhow::Result<RawBitmap> {
     Ok(RawBitmap { width, height, bgra })
 }
 
-fn raw_to_rgba(mut raw: RawBitmap, target: u32, un_premultiply: bool) -> image::RgbaImage {
+fn raw_to_rgba(raw: RawBitmap, target: u32, un_premultiply: bool) -> image::RgbaImage {
+    let image = raw_image(raw, un_premultiply);
+    if image.dimensions() == (target, target) {
+        image
+    } else {
+        image::imageops::resize(&image, target, target, image::imageops::FilterType::Lanczos3)
+    }
+}
+
+/// What Explorer shows for a file: a small picture of what is in it, else its icon. At most
+/// `size` across, in its own shape.
+pub(crate) fn file_picture_png(path: &Path, size: u32) -> anyhow::Result<Vec<u8>> {
+    let _com = ComGuard::new();
+    let display = path.to_string_lossy().replace('/', "\\");
+    let bitmap = unsafe {
+        let factory: IShellItemImageFactory = SHCreateItemFromParsingName(&hstr(&display), None::<&IBindCtx>)?;
+        let get = |kind| factory.GetImage(SIZE { cx: size as i32, cy: size as i32 }, SIIGBF_RESIZETOFIT | kind);
+        // Asked for either, Windows paints an icon's clear parts black; and a folder's picture always.
+        match get(SIIGBF_THUMBNAILONLY) {
+            Ok(bitmap) if !path.is_dir() => bitmap,
+            other => {
+                if let Ok(bitmap) = other {
+                    let _ = DeleteObject(HGDIOBJ(bitmap.0));
+                }
+                get(SIIGBF_ICONONLY)?
+            }
+        }
+    };
+    let raw = unsafe { read_bitmap_bgra(bitmap) };
+    let _ = unsafe { DeleteObject(HGDIOBJ(bitmap.0)) };
+    let mut png = std::io::Cursor::new(Vec::new());
+    raw_image(raw?, true).write_to(&mut png, image::ImageOutputFormat::Png)?;
+    Ok(png.into_inner())
+}
+
+fn raw_image(mut raw: RawBitmap, un_premultiply: bool) -> image::RgbaImage {
     let mut any_alpha = false;
     for px in raw.bgra.chunks_exact(4) {
         if px[3] != 0 {
@@ -297,13 +332,7 @@ fn raw_to_rgba(mut raw: RawBitmap, target: u32, un_premultiply: bool) -> image::
     for px in raw.bgra.chunks_exact_mut(4) {
         px.swap(0, 2);
     }
-    let image = image::RgbaImage::from_raw(raw.width, raw.height, raw.bgra)
-        .unwrap_or_else(|| image::RgbaImage::new(target, target));
-    if raw.width == target && raw.height == target {
-        image
-    } else {
-        image::imageops::resize(&image, target, target, image::imageops::FilterType::Lanczos3)
-    }
+    image::RgbaImage::from_raw(raw.width, raw.height, raw.bgra).unwrap_or_default()
 }
 
 pub(crate) fn hicon_to_rgba(icon: HICON, target: u32) -> anyhow::Result<image::RgbaImage> {
@@ -398,4 +427,26 @@ pub(crate) fn shell_item_image_for_test(
     flags: windows::Win32::UI::Shell::SIIGBF,
 ) -> anyhow::Result<image::RgbaImage> {
     shell_item_image_with_flags(display, size, flags)
+}
+
+#[cfg(test)]
+mod file_picture_tests {
+    use super::*;
+
+    #[test]
+    fn a_picture_shows_itself_and_an_icon_has_clear_corners() {
+        let base = std::env::temp_dir().join(format!("swoop-file-picture-{}", std::process::id()));
+        std::fs::create_dir_all(base.join("folder")).unwrap();
+        std::fs::write(base.join("folder/a.txt"), "a").unwrap();
+        std::fs::write(base.join("note.txt"), "hello").unwrap();
+        image::RgbaImage::from_pixel(300, 150, image::Rgba([200, 30, 30, 255])).save(base.join("red.png")).unwrap();
+        let of = |name: &str| image::load_from_memory(&file_picture_png(&base.join(name), 96).unwrap()).unwrap().to_rgba8();
+        for name in ["folder", "note.txt"] {
+            assert_eq!(of(name).get_pixel(0, 0)[3], 0, "{name}");
+        }
+        let red = of("red.png");
+        assert_eq!(red.dimensions(), (96, 48));
+        assert!(red.get_pixel(48, 24)[0] > 180);
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

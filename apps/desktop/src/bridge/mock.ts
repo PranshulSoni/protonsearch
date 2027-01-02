@@ -110,7 +110,7 @@ let settings: Settings = {
         { id: "bell", enabled: true },
         // ?allcards=1 adds the newer cards for visual QA (tests expect the eight above).
         ...(params.get("allcards") === "1"
-          ? [{ id: "weather" as const, enabled: true }, { id: "proton" as const, enabled: true }, { id: "notes" as const, enabled: true }, { id: "calendar" as const, enabled: true }, { id: "opensky" as const, enabled: true }]
+          ? [{ id: "weather" as const, enabled: true }, { id: "proton" as const, enabled: true }, { id: "notes" as const, enabled: true }, { id: "calendar" as const, enabled: true }, { id: "opensky" as const, enabled: true }, { id: "airdrop" as const, enabled: true }]
           : []),
       ],
       defaultCard: "search",
@@ -555,6 +555,29 @@ export const mockBridge = {
   async pickFiles(): Promise<string[]> {
     return [USER + "\\Documents\\Trip plan.docx"];
   },
+  // ?airdrop=missing, closed, off, locked or none shows that page of the AirDrop card.
+  async airdropDevices(): Promise<import("./types").AirNearby> {
+    const show = params.get("airdrop") ?? "ready";
+    if (show !== "ready" && show !== "none") return { state: show as "missing", devices: [] };
+    const device = (name: string) => ({ name, kind: name.endsWith("iPad") ? "tablet" : "phone", available: true, target: { id: name } });
+    return { state: "ready", devices: show === "none" ? [] : [device("Alex's iPhone"), device("Sam's iPhone"), device("Studio iPad")] };
+  },
+  async airdropStart(): Promise<void> {},
+  async airdropFiles(paths: string[]): Promise<import("./types").AirFile[]> {
+    return paths.map((path) => ({ path, name: path.split("\\").pop() ?? path, size: 2_400_000, picture: "/brand/transparent-p-128.png" }));
+  },
+  async airdropSend(target: { id: string }): Promise<import("./types").AirJob> {
+    return { id: `${target.id}|${Date.now()}`, state: "asking", progress: 0, terminal: false };
+  },
+  async airdropTransfer(id: string): Promise<import("./types").AirJob> {
+    const [name, began] = id.split("|");
+    const gone = Date.now() - Number(began) - 1500;
+    if (gone < 0) return { id, state: "asking", progress: 0, terminal: false };
+    if (name.startsWith("Sam")) return { id, state: "declined", progress: 0, terminal: true };
+    const progress = Math.min(1, gone / 4000);
+    return { id, state: progress === 1 ? "sent" : "sending", progress, terminal: progress === 1 };
+  },
+  async airdropCancel(): Promise<void> {},
   async pickFolder(): Promise<string | null> {
     return "C:\\Users\\You\\Projects";
   },

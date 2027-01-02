@@ -785,6 +785,7 @@ pub enum IslandCardId {
     OpenSky,
     Notes,
     Calendar,
+    Airdrop,
     /// Retired shared plugins card: still parsed so older settings load, dropped on load.
     Plugins,
 }
@@ -803,6 +804,7 @@ impl IslandCardId {
             IslandCardId::Weather => "Weather",
             IslandCardId::Notes => "Notes",
             IslandCardId::Calendar => "Calendar",
+            IslandCardId::Airdrop => "AirDrop",
             IslandCardId::Plugins => "Plugins",
             IslandCardId::Proton => "Swoop",
             IslandCardId::OpenSky => "OpenSky",
@@ -917,6 +919,7 @@ pub fn default_island_cards() -> Vec<IslandCardConfig> {
         IslandCardId::OpenSky,
         IslandCardId::Notes,
         IslandCardId::Calendar,
+        IslandCardId::Airdrop,
     ]
     .into_iter()
     // Plugin cards that start off in a fresh install: OpenSky (beta) and Calendar.
@@ -1809,7 +1812,7 @@ mod tests {
         let settings: Settings = serde_json::from_str(legacy).unwrap();
         assert_eq!(settings.launcher.primary_mode, LauncherMode::Normal);
         assert!(settings.launcher.island.enabled);
-        assert_eq!(settings.launcher.island.cards.len(), 13);
+        assert_eq!(settings.launcher.island.cards.len(), 14);
         assert_eq!(settings.launcher.island.default_card, IslandCardId::Search);
         assert!(settings.clipboard.capture_images);
         assert_eq!(settings.clipboard.retention_days, 30);

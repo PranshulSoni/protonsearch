@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New AirDrop card: send files to a nearby iPhone, which asks its owner as usual. Drag files from any window onto the island, also while it is closed, and drop them; add more, press Send and pick the iPhone. Folders go as a zip. Windows can't talk AirDrop by itself, so this works through [nekodrop](https://github.com/zheznanohana/nekodrop), a free app you install and allow once; the card says what is still to do.
 - Hovering the island opens it every time after you move it. Coming back just as it closed could open an empty window, and closing it very quickly could lose its bar; the bar now also checks itself every second, so plugging in a screen or changing the scale can't leave it lost. It forgives a less exact hover, and more so between two screens.
 - Quick Settings follows your PC while it is open: mute the microphone or change the volume, brightness, Wi-Fi or Bluetooth anywhere else, and the card shows it within a second.
 - Night light and airplane mode are real switches where the PC has them, and energy saver lights up when it is on. A saved Wi-Fi network connects from the list. Muting the microphone also covers the one used for calls. The icons on the brightness and volume bars can be read at every level.

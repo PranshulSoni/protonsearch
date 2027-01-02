@@ -6,6 +6,8 @@ import type { AvailableUpdate, PluginInfo } from "../bridge/types";
 import { PluginCard } from "./cards/PluginCard";
 import { SwoopCard } from "./cards/SwoopCard";
 import { OpenSkyCard } from "./cards/OpenSkyCard";
+import { AirDropCard, DropHere } from "./cards/AirDropCard";
+import { addFiles } from "../lib/airdrop";
 import { ReminderAlert, useReminderAlerts } from "./cards/ReminderAlert";
 import { MadeAlert } from "./cards/MadeAlert";
 import { UpdateAlert } from "./cards/UpdateAlert";
@@ -69,12 +71,19 @@ const MemoCalendarCard = memo(CalendarCard);
 const MemoPluginCard = memo(PluginCard);
 const MemoSwoopCard = memo(SwoopCard);
 const MemoOpenSkyCard = memo(OpenSkyCard);
+const MemoAirDropCard = memo(AirDropCard);
 
 /**
  * V9 Dynamic Island surface. The native window adds 96 px transparent shadow
  * padding around this surface; geometry reported here is the surface only.
  * Binding: docs/design/ISLAND_V9_SPEC.md.
  */
+
+/** What WebView2 adds to the page, for handing files to the app. */
+interface FileHost {
+  chrome?: { webview?: { postMessageWithAdditionalObjects(message: string, files: File[]): void } };
+}
+const dragLabel = (count: number, path?: string) => (count === 0 ? "Let go to add them" : count === 1 ? (path?.split(/[\\/]/).pop() ?? "1 item") : `${count} items`);
 
 const NO_EDIT = {};
 /** Names agents and shortcuts use for the built-in cards. */
@@ -211,6 +220,8 @@ export default function IslandView() {
   // Alert state: a due reminder shown as a short, wide pill instead of a card.
   // The island's alert pill: a due reminder or a new Swoop version.
   const [alertItem, setAlertItem] = useState<{ kind: "reminder"; item: TodoItem } | { kind: "update"; update: AvailableUpdate } | { kind: "made"; plugin: PluginInfo; update: boolean } | null>(null);
+  // Files being dragged over the island, in words.
+  const [dragged, setDragged] = useState<string | null>(null);
   const pendingPaiRef = useRef<PaiAction | null>(null);
   const visibilityRef = useRef("shown");
   const renders = (window as unknown as { __islandRenders?: number });
@@ -307,7 +318,9 @@ export default function IslandView() {
     activeCard !== "search" && measured != null
       ? Math.max(140, Math.min(MAX_ISLAND_HEIGHT * growth, measured + 33)) // 33 = dots footer + borders
       : null;
-  const shape = alertItem
+  const shape = dragged
+    ? { ...dims, width: Math.min(400, dims.width), height: 214, radius: 46 }
+    : alertItem
     ? { ...dims, width: Math.min(440, dims.width), height: 72, radius: 36 }
     : arranging
       ? { ...dims, width: Math.min(500, islandWindowWidth(stageWidth)), height: Math.min(MAX_ISLAND_HEIGHT, 84 + iconRows * 88), radius: 38 }
@@ -422,6 +435,7 @@ export default function IslandView() {
     setVisibility("hidden");
     setArranging(false);
     setAlertItem(null);
+    setDragged(null);
     setQuery("");
     setVariant("default");
     const card = cardRef.current;
@@ -493,6 +507,11 @@ export default function IslandView() {
       setDraft({ text: typeof action.draft === "string" ? action.draft : "", send: action.send === true });
       return switchCardRef.current(card);
     }
+    if (action.do === "airdrop") {
+      setDragged(null);
+      void addFiles(action.files as string[]);
+      return switchCardRef.current("airdrop");
+    }
     if (action.do !== "search") return;
     const text = String(action.query ?? "").trim();
     if (!text) return;
@@ -530,6 +549,31 @@ export default function IslandView() {
       }),
     [],
   );
+  // Files dragged from another window: the whole island is the place to drop them.
+  useEffect(() => {
+    const over = (event: DragEvent) => {
+      const data = event.dataTransfer;
+      if (!data?.types.includes("Files")) return;
+      // Left alone, the browser would open the file in place of the island.
+      event.preventDefault();
+      const takes = cardsRef.current.includes("airdrop");
+      data.dropEffect = takes ? "copy" : "none";
+      if (event.type === "dragenter" && takes) setDragged((now) => now ?? dragLabel(data.items.length));
+      if (event.type !== "drop") return;
+      setDragged(null);
+      // The page can't see where files are; the app can (take_drops in airdrop.rs), and answers with the card.
+      // As text: wry's handler fails on anything else, and then the app's is never asked.
+      if (takes) (window as unknown as FileHost).chrome?.webview?.postMessageWithAdditionalObjects("files", [...data.files]);
+    };
+    const leave = (event: DragEvent) => event.relatedTarget === null && setDragged(null);
+    const kinds = ["dragenter", "dragover", "drop"] as const;
+    kinds.forEach((kind) => window.addEventListener(kind, over));
+    window.addEventListener("dragleave", leave);
+    return () => {
+      kinds.forEach((kind) => window.removeEventListener(kind, over));
+      window.removeEventListener("dragleave", leave);
+    };
+  }, []);
   // Once its search answers, the agent's pick is opened or flashed.
   useEffect(() => {
     if (!paiPick || activeCard !== "search" || searchState.pending || searchState.query !== paiPick.query) return;
@@ -733,6 +777,9 @@ export default function IslandView() {
           hideRef.current();
         });
         addListener(offDismiss);
+        // Files dragged onto the closed island opened it: where to drop them, before the page hears of them itself.
+        const offDrag = await listen<string[]>("island:drag", ({ payload }) => setDragged(dragLabel(payload.length, payload[0])));
+        addListener(offDrag);
         // Park the surface in its pre-pop state whenever the window is hidden, so
         // the next summon pops in instead of flashing the previous, fully drawn frame.
         const offHidden = await listen("island:hidden", park);
@@ -963,6 +1010,8 @@ export default function IslandView() {
         return <MemoSwoopCard ai={bootstrap.swoopAi} tasks={bootstrap.agentTasks} draft={draft} onChanged={bootstrap.refresh} />;
       case "opensky":
         return <MemoOpenSkyCard />;
+      case "airdrop":
+        return <MemoAirDropCard />;
       case "media":
         return (
           <MemoMediaCard
@@ -1003,7 +1052,9 @@ export default function IslandView() {
     }
   };
 
-  const showDots = look.showDots && !alertItem && !arranging;
+  // Something that fills the island instead of a card.
+  const full = arranging || dragged !== null;
+  const showDots = look.showDots && !alertItem && !full;
   const anchor = side ?? settings?.placement?.anchor ?? "top_center";
   const orb = side !== null || Boolean(settings?.placement?.orb);
   // Attached to the screen edge: flat there, with shoulders curving into the edge.
@@ -1011,7 +1062,7 @@ export default function IslandView() {
   const attached = edge !== null;
   const rest = edge ? tabSize(edge) : { width: ORB, height: ORB };
   const tucked = visibility === "hidden" || visibility === "closing";
-  const radius = orb && tucked ? Math.min(rest.width, rest.height) / 2 : Math.min(surfaceDims.radius * themeRound(theme), attached && compact ? 32 : Infinity, surfaceDims.height / 2);
+  const radius = orb && tucked ? Math.min(rest.width, rest.height) / 2 : Math.min(surfaceDims.radius * themeRound(theme), attached && compact && !full ? 32 : Infinity, surfaceDims.height / 2);
   const cornerRadius = (...sides: string[]) => (sides.some((name) => edge?.includes(name)) ? 0 : radius);
   const morph: Transition =
     reduced || visibility === "hidden"
@@ -1090,9 +1141,9 @@ export default function IslandView() {
         transition={morph}
         className={[
           "island-surface",
-          compact && !arranging ? "island-surface--compact" : "island-surface--expanded",
+          compact && !full ? "island-surface--compact" : "island-surface--expanded",
           look.glass ? "island-surface--glass" : "",
-          alertItem ? "island-surface--mini" : "",
+          alertItem && !dragged ? "island-surface--mini" : "",
           light ? "island-surface--light" : "",
           visibility === "opening" ? "island-surface--opening" : "",
           visibility === "closing" ? "island-surface--closing" : "",
@@ -1120,19 +1171,21 @@ export default function IslandView() {
             {edge ? <svg width={rest.width} height={rest.height} fill="none" stroke="var(--fg)" strokeOpacity={0.7} strokeWidth={3} strokeLinecap="round"><path d={barLine(edge)} /></svg> : <img src={ball} width={ORB} height={ORB} alt="" />}
           </span>
         ) : null}
-        <div className={"island-inner" + (compact && !arranging ? " island-inner--compact" : " island-scrollable")}>
+        <div className={"island-inner" + (compact && !full ? " island-inner--compact" : " island-scrollable")}>
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div
-              key={alertItem ? "alert" : arranging ? "arrange" : activeCard}
+              key={dragged ? "drop" : alertItem ? "alert" : arranging ? "arrange" : activeCard}
               className="island-card-slot"
-              data-card={alertItem ? "alert" : arranging ? "arrange" : activeCard}
+              data-card={dragged ? "drop" : alertItem ? "alert" : arranging ? "arrange" : activeCard}
               style={{ display: "flex" }}
               aria-hidden={false}
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0, transition: { duration: reduced ? 0 : CARD_IN_S * pace } }}
               exit={{ opacity: 0, y: -6, transition: { duration: reduced || visibility === "hidden" ? 0 : CARD_OUT_S * pace } }}
             >
-              {alertItem?.kind === "update" ? (
+              {dragged ? (
+                <DropHere what={dragged} />
+              ) : alertItem?.kind === "update" ? (
                 <UpdateAlert update={alertItem.update} onClose={() => {
                   setAlertItem(null);
                   hideRef.current();

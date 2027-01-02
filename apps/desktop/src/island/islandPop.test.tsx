@@ -170,3 +170,39 @@ it("shows itself when it is opened again while it is still going away", async ()
   await act(async () => gone());
   expect(container.querySelector(".island-surface")!.className).not.toContain("--hidden");
 });
+
+it("shows where to drop files that are dragged over it, and takes them to the AirDrop card", async () => {
+  const settings = await api.getSettings();
+  settings.launcher.island.cards.push({ id: "airdrop", enabled: true });
+  vi.spyOn(api, "getSettings").mockResolvedValue(settings);
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => root!.render(<IslandView />));
+  await wait(200);
+  await act(async () => handlers.get("island:shown")!({ payload: { peek: true } }));
+  const card = () => [...container!.querySelectorAll<HTMLElement>(".island-card-slot")].at(-1)!.dataset.card;
+  const post = vi.fn();
+  vi.stubGlobal("chrome", { webview: { postMessageWithAdditionalObjects: post } });
+  const file = new File(["x"], "one.png");
+  const drag = (type: string) =>
+    act(async () => {
+      const event = Object.assign(new Event(type, { bubbles: true, cancelable: true }), { relatedTarget: null, dataTransfer: { types: ["Files"], items: [file], files: [file] } });
+      container!.querySelector(".island-surface")!.dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(type !== "dragleave");
+    });
+  await drag("dragenter");
+  expect(container.textContent).toContain("Drop to AirDrop");
+  await drag("dragleave");
+  await wait(300);
+  expect(card()).toBe("search");
+  // Onto the closed bar: the app says so first, with the name.
+  await act(async () => handlers.get("island:drag")!({ payload: ["C:\\a\\one.png"] }));
+  expect(container.textContent).toContain("one.png");
+  await drag("drop");
+  expect(post).toHaveBeenCalledWith("files", [file]);
+  await act(async () => void window.dispatchEvent(new CustomEvent("pai:island", { detail: { do: "airdrop", files: ["C:\\a\\one.png"] } })));
+  await wait(400);
+  expect(card()).toBe("airdrop");
+  expect(container.textContent).toContain("one.png");
+});

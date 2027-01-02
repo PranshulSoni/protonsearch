@@ -12,6 +12,7 @@ pub(crate) mod brightness;
 pub(crate) mod circle_search;
 pub(crate) mod capabilities;
 pub(crate) mod clipboard;
+pub(crate) mod drop_target;
 pub(crate) mod icons;
 pub(crate) mod media;
 pub(crate) mod native;

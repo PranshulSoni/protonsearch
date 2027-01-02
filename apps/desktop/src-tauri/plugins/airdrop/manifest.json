@@ -1,0 +1,10 @@
+{
+  "id": "airdrop",
+  "name": "AirDrop",
+  "version": "1.0.0",
+  "description": "Send files to a nearby iPhone. Drop them on the island, then pick who gets them.",
+  "author": "Swoop",
+  "apiVersion": 1,
+  "nativeCard": "airdrop",
+  "stage": "release"
+}

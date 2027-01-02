@@ -27,6 +27,7 @@ export const V9_CARD_ORDER: IslandCardId[] = [
   "calendar",
   "proton",
   "opensky",
+  "airdrop",
 ];
 
 export interface AnchorMeta {

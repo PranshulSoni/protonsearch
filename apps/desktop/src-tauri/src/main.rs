@@ -7,6 +7,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod account;
+mod airdrop;
 mod cli;
 mod connect;
 mod mcp;
@@ -922,7 +923,9 @@ fn build_island_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
             .skip_taskbar(true)
             .resizable(false)
             .visible(false)
-            .focused(false);
+            .focused(false)
+            // Its own never hears of any: the page takes them (airdrop::take_drops).
+            .disable_drag_drop_handler();
     if let Some(args) = &cdp {
         builder = builder.additional_browser_args(args);
     }
@@ -931,6 +934,7 @@ fn build_island_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
     }
     let island = builder.build()?;
     edge_ui::hide(&island);
+    airdrop::take_drops(&island);
     let _ = island.set_icon(window_icon()?);
     #[cfg(windows)]
     if let Ok(hwnd) = island.hwnd() {
@@ -3653,6 +3657,12 @@ fn main() {
             open_windows_language_settings,
             pick_folder,
             pick_files,
+            airdrop::airdrop_devices,
+            airdrop::airdrop_start,
+            airdrop::airdrop_files,
+            airdrop::airdrop_send,
+            airdrop::airdrop_transfer,
+            airdrop::airdrop_cancel,
             paste_files,
             picture,
             update_check,

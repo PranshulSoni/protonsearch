@@ -29,6 +29,7 @@ const NOMINAL_WIDTH: Record<IslandCardId, number> = {
   calendar: 550,
   proton: 520,
   opensky: 520,
+  airdrop: 500,
 };
 
 /** The page-dots footer under every expanded card (--island-dots-h in island.css). */
@@ -49,6 +50,7 @@ const HEIGHTS: Record<IslandCardView, number> = {
   calendar: 660,
   proton: 270,
   opensky: 390,
+  airdrop: 290,
 };
 
 export const SEARCH_EXPANDED_WIDTH = 550;
@@ -139,6 +141,7 @@ export const ISLAND_CARD_LABEL: Record<IslandCardId, string> = {
   calendar: "Calendar",
   proton: "Swoop",
   opensky: "OpenSky",
+  airdrop: "AirDrop",
 };
 
 export function islandCardLabel(card: IslandCardId): string {

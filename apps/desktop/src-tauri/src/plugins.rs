@@ -260,6 +260,7 @@ const BUILTIN: &[(&str, &[(&str, &str)])] = &[
     (include_str!("../plugins/weather/manifest.json"), &[]),
     (include_str!("../plugins/swoop/manifest.json"), &[]),
     (include_str!("../plugins/opensky/manifest.json"), &[]),
+    (include_str!("../plugins/airdrop/manifest.json"), &[]),
 ];
 
 pub fn plugins_dir(data_dir: &Path) -> PathBuf {

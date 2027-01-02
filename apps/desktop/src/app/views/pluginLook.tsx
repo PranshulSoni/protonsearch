@@ -15,7 +15,7 @@ const logo = (m: PluginManifest) => image(m.icon) ?? art(`${m.id}.svg`) ?? (m.re
 /** The backdrop behind each built-in plugin's card; others get a colour from their id. */
 const TINT: Record<string, string> = {
   search: "#2f6fed", media: "#f0603a", clipboard: "#a07a52", agents: "#e8a020", "quick-settings": "#66748a", browser: "#129c8c",
-  git: "#e2512f", reminders: "#2ea65a", weather: "#3b9bea", notes: "#efb414", calendar: "#ee4453", swoop: "#2f9fe0", opensky: "#1377c9",
+  git: "#e2512f", reminders: "#2ea65a", weather: "#3b9bea", notes: "#efb414", calendar: "#ee4453", swoop: "#2f9fe0", opensky: "#1377c9", airdrop: "#2b7cf6",
   "unit-converter": "#17966b", "google-search": "#4f86f0", "google-lens": "#34a07f", "color-converter": "#8a5cf0",
 };
 
