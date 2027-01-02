@@ -538,7 +538,10 @@ fn open_island_window(app: &AppHandle, peek: bool) {
     // The page starts as the same orb or bar, and needs a moment for its first frame.
     std::thread::spawn(|| {
         std::thread::sleep(std::time::Duration::from_millis(70));
-        orb::covered(true);
+        // Closed again already: hiding the bar now would leave nothing to open it with.
+        if hover::island_is_open() {
+            orb::covered(true);
+        }
     });
 }
 

@@ -151,3 +151,22 @@ it("opens a kept card at its real height, not cut to the default one", async () 
   expect(size.mock.calls.at(-1)).toEqual([400, 380]);
   [hide, size, tall].forEach((spy) => spy.mockRestore());
 });
+
+// Moved off the top, it clears its page only after its window is gone. Hovering it again in that moment left an open window with nothing in it.
+it("shows itself when it is opened again while it is still going away", async () => {
+  let gone = () => {};
+  vi.spyOn(api, "hideIsland").mockImplementation(() => new Promise<void>((resolve) => (gone = resolve)));
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => root!.render(<IslandView />));
+  await wait(150);
+  const open = () => act(async () => handlers.get("island:shown")!({ payload: { peek: true, side: "bottom_right", edge: "bottom_right" } }));
+  await open();
+  await wait(600);
+  await act(async () => handlers.get("island:dismiss")!());
+  await wait(600);
+  await open();
+  await act(async () => gone());
+  expect(container.querySelector(".island-surface")!.className).not.toContain("--hidden");
+});

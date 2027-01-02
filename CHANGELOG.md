@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Hovering the island opens it every time after you move it. Coming back just as it closed could open an empty window, and closing it very quickly could lose its bar; the bar now also checks itself every second, so plugging in a screen or changing the scale can't leave it lost. It forgives a less exact hover, and more so between two screens.
 - Quick Settings follows your PC while it is open: mute the microphone or change the volume, brightness, Wi-Fi or Bluetooth anywhere else, and the card shows it within a second.
 - Night light and airplane mode are real switches where the PC has them, and energy saver lights up when it is on. A saved Wi-Fi network connects from the list. Muting the microphone also covers the one used for calls. The icons on the brightness and volume bars can be read at every level.
 - Settings has one tab per subject: General, Island (place, hover, closing, speed), Shortcuts (all of them in one list), Privacy and About. Appearance keeps only how things look, with light or dark at the top and "Make your own" as a button. A plugin's settings and its shortcut start on the first screen of its page.

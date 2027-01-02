@@ -2,7 +2,7 @@
 //! lives, and closes it when the mouse leaves. A thread looks at the cursor's position, more often
 //! the nearer it is: messages about the mouse get lost when windows come and go under it.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -21,6 +21,9 @@ pub struct Surface {
 static SURFACE: Mutex<Option<Surface>> = Mutex::new(None);
 /// Open because of the mouse alone: it closes again when the mouse leaves.
 static PEEKING: AtomicBool = AtomicBool::new(false);
+
+/// The island's window, for asking Windows about it without waking the main thread.
+static ISLAND: AtomicIsize = AtomicIsize::new(0);
 
 /// Between two looks at a mouse on the island or its bar, in milliseconds; and at one far away.
 const NEAR: u32 = 8;
@@ -43,6 +46,13 @@ pub fn begin_peek() {
 
 pub fn end_peek() {
     PEEKING.store(false, Ordering::SeqCst);
+}
+
+#[cfg(windows)]
+pub fn island_is_open() -> bool {
+    use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::IsWindowVisible};
+    let raw = ISLAND.load(Ordering::SeqCst);
+    raw != 0 && unsafe { IsWindowVisible(HWND(raw as _)) }.as_bool()
 }
 
 /// How long to wait before looking again: no hand moves the mouse further in that time.
@@ -155,8 +165,6 @@ pub fn watch(app: tauri::AppHandle) {
         let mut typed = std::time::Instant::now();
         let mut wait = FAR;
         let mut looked = std::time::Instant::now();
-        // Asking the window for its handle wakes the main thread, so it is asked once.
-        let mut window = None;
         loop {
             std::thread::sleep(Duration::from_millis(wait.into()));
             let passed = looked.elapsed().as_millis() as u32;
@@ -170,15 +178,14 @@ pub fn watch(app: tauri::AppHandle) {
             }
             let pressed = unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) < 0 || GetAsyncKeyState(VK_RBUTTON.0 as i32) < 0 };
             let Some(island) = app.get_webview_window(crate::ISLAND_LABEL) else {
-                window = None;
+                ISLAND.store(0, Ordering::SeqCst);
                 continue;
             };
-            if window.is_none() {
-                window = island.hwnd().ok().map(|hwnd| hwnd.0 as isize);
+            // Asking the window for its handle wakes the main thread, so it is asked once.
+            if ISLAND.load(Ordering::SeqCst) == 0 {
+                ISLAND.store(island.hwnd().map_or(0, |hwnd| hwnd.0 as isize), Ordering::SeqCst);
             }
-            let visible = window.is_some_and(|raw| unsafe {
-                windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(windows::Win32::Foundation::HWND(raw as _)).as_bool()
-            });
+            let visible = island_is_open();
             let at = (f64::from(at.x), f64::from(at.y));
             wait = pause(&surface, at);
             let mut leaving = Leaving { closes: true, after: 1, busy: false };

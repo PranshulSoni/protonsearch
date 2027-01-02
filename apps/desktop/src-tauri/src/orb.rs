@@ -310,6 +310,23 @@ fn grabbable((w, h, mut pixels): Pixels, spot: &Spot) -> Pixels {
     (w, h, pixels)
 }
 
+/// The zone with room for a hand that isn't exact. Where the next screen begins right behind the
+/// bar nothing stops the mouse there, so it also counts a little way onto that screen.
+fn hover_zone(spot: &Spot, monitors: &[MonitorInfo]) -> [f64; 4] {
+    let [left, top, right, bottom] = zone(spot);
+    let screen_at = |x: f64, y: f64| {
+        monitors.iter().any(|m| (f64::from(m.x)..f64::from(m.x) + f64::from(m.width)).contains(&x) && (f64::from(m.y)..f64::from(m.y) + f64::from(m.height)).contains(&y))
+    };
+    let (near, beyond) = (6.0 * spot.unit, 24.0 * spot.unit);
+    let more = |side: bool, x: f64, y: f64| if side && screen_at(x, y) { beyond } else { near };
+    [
+        left - more(spot.side.0 == -1, left - beyond, spot.y),
+        top - more(spot.side.1 == -1, spot.x, top - beyond),
+        right + more(spot.side.0 == 1, right + beyond, spot.y),
+        bottom + more(spot.side.1 == 1, spot.x, bottom + beyond),
+    ]
+}
+
 /// The mouse is on the resting orb or bar.
 pub fn is_on(x: f64, y: f64) -> bool {
     ZONE.lock().ok().and_then(|zone| *zone).is_some_and(|[left, top, right, bottom]| x >= left && x <= right && y >= top && y <= bottom)
@@ -326,7 +343,7 @@ mod native {
     use std::time::{Duration, Instant};
     use tauri::{AppHandle, Manager};
     use windows::core::w;
-    use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, SIZE as PIXELS, WPARAM};
+    use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, SIZE as PIXELS, WPARAM};
     use windows::Win32::Graphics::Dwm::DwmFlush;
     use windows::Win32::Graphics::Gdi::{
         CreateCompatibleDC, CreateDIBSection, DeleteDC, DeleteObject, GetDC, ReleaseDC, SelectObject, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER,
@@ -396,7 +413,7 @@ mod native {
             let style = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
             let Ok(window) = CreateWindowExW(style, w!("SwoopOrb"), w!("Swoop orb"), WS_POPUP, 0, 0, 1, 1, None, None, module, None) else { return };
             WINDOW.store(window.0 as isize, Ordering::SeqCst);
-            // Out of the way of games, films and presentations.
+            // Out of the way of games, films and presentations, and never lost.
             SetTimer(window, 1, 1000, None);
             show(window);
             let mut message = MSG::default();
@@ -415,25 +432,60 @@ mod native {
         Some(island()?.placement)
     }
 
+    /// What show() put on the screen: the spot, and where that left the window.
+    static SHOWN: std::sync::Mutex<Option<(Spot, RECT)>> = std::sync::Mutex::new(None);
+
+    /// Where it should be right now; None when nothing should show.
+    fn wanted(monitors: &[MonitorInfo]) -> Option<Spot> {
+        let island = island()?;
+        let spot = spot(&island.placement, monitors).map(|(_, spot)| spot).or_else(|| bar(&island, monitors))?;
+        (!COVERED.load(Ordering::SeqCst) && !crate::hover::busy()).then_some(spot)
+    }
+
+    unsafe fn rect(window: HWND) -> RECT {
+        let mut rect = RECT::default();
+        let _ = GetWindowRect(window, &mut rect);
+        rect
+    }
+
     unsafe fn show(window: HWND) {
         if CARRIED.load(Ordering::SeqCst) {
             return;
         }
         let monitors = crate::monitors::enumerate();
-        let spot = island().and_then(|island| match spot(&island.placement, &monitors) {
-            Some((_, spot)) => Some(spot),
-            None => bar(&island, &monitors),
-        });
-        match spot {
-            Some(spot) if !COVERED.load(Ordering::SeqCst) && !crate::hover::busy() => {
-                draw(window, &grabbable(pixels(picture(spot.side), spot.unit), &spot), spot, 255);
-                let _ = ShowWindow(window, SW_SHOWNOACTIVATE);
-                set_zone(Some(zone(&spot)));
-            }
-            _ => {
-                let _ = ShowWindow(window, SW_HIDE);
-                set_zone(None);
-            }
+        let spot = wanted(&monitors);
+        if let Some(spot) = spot {
+            draw(window, &grabbable(pixels(picture(spot.side), spot.unit), &spot), spot, 255);
+        }
+        let _ = ShowWindow(window, if spot.is_some() { SW_SHOWNOACTIVATE } else { SW_HIDE });
+        set_zone(spot.map(|spot| hover_zone(&spot, &monitors)));
+        if let Ok(mut shown) = SHOWN.lock() {
+            *shown = spot.map(|spot| (spot, rect(window)));
+        }
+    }
+
+    /// Once a second: puts right whatever a screen that came or went, another scale, or an
+    /// opening and a closing that crossed left behind. Without the bar nothing opens the island.
+    unsafe fn heal(window: HWND) {
+        static HELD: AtomicBool = AtomicBool::new(false);
+        let held = CARRIED.load(Ordering::SeqCst) && !pressed();
+        // Let go of for a whole second, and still not at its place.
+        if HELD.swap(held, Ordering::SeqCst) && held {
+            CARRIED.store(false, Ordering::SeqCst);
+            HELD.store(false, Ordering::SeqCst);
+        }
+        if CARRIED.load(Ordering::SeqCst) {
+            return;
+        }
+        if COVERED.load(Ordering::SeqCst) && !crate::hover::island_is_open() {
+            COVERED.store(false, Ordering::SeqCst);
+        }
+        let now = wanted(&crate::monitors::enumerate()).map(|spot| (spot, rect(window)));
+        if SHOWN.lock().is_ok_and(|shown| *shown != now) {
+            show(window);
+        } else if now.is_some() {
+            // Another window that is always on top may have been put over it.
+            let _ = SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
     }
 
@@ -661,21 +713,10 @@ mod native {
     unsafe extern "system" fn on_message(window: HWND, message: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
         match message {
             SYNC | WM_DISPLAYCHANGE | WM_SETTINGCHANGE => show(window),
-            // Only when a full-screen app came or went.
-            WM_TIMER => {
-                static BUSY: AtomicBool = AtomicBool::new(false);
-                let busy = crate::hover::busy();
-                if BUSY.swap(busy, Ordering::SeqCst) != busy {
-                    show(window);
-                } else if ZONE.lock().is_ok_and(|zone| zone.is_some()) {
-                    // Another window that is always on top may have been put over it.
-                    let _ = SetWindowPos(window, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-                }
-            }
+            WM_TIMER => heal(window),
             GRAB => carry(window, None),
             WM_LBUTTONDOWN => {
-                let mut rect = Default::default();
-                let _ = GetWindowRect(window, &mut rect);
+                let rect = rect(window);
                 let (x, y) = cursor();
                 carry(window, Some((x - f64::from(rect.left + rect.right) / 2.0, y - f64::from(rect.top + rect.bottom) / 2.0)));
             }
@@ -771,6 +812,17 @@ mod tests {
         assert_eq!((alpha(988.0, 500.0), alpha(998.0, 435.0), alpha(975.0, 500.0), alpha(998.0, 415.0)), (1, 1, 0, 0));
         set_zone(None);
         assert!(!is_on(999.0, 500.0));
+    }
+
+    /// Between two screens the mouse slid past a bar, onto the next screen.
+    #[test]
+    fn hovering_forgives_a_little_and_more_where_the_next_screen_begins() {
+        let monitor = |x: i32| MonitorInfo { id: String::new(), primary: x == 0, scale_factor: 1.0, x, y: 0, width: 1000, height: 1000, work_x: x, work_y: 0, work_width: 1000, work_height: 1000, name: String::new() };
+        let right = Spot { x: 995.5, y: 500.0, unit: 1.0, side: (1, 0) };
+        let [left, _, alone, _] = hover_zone(&right, &[monitor(0)]);
+        assert!(left < zone(&right)[0] && alone < 1012.0);
+        let [same, _, shared, _] = hover_zone(&right, &[monitor(0), monitor(1000)]);
+        assert!(same == left && shared > 1025.0);
     }
 
     #[test]

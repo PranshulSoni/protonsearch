@@ -409,6 +409,8 @@ export default function IslandView() {
   // Hidden: the card hovering opens next stays as it was drawn, without asking for data, so it
   // opens in one movement; building it then froze the first frames. Anything else goes back to the empty pill.
   const forgetTimerRef = useRef<number | null>(null);
+  /** How often it was opened. */
+  const openedRef = useRef(0);
   const cardRef = useRef(activeCard);
   cardRef.current = activeCard;
   const park = useCallback(() => {
@@ -432,7 +434,14 @@ export default function IslandView() {
     if (visibility === "closing" || visibility === "hidden") return;
     const finish = () => {
       // The orb has to be there before its double in this window goes.
-      if (side) return void api.hideIsland().then(park, park);
+      if (side) {
+        const opened = openedRef.current;
+        // Opened again meanwhile: clearing the page now would leave an open window with nothing in it.
+        const parkIfClosed = () => {
+          if (openedRef.current === opened) park();
+        };
+        return void api.hideIsland().then(parkIfClosed, parkIfClosed);
+      }
       park();
       void api.hideIsland().catch(() => undefined);
     };
@@ -674,6 +683,7 @@ export default function IslandView() {
         // Listen exactly once: re-subscribing on every render previously caused
         // duplicate island:shown handlers and duplicate island-open perf marks.
         const offShown = await listen<{ peek?: boolean; side?: string | null; edge?: Edge | null; room?: [number, number] | null; most?: [number, number] }>("island:shown", ({ payload }) => {
+          openedRef.current += 1;
           setSide(payload?.side ?? null);
           setOrbEdge(payload?.edge ?? null);
           setRoom(payload?.room ?? null);
